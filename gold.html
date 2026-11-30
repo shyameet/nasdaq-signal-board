@@ -153,7 +153,6 @@
   <div class="grp"><button type="button" class="step-btn" id="prevBtn" aria-label="The trading day before" title="The trading day before">‹</button><div id="dayPick"></div><button type="button" class="step-btn" id="nextBtn" aria-label="The trading day after" title="The trading day after">›</button>
     <button type="button" class="live-btn" id="liveBtn" aria-pressed="true" title="Follow the latest minute">Live</button><span class="loadsign" id="loadSign" role="status" hidden>Loading…</span></div>
   <div class="grp"><div class="seg" id="tzSeg" role="group" aria-label="Clock"></div></div>
-  <div class="grp"><div class="seg" id="matchSeg" role="group" aria-label="Hyperliquid line"></div></div>
   <div class="grp"><button type="button" class="live-btn" id="stratBtn" aria-pressed="true" title="The gold strategy (TONL): its 50-day line and the day's trade">Strategy</button></div>
   <div class="spacer"></div>
   <a class="devtab" href="devices.html" title="The machines and the bus">Devices</a>
@@ -179,9 +178,12 @@ const TGT = 2.5, STOP = 19.3, EXIT_AFTER = 14 * HOUR + 10 * MIN, HL_MONDAY_FROM 
 const $ = id => document.getElementById(id);
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
 let TZ = store('nsb.gold.tz') === 'ist' ? 'ist' : 'et';  // the clock: New York (CME's) or India
-let MATCH = store('nsb.gold.match') === '1';              // Hyperliquid's line moved onto the futures at each close
 let STRAT = store('nsb.gold.strat') !== '0';              // the strategy's 50-day line and trade
-let DAYK = null, LIVE = true, PERPS_DAYS = new Set(), FUT_DAYS = new Set(), GOLD_DAYS = new Set(), BRD_ROLLS = [], ROLLS = [], DAILY = null, BY = new Map();
+// The chart holds a month (owner 30/11/2026: "Last month at once"): WIN = { k0, k1 } its first and last trading day; DAYK =
+// the day in view (picked, stepped to, or at the right edge after a drag); LIVE = the month runs to today (it grows with
+// each new day, its start stays). DI: each day's strategy facts (the 50-day side, the reopen, the trade).
+let DAYK = null, LIVE = true, WIN = null, DI = new Map(), PERPS_DAYS = new Set(), FUT_DAYS = new Set(), GOLD_DAYS = new Set(), BRD_ROLLS = [], ROLLS = [], DAILY = null, BY = new Map();
+const MONTH_WD = 21;  // the trading days before the last one: about a month
 
 // ---- clocks and numbers ----------------------------------------------------------------------------------------
 const ZONE = { et: 'America/New_York', ist: 'Asia/Kolkata' }, ZN = { et: 'ET', ist: 'IST' };
@@ -204,7 +206,9 @@ const prevWd = k => { let p = NsbCme.prev(k); while (!isWd(p)) p = NsbCme.prev(p
 const nextWd = k => { let p = NsbCme.next(k); while (!isWd(p)) p = NsbCme.next(p); return p; };
 const openOf = k => NsbCme.open(k), endOf = k => NsbCme.open(k) + 23 * HOUR;
 // the day to follow live: from the futures' 17:00 close it is already the next one (its break; at weekends the Monday)
-const curKey = () => { const now = Date.now(); let k = NsbCme.key(now); if (isWd(k) && now >= endOf(k)) k = NsbCme.next(k); while (!isWd(k)) k = NsbCme.next(k); return k; };
+const keyAt = t => { let k = NsbCme.key(t); if (isWd(k) && t >= endOf(k)) k = NsbCme.next(k); while (!isWd(k)) k = NsbCme.next(k); return k; };  // the trading day a minute belongs to (a break or weekend: the next one)
+const curKey = () => keyAt(Date.now());
+const addWd = (k, n) => { for (let i = 0; i < Math.abs(n); i++) k = n > 0 ? nextWd(k) : prevWd(k); return k; };
 const utcKey = t => new Date(t).toISOString().slice(0, 10);
 // the chart's clock: Lightweight Charts lays its ticks out in UTC, so each time is moved by its zone's offset (New York's
 // changes with summer time; an hour repeated when the clocks go back keeps its first copy)
@@ -223,7 +227,7 @@ const pad = n => String(n).padStart(2, '0');
 const utcDays = (a, b) => { const out = []; for (let t = Math.floor(a / DAY) * DAY; t <= b; t += DAY) out.push(utcKey(t)); return out; };
 const shuts = (a, b) => {  // [from, to) the futures are shut by the schedule, touching [a, b]: each day's 17:00-18:00 and the weekend
   const out = []; let k = prevWd(NsbCme.key(a)); k = prevWd(k);
-  for (let i = 0; i < 40; i++) { const s = endOf(k), n = nextWd(k), e = openOf(n); if (s > b) break; if (e > a) out.push([s, e]); k = n; }
+  for (let i = 0; i < 200; i++) { const s = endOf(k), n = nextWd(k), e = openOf(n); if (s > b) break; if (e > a) out.push([s, e]); k = n; }
   return out;
 };
 
@@ -284,8 +288,8 @@ const futDay = key => cached(futCache, key, async () => {  // -> { bars, contrac
 // A close that has passed whose last futures minute came more than 30 minutes before it (a holiday's early close, or no
 // data) starts the shut at that last minute instead. Each shut: { s (start), e (the reopen), sched, early }. A Hyperliquid
 // bar longer than a minute (older days) is placed at its last minute, so its close shows when the bar ends.
-async function load(k) {
-  const now = Date.now(), a = endOf(prevWd(k)) - 5 * HOUR, b = Math.min(endOf(k), now);  // the last 5 h of the day before, the break, day k
+async function load(win) {
+  const now = Date.now(), a = endOf(prevWd(win.k0)) - 5 * HOUR, b = Math.min(endOf(win.k1), now);  // the last 5 h of the day before the month, to its last day
   const keys = utcDays(a, b);
   const slowHl = Promise.all(keys.map(hlDay));
   const hs = await Promise.race([slowHl, sleep(8000).then(() => null)]);  // Hyperliquid slow: draw the futures first, Hyperliquid when it comes
@@ -304,18 +308,20 @@ async function load(k) {
     return { s: early ? lt + MIN : s, e, sched: s, early };
   });
   const inShut = t => S.find(x => t >= x.s && t < x.e) || null;
-  const rows = []; let cur = null, lastF = null, lastFt = -Infinity, lastH = null, lastHt = -Infinity, lastHr = 1, closeF = null, closeH = null, b0 = null, after = null, roll = 0;
+  const rows = []; let cur = null, lastF = null, lastFt = -Infinity, lastH = null, lastHt = -Infinity, lastHr = 1, closeF = null, closeH = null, roll = 0;
+  let dk = null, dkEnd = -Infinity;  // the trading day of the minute (rows are in time order: it moves on at each day's end)
   for (let t = Math.floor(a / MIN) * MIN; t < b; t += MIN) {  // minutes that start before the end (the last one closes at it)
+    if (t >= dkEnd) { dk = keyAt(t); dkEnd = endOf(dk); }
     const sh = inShut(t), f = F.get(t), h = H.get(t), hfill = FILL + (lastHr - 1) * MIN;
     if (sh && cur !== sh) {  // prices AT the close (before this minute); a contract switch at the coming open is no move
       cur = sh; closeF = lastFt >= sh.s - 30 * MIN ? lastF : null; closeH = lastHt >= sh.s - hfill ? lastH : null;
-      roll = rollsBetween(sh.sched - MIN, sh.e + MIN); b0 = closeH != null && closeF != null ? closeH - closeF : null; after = b0 == null ? null : b0 - roll;
+      roll = rollsBetween(sh.sched - MIN, sh.e + MIN);
     }
     if (h) { lastH = h.c; lastHt = t; lastHr = h.r || 1; }
     if (!sh && f) { lastF = f.c; lastFt = t; }
     if (lastH == null && lastF == null) continue;
     const hv = lastH != null && t - lastHt <= FILL + (lastHr - 1) * MIN ? lastH : null, fv = sh ? null : f ? f.c : lastF != null && t - lastFt <= FILL ? lastF : null;
-    rows.push({ t, x: t + MIN, h: hv, hBar: h || null, f: fv, fBar: f || null, shut: sh, closeF: sh ? closeF : null, closeH: sh ? closeH : null, roll: sh ? roll : 0, basis: sh ? b0 : after });
+    rows.push({ t, x: t + MIN, k: dk, h: hv, hBar: h || null, f: fv, fBar: f || null, shut: sh, closeF: sh ? closeF : null, closeH: sh ? closeH : null, roll: sh ? roll : 0 });
   }
   const warm = ft.filter(t => t < a).map(t => F.get(t));  // futures bars before the range, for the EMA's warm-up only
   return { a, b, rows, warm, shuts: S, hres, contracts: contracts.map(([n, s, e]) => [n, s * 1000, e * 1000]) };
@@ -357,9 +363,9 @@ function tonlOf(S, k) {
 // really stopped). Without a test result the bars give an indication, and a touch in the entry minute stays undecided.
 function tradeOf(D, k, side) {
   const openT = openOf(k), exitT = openT + EXIT_AFTER;
-  const first = D.rows.find(r => r.t >= openT && r.t < openT + 30 * MIN && r.fBar); if (!first) return null;
+  const first = rowsIn(D, openT, openT + 30 * MIN).find(r => r.fBar); if (!first) return null;
   const e = first.fBar.o, tg = e + side * TGT, st = e - side * STOP;
-  const bars = D.rows.filter(r => r.fBar && r.t >= first.t && r.t < exitT);
+  const bars = rowsIn(D, first.t, exitT).filter(r => r.fBar);
   const touch = (r, what) => what === 'target' ? (side > 0 ? r.fBar.h >= tg : r.fBar.l <= tg) : (side > 0 ? r.fBar.l <= st : r.fBar.h >= st);
   const test = testOf(k, side);
   let out = null;
@@ -403,12 +409,13 @@ const chartD = LC.createChart($('chartDiff'), { ...BASE, timeScale: TS, rightPri
 const SHADE = 'rgba(141, 153, 171, 0.10)';
 const shadeOf = c => { const x = c.addAreaSeries({ priceScaleId: 'shade', lineType: LC.LineType.WithSteps, lineColor: 'rgba(0, 0, 0, 0)', lineWidth: 1, topColor: SHADE, bottomColor: SHADE, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 1 } }) }); c.priceScale('shade').applyOptions({ scaleMargins: { top: 0, bottom: 0 }, visible: false }); return x; };
 const shade = shadeOf(chart), shadeD = shadeOf(chartD);
-// the 50-day line never stretches the price scale (it can sit far from the day's prices); the readout gives its value
-const sLine = chart.addLineSeries({ color: '#5b8cff', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, title: '50-day line', autoscaleInfoProvider: () => null });
+// the 50-day line never stretches the price scale (it can sit far from the day's prices); the readout gives its value.
+// The price-axis labels carry numbers only (owner 30/11: "Numbers only on the axis"): the colours say which line it is.
+const sLine = chart.addLineSeries({ color: '#5b8cff', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, title: '', autoscaleInfoProvider: () => null });
 const sTgt = chart.addLineSeries({ color: '#2bb68a', lineWidth: 1, lineStyle: LC.LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
 const sStp = chart.addLineSeries({ color: '#f0555f', lineWidth: 1, lineStyle: LC.LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
-const sFut = chart.addLineSeries({ color: '#e8eef6', priceLineColor: '#e8eef6', crosshairMarkerBackgroundColor: '#e8eef6', lineWidth: 2, priceLineVisible: false, title: 'Futures' });
-const sShut = chart.addLineSeries({ color: 'rgba(232, 238, 246, 0.6)', lineWidth: 2, lineStyle: LC.LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false });
+const sFut = chart.addLineSeries({ color: '#e8eef6', priceLineColor: '#e8eef6', crosshairMarkerBackgroundColor: '#e8eef6', lineWidth: 2, priceLineVisible: false, title: '' });
+// (the dashed line at the futures' last price while shut is gone - owner 30/11; the weekend's dotted close line stays)
 // the weekend closing lines (dotted): the futures' last price and Hyperliquid's at that minute, on to the end of the Monday
 const sWkF = chart.addLineSeries({ color: 'rgba(232, 238, 246, 0.8)', lineWidth: 2, lineStyle: LC.LineStyle.Dotted, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, title: '' });
 const sWkH = chart.addLineSeries({ color: '#e3a72f', lineWidth: 2, lineStyle: LC.LineStyle.Dotted, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, title: '' });
@@ -416,7 +423,7 @@ const sWkH = chart.addLineSeries({ color: '#e3a72f', lineWidth: 2, lineStyle: LC
 // over the weekend, Hyperliquid's price + the futures' Friday close minus Hyperliquid's then (+ a contract switch at the
 // reopen) - where the futures would open if they opened now; it ends at the Sunday reopen
 const sExp = chart.addLineSeries({ color: '#b693ff', lineWidth: 2, lineStyle: LC.LineStyle.Dotted, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, title: '' });
-const sHl = chart.addLineSeries({ color: '#e3a72f', priceLineColor: '#e3a72f', crosshairMarkerBackgroundColor: '#e3a72f', lineWidth: 2, priceLineVisible: false, title: 'Hyperliquid' });
+const sHl = chart.addLineSeries({ color: '#e3a72f', priceLineColor: '#e3a72f', crosshairMarkerBackgroundColor: '#e3a72f', lineWidth: 2, priceLineVisible: false, title: '' });
 const sDiff = chartD.addBaselineSeries({ baseValue: { type: 'price', price: 0 }, lineWidth: 1,
   topLineColor: '#2bb68a', topFillColor1: 'rgba(43, 182, 138, 0.28)', topFillColor2: 'rgba(43, 182, 138, 0.05)',
   bottomLineColor: '#f0555f', bottomFillColor1: 'rgba(240, 85, 95, 0.05)', bottomFillColor2: 'rgba(240, 85, 95, 0.28)', priceLineVisible: false });
@@ -433,97 +440,109 @@ chartDay.priceScale('side').applyOptions({ scaleMargins: { top: 0.94, bottom: 0 
 const sCandle = chartDay.addCandlestickSeries({ upColor: '#2bb68a', downColor: '#f0555f', borderVisible: false, wickUpColor: '#2bb68a', wickDownColor: '#f0555f', priceLineVisible: false });
 const sDayLine = chartDay.addLineSeries({ color: '#5b8cff', lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, title: '50-day line' });
 
-// The weekend close in the range: the futures' last minute before the weekend (s, a short Friday's real last minute), their
-// last price (f) and Hyperliquid's price at that same minute (h), read off the shut's first row; e = the Sunday reopen.
-function weekendOf(D) {
-  const w = D.shuts.find(x => x.e - x.sched > 24 * HOUR && x.s <= D.b); if (!w) return null;
-  const r = D.rows.find(q => q.shut === w); if (!r || (r.closeF == null && r.closeH == null)) return null;
-  return { s: w.s, e: w.e, f: r.closeF, h: r.closeH, wd: fmt(w.s - MIN, 'et', { weekday: 'short' }) };
-}
-// the differences, in the price-axis labels at the right edge (real prices, also with "Line up at close"): Hyperliquid's
-// closing line carries Hyperliquid minus the futures at the close (the gap between the two lines), Hyperliquid's own line
-// its move since that close at the newest minute
-const LBL = { f: null, w: null, h: null };
-function wkLabels(D) {
-  const C = D.wk; let f = '', w = '', h = MATCH ? 'Hyperliquid (lined up)' : 'Hyperliquid';
-  if (C && C.f != null) f = `${C.wd} close`;
-  if (C && C.h != null) {
-    w = `HL ${C.wd} close` + (C.f != null ? ` (${sg(C.h - C.f)} vs futures)` : '');
-    let last = null; for (let i = D.rows.length - 1; i >= 0 && D.rows[i].x > C.s; i--) if (D.rows[i].h != null) { last = D.rows[i]; break; }
-    if (last) h += ` ${sg(last.h - C.h)} since ${C.wd} close`;
+// The weekend closes in the month: for each, the futures' last minute before it (s; a short Friday's real last minute),
+// their last price (f) and Hyperliquid's at that same minute (h), read off the shut's first row; e = the Sunday reopen;
+// its dotted closing lines run to the end of the Monday (end); exp = the expected open at the reopen (set by draw).
+function weekendsOf(D) {
+  const out = [];
+  for (const w of D.shuts.filter(x => x.e - x.sched > 24 * HOUR && x.s <= D.b)) {
+    const r = D.rows.find(q => q.shut === w); if (!r || (r.closeF == null && r.closeH == null)) continue;
+    out.push({ s: w.s, e: w.e, end: endOf(keyAt(w.e)), f: r.closeF, h: r.closeH, wd: fmt(w.s - MIN, 'et', { weekday: 'short' }), exp: null });
   }
-  if (f !== LBL.f) { sWkF.applyOptions({ title: f }); LBL.f = f; }
-  if (w !== LBL.w) { sWkH.applyOptions({ title: w }); LBL.w = w; }
-  if (h !== LBL.h) { sHl.applyOptions({ title: h }); LBL.h = h; }
+  return out;
 }
-let built = null, hoverT = null, lastFit = '', REV = new Map(), VAL = new Map(), dayFit = false, DAYV = new Map(), futDupe = false, expLbl = false;
-function draw(D, keepView) {
+const wkAt = (D, x) => { for (const w of D.wks || []) if (x >= w.s && x <= w.end) return w; return null; };  // the weekend a minute is "around"
+let built = null, hoverT = null, REV = new Map(), VAL = new Map(), XS = [], LAST = {}, MK = {}, dayFit = false, DAYV = new Map(), futDupe = false, expLbl = false, following = true;
+// A redraw (a new minute, the 15 s check) changes only the newest minute or adds one: those points are updated in place;
+// anything else (another month, the clock switched) sets the whole line. The month's start stays put, so the view holds.
+const same = (a, b) => a.time === b.time && a.value === b.value && a.color === b.color && a.topLineColor === b.topLineColor;
+function put(key, s, arr) {
+  const old = LAST[key]; LAST[key] = arr;
+  if (old && old.length && arr.length >= old.length && arr.length - old.length <= 5) {
+    let i = 0; while (i < old.length - 1 && same(old[i], arr[i])) i++;
+    if (i === old.length - 1) { try { for (let j = same(old[i], arr[i]) ? i + 1 : i; j < arr.length; j++) s.update(arr[j]); return; } catch (e) { /* set below */ } }
+  }
+  s.setData(arr);
+}
+const setMk = (key, s, arr) => { const k = JSON.stringify(arr); if (k !== MK[key]) { s.setMarkers(arr); MK[key] = k; } };
+// Lightweight Charts joins a line across empty minutes: the point before each gap gets a see-through colour, so the
+// segment that would bridge a shut, a data gap, or one day's (one weekend's) line and the next is not drawn
+const cut = arr => { for (let i = 0; i < arr.length - 1; i++) if (arr[i].value != null && arr[i + 1].value == null) arr[i].color = 'rgba(0, 0, 0, 0)'; return arr; };
+const endOfTrade = T => T.out && T.out.kind !== 'first' && T.out.kind !== 'both' ? T.out.x : T.exitT;
+function draw(D) {
   const W = x => ({ time: x });
-  const fut = [], shut = [], hl = [], diff = [], sh = [], ln = [], tg = [], st = [], wf = [], wh = [], ex = [];
-  const WK = D.wk = weekendOf(D); D.expOpen = null;
-  const T = STRAT ? D.trade : null, L0 = D.tonl, openT = openOf(DAYK), endT = T ? (T.out && T.out.kind !== 'first' && T.out.kind !== 'both' ? T.out.x : T.exitT) : 0;
-  REV = new Map(); let lastX = -Infinity;
+  const fut = [], hl = [], diff = [], sh = [], ln = [], tg = [], st = [], wf = [], wh = [], ex = [];
+  D.wks = weekendsOf(D);
+  REV = new Map(); XS = []; let lastX = -Infinity;
   for (const r of D.rows) {
-    const x = toChart(r.x); if (x <= lastX) continue; lastX = x; REV.set(x, r.x);
-    // "Line up at close": Hyperliquid less the gap it had at the last futures close, so its move reads straight off the
-    // futures' line; the dashed line stays the futures' real last price
-    const hv = r.h == null ? null : MATCH ? (r.basis == null ? null : r.h - r.basis) : r.h, ref = r.shut ? r.closeF : r.f;
+    const x = toChart(r.x); if (x <= lastX) continue; lastX = x; REV.set(x, r.x); XS.push(x);
+    const ref = r.shut ? r.closeF : r.f, w = wkAt(D, r.x), I = DI.get(r.k);
     fut.push(r.shut || r.f == null ? W(x) : { time: x, value: r.f });
-    shut.push(r.shut && r.closeF != null ? { time: x, value: r.closeF } : W(x));
-    hl.push(hv == null ? W(x) : { time: x, value: hv });
-    // the weekend closing lines from the close on; Hyperliquid's moved as its line is ("Line up at close": onto the futures')
-    const onW = WK && r.x >= WK.s, wv = !onW || WK.h == null ? null : !MATCH ? WK.h : r.x === WK.s ? WK.f : r.basis == null ? null : WK.h - r.basis;
-    wf.push(onW && WK.f != null ? { time: x, value: WK.f } : W(x));
-    wh.push(wv == null ? W(x) : { time: x, value: +wv.toFixed(2) });
-    diff.push(hv == null || ref == null ? W(x) : { time: x, value: +(hv - ref).toFixed(2) });
-    const inWk = WK && r.shut && r.shut.s === WK.s && WK.f != null && WK.h != null && r.h != null, ev = inWk ? +(WK.f + r.roll + r.h - WK.h).toFixed(2) : null;
-    ex.push(ev == null ? W(x) : { time: x, value: ev }); if (ev != null) D.expOpen = ev;  // (the last one: the expected open at the reopen)
+    hl.push(r.h == null ? W(x) : { time: x, value: r.h });
+    // the weekend closing lines, from the close to the end of the Monday
+    wf.push(w && w.f != null ? { time: x, value: w.f } : W(x));
+    wh.push(w && w.h != null ? { time: x, value: w.h } : W(x));
+    diff.push(r.h == null || ref == null ? W(x) : { time: x, value: +(r.h - ref).toFixed(2) });
+    const ev = w && r.shut && r.shut.s === w.s && w.f != null && w.h != null && r.h != null ? +(w.f + r.roll + r.h - w.h).toFixed(2) : null;
+    ex.push(ev == null ? W(x) : { time: x, value: ev }); if (ev != null) w.exp = ev;  // (the last one: the expected open at the reopen)
     sh.push({ time: x, value: r.shut ? 1 : 0 });
-    // the 50-day line: until this day's open the one the last close was judged by (it set this day's side), then this day's own
-    const lv = STRAT && L0 ? L0.line : null;
+    // the 50-day line: each day's own, the one its last close was judged by (it set the day's side)
+    const lv = STRAT && I && I.tonl ? I.tonl.line : null;
     ln.push(lv == null ? W(x) : { time: x, value: +lv.toFixed(2) });
-    const inT = T && r.x >= T.x0 && r.x <= endT;
+    const T = STRAT && I ? I.trade : null, inT = T && r.x >= T.x0 && r.x <= endOfTrade(T);
     tg.push(inT ? { time: x, value: T.tg } : W(x)); st.push(inT ? { time: x, value: T.st } : W(x));
   }
-  // Lightweight Charts joins a line across empty minutes: the point before each gap gets a see-through colour, so the
-  // segment that would bridge a shut (or a data gap) is not drawn
-  const cut = arr => { for (let i = 0; i < arr.length - 1; i++) if (arr[i].value != null && arr[i + 1].value == null) arr[i].color = 'rgba(0, 0, 0, 0)'; return arr; };
-  cut(fut); cut(shut); cut(hl); cut(ex);
+  cut(fut); cut(hl); cut(ex); cut(wf); cut(wh); cut(tg); cut(st); cut(ln);
+  const T0 = 'rgba(0, 0, 0, 0)';
   for (let i = 0; i < diff.length - 1; i++) if (diff[i].value != null && diff[i + 1].value == null)  // the gap pane: same cut, its own colour names
-    Object.assign(diff[i], { topLineColor: 'rgba(0, 0, 0, 0)', bottomLineColor: 'rgba(0, 0, 0, 0)', topFillColor1: 'rgba(0, 0, 0, 0)', topFillColor2: 'rgba(0, 0, 0, 0)', bottomFillColor1: 'rgba(0, 0, 0, 0)', bottomFillColor2: 'rgba(0, 0, 0, 0)' });
-  shade.setData(sh); shadeD.setData(sh); sFut.setData(fut); sShut.setData(shut); sHl.setData(hl); sDiff.setData(diff); sLine.setData(ln); sTgt.setData(tg); sStp.setData(st);
-  sWkF.setData(wf); sWkH.setData(wh); sExp.setData(ex); wkLabels(D);
+    Object.assign(diff[i], { topLineColor: T0, bottomLineColor: T0, topFillColor1: T0, topFillColor2: T0, bottomFillColor1: T0, bottomFillColor2: T0 });
+  put('sh', shade, sh); put('shD', shadeD, sh); put('fut', sFut, fut); put('hl', sHl, hl); put('diff', sDiff, diff); put('ln', sLine, ln);
+  put('tg', sTgt, tg); put('st', sStp, st); put('wf', sWkF, wf); put('wh', sWkH, wh); put('ex', sExp, ex);
   // one label per price (owner 29/11): over the weekend the futures' last price IS the dotted close line, so the futures'
   // own label at the right edge is left off until they trade again
-  const lr = D.rows[D.rows.length - 1], dupe = !!(lr && lr.shut && WK && WK.f != null && lr.shut.s === WK.s);
-  if (dupe !== futDupe) { sFut.applyOptions({ lastValueVisible: !dupe, title: dupe ? '' : 'Futures' }); futDupe = dupe; }  // (a title alone still drew an empty label)
+  const lr = D.rows[D.rows.length - 1], lw = lr ? wkAt(D, lr.x) : null, dupe = !!(lr && lr.shut && lw && lw.f != null && lr.shut.s === lw.s);
+  if (dupe !== futDupe) { sFut.applyOptions({ lastValueVisible: !dupe }); futDupe = dupe; }
   // the expected open's label only while the weekend is on (after the reopen the corner reading gives it and the miss)
   const expLive = dupe && ex.length && ex[ex.length - 1].value != null;
-  if (expLive !== expLbl) { sExp.applyOptions({ lastValueVisible: expLive, title: expLive ? 'expected open' : '' }); expLbl = expLive; }
+  if (expLive !== expLbl) { sExp.applyOptions({ lastValueVisible: expLive }); expLbl = expLive; }
   VAL = new Map(hl.map((p, i) => [p.time, { h: p.value, d: diff[i].value }]));
-  // markers: the trade (or, with the strategy off, the futures' open and its move) and any contract switch; on
-  // Hyperliquid's line the futures' close and 17:45
-  const mk = [], R = D.reopen, inR = t => t >= D.a && t <= D.b + MIN;
-  const g = R && R.fOpen != null && R.closeF != null ? R.fOpen - R.closeF - R.roll : null;
-  if (T) {
-    mk.push({ time: toChart(T.x0), position: T.side > 0 ? 'belowBar' : 'aboveBar', color: T.side > 0 ? '#2bb68a' : '#f0555f', shape: T.side > 0 ? 'arrowUp' : 'arrowDown', text: `${sideTxt(T.side)} ${p1(T.e)}` });
-    if (T.out) mk.push({ time: toChart(T.out.x), position: T.out.kind === 'stop' ? (T.side > 0 ? 'belowBar' : 'aboveBar') : (T.side > 0 ? 'aboveBar' : 'belowBar'), color: T.out.kind === 'target' ? '#2bb68a' : T.out.kind === 'stop' ? '#f0555f' : '#8d99ab', shape: 'circle', text: outText(T.out) });
-  } else if (R && R.fOpen != null && R.closeF != null && inR(R.firstT + MIN)) mk.push({ time: toChart(R.firstT + MIN), position: g >= 0 ? 'aboveBar' : 'belowBar', color: '#e8eef6', shape: 'circle', text: `open ${sg(g)}` });
+  // markers, each day of the month: its trade (or, with the strategy off, the futures' open and its move), the contract
+  // switches; on Hyperliquid's line its 17:45 move
+  const mk = [], mh = [], inR = t => t >= D.a && t <= D.b + MIN;
+  for (const I of DI.values()) {
+    const T = STRAT ? I.trade : null, R = I.reopen;
+    if (T) {
+      mk.push({ time: toChart(T.x0), position: T.side > 0 ? 'belowBar' : 'aboveBar', color: T.side > 0 ? '#2bb68a' : '#f0555f', shape: T.side > 0 ? 'arrowUp' : 'arrowDown', text: `${sideTxt(T.side)} ${p1(T.e)}` });
+      if (T.out) mk.push({ time: toChart(T.out.x), position: T.out.kind === 'stop' ? (T.side > 0 ? 'belowBar' : 'aboveBar') : (T.side > 0 ? 'aboveBar' : 'belowBar'), color: T.out.kind === 'target' ? '#2bb68a' : T.out.kind === 'stop' ? '#f0555f' : '#8d99ab', shape: 'circle', text: outText(T.out) });
+    } else if (R && R.fOpen != null && R.closeF != null && inR(R.firstT + MIN)) { const g = R.fOpen - R.closeF - R.roll; mk.push({ time: toChart(R.firstT + MIN), position: g >= 0 ? 'aboveBar' : 'belowBar', color: '#e8eef6', shape: 'circle', text: `open ${sg(g)}` }); }
+    if (R && R.h1745 != null && R.closeH17 != null && inR(R.openT - 15 * MIN)) mh.push({ time: toChart(R.openT - 15 * MIN), position: R.h1745 >= R.closeH17 ? 'aboveBar' : 'belowBar', color: '#e3a72f', shape: 'circle', text: `${TZ === 'et' ? '17:45' : '17:45 NY'}: ${sg(R.h1745 - R.closeH17)}` });
+  }
   for (const ro of ROLLS) { const t = Math.floor(ro.t * 1000 / MIN) * MIN + MIN; if (inR(t)) mk.push({ time: toChart(t), position: 'aboveBar', color: '#f2b33d', shape: 'square', text: `contract switch ${sg(ro.gap)}` }); }
-  const fT = new Set(fut.map(p => p.time)); sFut.setMarkers(mk.filter(m => fT.has(m.time)).sort((x, y) => x.time - y.time));
-  const mh = [];  // (the futures' close is where the shading starts)
-  if (R && R.h1745 != null && R.closeH17 != null && inR(R.openT - 15 * MIN)) mh.push({ time: toChart(R.openT - 15 * MIN), position: R.h1745 >= R.closeH17 ? 'aboveBar' : 'belowBar', color: '#e3a72f', shape: 'circle', text: `${TZ === 'et' ? '17:45' : '17:45 NY'}: ${sg(R.h1745 - R.closeH17)}` });
-  const hT = new Set(hl.map(p => p.time)); sHl.setMarkers(mh.filter(m => hT.has(m.time)));
-  const fitKey = `${DAYK}|${MATCH}|${TZ}`;
-  if (!keepView || lastFit !== fitKey) { chart.timeScale().fitContent(); chartD.timeScale().fitContent(); lastFit = fitKey; }
+  const xT = new Set(XS);
+  setMk('f', sFut, mk.filter(m => xT.has(m.time)).sort((x, y) => x.time - y.time));
+  setMk('h', sHl, mh.filter(m => xT.has(m.time)).sort((x, y) => x.time - y.time));
 }
+// the chart on day k: from the last 5 h of the day before to its end (or now), as the one-day view showed it
+const barAt = v => { let lo = 0, hi = XS.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (XS[m] < v) lo = m + 1; else hi = m; } return lo; };
+function scrollToDay(k) {
+  const D = built; if (!D || !XS.length) return;
+  const from = toChart(Math.max(D.a, endOf(prevWd(k)) - 5 * HOUR) + MIN), to = toChart(Math.min(endOf(k), D.b));
+  const r = { from: barAt(from), to: barAt(to) + 4 };
+  following = false; chart.timeScale().setVisibleLogicalRange(r); chartD.timeScale().setVisibleLogicalRange(r);
+  clearTimeout(scrollT);
+  // (a chart not sized yet - its first layout still to come - takes the range again once it has a width)
+  const again = n => { scrollT = setTimeout(() => { if (chartD.timeScale().width() > 0) {  // (the gap pane carries the time line: the top chart's hidden one has no width)
+      chart.timeScale().setVisibleLogicalRange(r); chartD.timeScale().setVisibleLogicalRange(r); following = true; } else if (n < 3000) again(n + 1); }, 200); };  // (a tab opened in the background: once it is shown)
+  again(0);
+}
+let scrollT = 0;
 function drawDaily(S) {
   const cd = [], ld = [], sd = []; DAYV = new Map();
   for (let i = 0; i < S.length; i++) {
     const s = S[i], ln = lineOf(S, i), pv = i > 0 ? lineOf(S, i - 1) : null;
     let side = pv != null ? (S[i - 1].c > pv ? 1 : -1) : null, how = '50-day';
     if (new Date(s.k + 'T00:00:00Z').getUTCDay() === 1 && s.k >= HL_MONDAY_FROM) {  // Mondays from 30 Nov: Hyperliquid's weekend side
-      const ws = s.k === DAYK && built && built.trade ? built.trade.side : DAILY && DAILY.wk && DAILY.wk[s.k] ? DAILY.wk[s.k][0] : null;
+      const I = DI.get(s.k), ws = I && I.trade ? I.trade.side : DAILY && DAILY.wk && DAILY.wk[s.k] ? DAILY.wk[s.k][0] : null;
       if (ws) { side = ws; how = 'Hyperliquid weekend'; }
     }
     cd.push({ time: s.k, open: s.o, high: s.h, low: s.l, close: s.c });
@@ -552,14 +571,18 @@ chartDay.subscribeCrosshairMove(p => {
     (STRAT && v.ln != null ? `<span class="it"><i style="background:var(--ma)"></i>50-day for the next session <b>${p1(v.ln)}</b> → <b class="${nx > 0 ? 'up' : 'down'}">${sideTxt(nx)}</b>${v.closed ? '' : '&nbsp;(if it closed now)'}</span>` : '') +
     `</div>`;
 });
-chartDay.subscribeClick(p => { if (!p || !p.time) return; const d = bd(p.time); if (days.includes(d)) { LIVE = d === curKey(); show(d); } });
+chartDay.subscribeClick(p => { if (!p || !p.time) return; const d = bd(p.time); if (days.includes(d)) show(d); });
 
-// ---- the reopen of the day shown: the futures' close, Hyperliquid meanwhile, the futures' open ----------------------
+// ---- the reopen of a day: the futures' close, Hyperliquid meanwhile, the futures' open --------------------------------
+// (the rows run minute by minute from the first: a time's row is found by its distance from it)
+const rowAt = (D, t) => Math.max(0, Math.min(D.rows.length, Math.round((t - D.rows[0].t) / MIN)));
+const rowsIn = (D, a, b) => D.rows.length ? D.rows.slice(rowAt(D, a), rowAt(D, b)) : [];
 function reopenOf(D, k) {
   const openT = openOf(k), sh = D.shuts.find(x => x.e === openT);
-  if (!sh) return null;
+  if (!sh || !D.rows.length) return null;
   const closeT = sh.s, hAt = t => { const r = BY.get(t); return r ? r.h : null; };  // the price AT t = the close of the minute that ends then (rows are keyed by that time)
-  const lastF = D.rows.filter(r => r.t < closeT && r.fBar).pop(), first = D.rows.find(r => r.t >= openT && r.fBar);
+  let lastF = null; for (let i = rowAt(D, closeT) - 1, j = i - 3 * 1440; i >= 0 && i > j; i--) if (D.rows[i].fBar) { lastF = D.rows[i]; break; }
+  let first = null; for (let i = rowAt(D, openT), j = i + 1440; i < D.rows.length && i < j; i++) if (D.rows[i].fBar) { first = D.rows[i]; break; }
   return { k, sh, closeT, openT, closeF: lastF && lastF.t >= closeT - 30 * MIN ? lastF.fBar.c : null, closeH: hAt(closeT), closeH17: hAt(sh.sched), h1745: Date.now() >= openT - 15 * MIN ? hAt(openT - 15 * MIN) : null, hOpen: hAt(openT),
            fOpen: first ? first.fBar.o : null, firstT: first ? first.t : null, roll: rollsBetween(sh.sched - MIN, openT + MIN), monday: new Date(k + 'T00:00:00Z').getUTCDay() === 1 };
 }
@@ -571,36 +594,36 @@ function readout(t) {
   if (!D.rows.length) { $('lgMain').innerHTML = '<div class="row"><span class="it">No data for this range yet</span></div>'; $('lgDiff').innerHTML = ''; return; }
   let r = t != null ? BY.get(t) : null; if (!r) r = D.rows[D.rows.length - 1];
   const ct = contractAt(D.contracts, r.shut ? r.shut.s - MIN : r.t);  // in a shut: the contract whose last price is shown
-  const f = r.shut ? r.closeF : r.f, hv = r.h == null ? null : MATCH ? (r.basis == null ? null : r.h - r.basis) : r.h, d = hv != null && f != null ? hv - f : null;  // the gap as the pane draws it
-  const lv = STRAT && D.tonl ? D.tonl.line : null;
+  const f = r.shut ? r.closeF : r.f, d = r.h != null && f != null ? r.h - f : null;  // the gap as the pane draws it
+  const I = DI.get(r.k), W = wkAt(D, r.x), lv = STRAT && I && I.tonl ? I.tonl.line : null;
   const state = r.shut ? '<span class="pill shut">SHUT</span>' : r.f == null ? '<span class="pill shut">NO PRICE</span>' : '<span class="pill open">TRADING</span>';
   let row1 = it('style="background:var(--fut)"', `Futures${ct ? '<span class="opt"> (MGC ' + contractName(ct) + ')</span>' : ''}`, p1(f), '&nbsp;' + state) +
-             it('style="background:var(--hl)"', 'Hyperliquid', p1(r.h), MATCH ? '&nbsp;<span class="hint">(real price; its line is moved onto the futures)</span>' : '');
+             it('style="background:var(--hl)"', 'Hyperliquid', p1(r.h));
   if (STRAT && lv != null) { const y = sLine.priceToCoordinate(lv), off = y == null || y < 0 || y > $('chart').clientHeight;
     row1 += it('style="background:var(--ma)"', '50-day line', p1(lv), off && f != null ? `&nbsp;<span class="hint">(${sg(lv - f)}, off the chart)</span>` : ''); }
-  let row2 = `<span class="t">${dwhm(r.x)}${t == null && LIVE && DAYK === curKey() ? ' · latest' : ''}</span>`;
+  let row2 = `<span class="t">${dwhm(r.x)}${t == null && LIVE ? ' · latest' : ''}</span>`;
   if (r.shut && r.closeH != null && r.h != null) {
-    const m = r.h - r.closeH, wk = D.wk && r.shut.s === D.wk.s;  // (over the weekend this is the expected-open line's value)
+    const m = r.h - r.closeH, wk = W && r.shut.s === W.s;  // (over the weekend this is the expected-open line's value)
     row2 += it('', '<span class="opt">Hyperliquid since the futures closed</span><span class="mob">HL since close</span>', `<span class="${cls(m)}">${sg(m)}</span>`) +
             (r.closeF != null ? it(wk ? 'class="dot" style="border-color:var(--exp)"' : '', '<span class="opt">→ the futures would open near</span><span class="mob">→ opens ~</span>', p1(r.closeF + r.roll + m)) : '');
-  } else if (D.wk && D.wk.h != null && r.h != null && r.t >= D.wk.e) {  // after the weekend: Hyperliquid against its closing line
-    const m = r.h - D.wk.h, R = D.reopen, op = R && R.openT === D.wk.e && R.fOpen != null && D.expOpen != null ? R.fOpen : null;
-    row2 += it('', `<span class="opt">Hyperliquid since the ${D.wk.wd} close</span><span class="mob">HL since ${D.wk.wd} close</span>`, `<span class="${cls(m)}">${sg(m)}</span>`);
+  } else if (W && W.h != null && r.h != null && r.t >= W.e) {  // after the weekend: Hyperliquid against its closing line
+    const m = r.h - W.h, M = DI.get(keyAt(W.e)), R = M && M.reopen, op = R && R.openT === W.e && R.fOpen != null && W.exp != null ? R.fOpen : null;
+    row2 += it('', `<span class="opt">Hyperliquid since the ${W.wd} close</span><span class="mob">HL since ${W.wd} close</span>`, `<span class="${cls(m)}">${sg(m)}</span>`);
     // the expected open against the futures' first price (owner 30/11: test HL + the Friday gap)
-    if (op != null) row2 += it('class="dot" style="border-color:var(--exp)"', '<span class="opt">Expected open</span><span class="mob">Exp. open</span>', p1(D.expOpen),
-                               ` · opened <b>${p1(op)}</b>&nbsp;<span class="${cls(op - D.expOpen)}">(${sg(op - D.expOpen)})</span>`);
+    if (op != null) row2 += it('class="dot" style="border-color:var(--exp)"', '<span class="opt">Expected open</span><span class="mob">Exp. open</span>', p1(W.exp),
+                               ` · opened <b>${p1(op)}</b>&nbsp;<span class="${cls(op - W.exp)}">(${sg(op - W.exp)})</span>`);
   }
-  row2 += `<span class="key">${it('class="box"', '<span class="hint">futures shut</span>')}</span><span class="key">${it('class="dash" style="border-color:var(--fut)"', '<span class="hint">their last price</span>')}</span>`;
+  row2 += `<span class="key">${it('class="box"', '<span class="hint">futures shut</span>')}</span>`;
   $('lgMain').innerHTML = `<div class="row">${row1}</div><div class="row">${row2}</div>`;
-  $('lgDiff').innerHTML = `<div class="row">${it('', MATCH ? 'Hyperliquid (lined up) − futures' : 'Hyperliquid − futures', `<span class="${cls(d)}">${sg(d)}</span>`, `&nbsp;<span class="hint">points${r.shut ? ', against their last price' : ''}</span>`)}</div>`;
+  $('lgDiff').innerHTML = `<div class="row">${it('', 'Hyperliquid − futures', `<span class="${cls(d)}">${sg(d)}</span>`, `&nbsp;<span class="hint">points${r.shut ? ', against their last price' : ''}</span>`)}</div>`;
 }
 
 // ---- the strategy line: the side, why, the trade, the result (explanations in the tooltips) ---------------------------
 // The result is the test's where there is one; from 1-minute bars it is only an indication.
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-function stratBar(D) {
-  const bar = $('sbar'); bar.hidden = !STRAT; if (!STRAT) return;
-  const L = D.tonl, k = DAYK, T = D.trade, R = D.reopen, now = Date.now(), z = ZN[TZ];
+function stratBar() {
+  const bar = $('sbar'); bar.hidden = !STRAT; if (!STRAT || !DAYK) return;
+  const k = DAYK, I = DI.get(k) || {}, L = I.tonl, T = I.trade, R = I.reopen, now = Date.now(), z = ZN[TZ];
   if (!L) { setBar(`<span class="g"><span class="day">${dayName(k)}</span>&nbsp;the strategy needs 50 saved closes before this day</span>`); return; }
   const mon = new Date(k + 'T00:00:00Z').getUTCDay() === 1 && k >= HL_MONDAY_FROM;
   const hlSide = R && R.h1745 != null && R.closeH17 != null && R.h1745 !== R.closeH17 ? (R.h1745 > R.closeH17 ? 1 : -1) : null;
@@ -653,18 +676,17 @@ function dayList() {  // the trading days with data: the futures' saved days, th
   s.add(curKey());
   return [...s].filter(k => endOf(prevWd(k)) - 5 * HOUR <= Date.now()).sort().reverse();
 }
-const pick = DayPick($('dayPick'), { onPick: k => { LIVE = k === curKey(); show(k); }, title: 'Trading day (18:00 New York the evening before to 17:00)' });
+const pick = DayPick($('dayPick'), { onPick: k => show(k), title: 'Trading day (18:00 New York the evening before to 17:00)' });
 function seg(el, items, on) {  // built once; a redraw only moves aria-pressed (a click is never lost to a rebuilt button)
   el.innerHTML = items.map(([lab, v, tip]) => `<button type="button" data-v="${v}" aria-pressed="false" title="${tip}">${lab}</button>`).join('');
   el.onclick = e => { const b = e.target.closest('button'); if (b) on(b.dataset.v); };
 }
 const pressed = (el, cur) => { for (const b of el.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === cur)); };
-const repaint = () => { if (built && built.k === DAYK) { draw(built, true); readout(hoverT); stratBar(built); if (built.S) drawDaily(built.S); } };  // (a day still loading draws with the new setting when it lands)
+const repaint = () => { if (built) { draw(built); readout(hoverT); stratBar(); if (built.S) drawDaily(built.S); } };
 seg($('tzSeg'), [['New York', 'et', 'Times in New York (CME)'], ['India', 'ist', 'Times in India']], v => { TZ = v; store('nsb.gold.tz', v); controls(); repaint(); });
-seg($('matchSeg'), [['Real prices', '0', 'Both lines at their real prices'], ['Line up at close', '1', 'Hyperliquid moved onto the futures at each futures close, to compare the moves']], v => { MATCH = v === '1'; store('nsb.gold.match', v); controls(); repaint(); });
 $('stratBtn').onclick = () => { STRAT = !STRAT; store('nsb.gold.strat', STRAT ? '1' : '0'); controls(); repaint(); $('lgDay').innerHTML = DAY_KEY(); $('sbarTip').textContent = ''; };
 function controls() {
-  pressed($('tzSeg'), TZ); pressed($('matchSeg'), MATCH ? '1' : '0');
+  pressed($('tzSeg'), TZ);
   $('liveBtn').setAttribute('aria-pressed', String(LIVE && DAYK === curKey())); $('stratBtn').setAttribute('aria-pressed', String(STRAT));
   const i = days.indexOf(DAYK); $('prevBtn').disabled = i < 0 || i >= days.length - 1; $('nextBtn').disabled = i <= 0;
 }
@@ -674,7 +696,7 @@ seg($('mkt'), [['Gold', 'gold', 'MGC futures vs Hyperliquid GOLD, with the gold 
                ['Nasdaq', 'nasdaq', 'MNQ futures vs Hyperliquid XYZ100 · Nvidia stock vs Hyperliquid NVDA'], ['Dollar', 'dollar', 'Dollar index (DXY) · Hyperliquid USDT0/USDC']], v => {
   if (v === 'gold') return;
   store('nsb.ns.mkt', v); $('loadSign').hidden = false;
-  location.href = `weekend-gap.html?m=${v}` + (LIVE || !DAYK ? '' : `&day=${DAYK}`);
+  location.href = `weekend-gap.html?m=${v}` + (!DAYK || DAYK === curKey() ? '' : `&day=${DAYK}`);
 });
 pressed($('mkt'), 'gold');
 // the main chart fills the window below the rows above it (owner 29/11: the chart fits the screen); the daily chart follows
@@ -687,38 +709,72 @@ function fitBox() {
 addEventListener('resize', fitBox);
 { const ro = new ResizeObserver(() => fitBox()); for (const el of [document.querySelector('.topbar'), $('mkt'), $('sbar'), $('sbarTip')]) ro.observe(el); }
 fitBox();
-$('prevBtn').onclick = () => { const i = days.indexOf(DAYK); if (i >= 0 && i < days.length - 1) { LIVE = false; show(days[i + 1]); } };
-$('nextBtn').onclick = () => { const i = days.indexOf(DAYK); if (i > 0) { LIVE = days[i - 1] === curKey(); show(days[i - 1]); } };
-$('liveBtn').onclick = () => { LIVE = true; show(curKey()); };
+// The day picker, ‹ › and Live move along the month on the chart (owner 30/11/2026: "Last month at once"); a day outside it
+// loads the month around it. A drag or zoom moves the picker to the day at the chart's right edge.
+$('prevBtn').onclick = () => { const i = days.indexOf(DAYK); if (i >= 0 && i < days.length - 1) show(days[i + 1]); };
+$('nextBtn').onclick = () => { const i = days.indexOf(DAYK); if (i > 0) show(days[i - 1]); };
+$('liveBtn').onclick = () => show(curKey());
+// the month for day k: the one on the chart if k is in it; the latest month if k is in that; going back, the month that
+// ends on k; going forward, the month that starts on it
+function winFor(k) {
+  const cur = curKey();
+  if (WIN && k >= WIN.k0 && k <= WIN.k1) return WIN;
+  const k1 = k >= addWd(cur, -MONTH_WD) ? cur : WIN && k > WIN.k1 ? addWd(k, MONTH_WD) : k;
+  return { k0: addWd(k1, -MONTH_WD), k1 };
+}
+// each trading day of the month: its 50-day side, its reopen, the side the bot takes (TONL; on Mondays from 30 Nov
+// Hyperliquid's weekend side: its 17:45 price vs its price at Friday's close) and the trade
+function dayInfos(D, S) {
+  const out = new Map();
+  for (let k = D.win.k0, n = 0; k <= D.win.k1 && n < 400; k = nextWd(k), n++) {
+    const R = reopenOf(D, k), tonl = tonlOf(S, k), mon = new Date(k + 'T00:00:00Z').getUTCDay() === 1 && k >= HL_MONDAY_FROM;
+    const hlSide = R && R.h1745 != null && R.closeH17 != null && R.h1745 !== R.closeH17 ? (R.h1745 > R.closeH17 ? 1 : -1) : null;
+    const wkS = mon && DAILY && DAILY.wk && DAILY.wk[k] ? DAILY.wk[k][0] : null;
+    const side = mon && (hlSide || wkS) ? (hlSide || wkS) : tonl ? tonl.side : null;
+    out.set(k, { k, tonl, reopen: R, side, trade: side ? tradeOf(D, k, side) : null });
+  }
+  return out;
+}
+function dayControls() { const pk = days.join() + '|' + DAYK; if (pk !== pickedKey) { pick.set(days, DAYK, curKey()); pickedKey = pk; } controls(); }
+// the notes under the chart: about the day in view only
+function warnings() {
+  const D = built; if (!D || !DAYK) return;
+  const k = DAYK, a = Math.max(D.a, endOf(prevWd(k)) - 5 * HOUR), b = Math.min(D.b, endOf(k)), rs = rowsIn(D, a, b), I = DI.get(k);
+  const w = [], hs = rs.filter(r => r.hBar), hres = hs.reduce((m, r) => Math.max(m, r.hBar.r || 1), 1);
+  if (!hs.length) w.push(a > Date.parse('2026-04-30') ? 'No Hyperliquid minutes saved for this stretch.' : 'No Hyperliquid prices for this day (Hyperliquid gold history starts 29 Apr 2026).');
+  else if (hres > 1) w.push(`Older day: Hyperliquid here is ${hres === 60 ? 'hourly' : hres + '-minute'} bars (1-minute from 18 Oct 2026), so its line moves in steps.`);
+  for (const r of ROLLS.filter(r => r.t * 1000 >= a && r.t * 1000 <= b)) w.push(`Contract switch at ${dwhm(r.t * 1000)} (${sg(r.gap)} pts): the later contract trades above spot, so the futures line sits about that much higher from then on.`);
+  for (const x of D.shuts.filter(x => x.early && x.s >= a && x.s <= b)) w.push(`The futures stopped at ${dwhm(x.s)}, before the usual 17:00 close (holiday or no data).`);
+  const T = I && I.trade;
+  if (STRAT && T && T.test && T.test[0] !== T.side && !(new Date(k + 'T00:00:00Z').getUTCDay() === 1 && k >= HL_MONDAY_FROM)) w.push(`The test took ${sideTxt(T.test[0])} this day (its closes differ slightly), so its result is not shown.`);
+  const t = w.join(' '); if ($('warn').textContent !== t) $('warn').textContent = t;
+}
+let followT = 0;
+chart.timeScale().subscribeVisibleLogicalRangeChange(r => {
+  if (!following || !r || !built || !XS.length) return;
+  clearTimeout(followT);
+  followT = setTimeout(() => {
+    const x = REV.get(XS[Math.max(0, Math.min(XS.length - 1, Math.floor(r.to) - 4))]); if (x == null) return;
+    const k = keyAt(x - MIN);
+    if (k !== DAYK && DI.has(k)) { DAYK = k; dayControls(); stratBar(); drawDaily(built.S); warnings(); }
+  }, 250);
+});
 
 let busy = 0;
 async function show(k, keepView = false) {
   const my = ++busy; DAYK = k;
-  if (!keepView) { $('loading-text').textContent = `Loading ${k}…`; $('sbarTip').textContent = ''; $('loadSign').hidden = false; }
+  const win = winFor(k), fresh = win !== WIN; WIN = win; LIVE = WIN.k1 === curKey();
+  if (!keepView) { $('loading-text').textContent = fresh ? `Loading the month to ${WIN.k1}…` : `Loading ${k}…`; $('sbarTip').textContent = ''; $('loadSign').hidden = false; }
   let D, S;
-  try { [D, S] = await Promise.all([load(k), sessionsUpTo(curKey() > k ? curKey() : k)]); }
+  try { [D, S] = await Promise.all([load(WIN), sessionsUpTo(curKey() > WIN.k1 ? curKey() : WIN.k1)]); }
   catch (e) { if (my === busy) $('loadSign').hidden = true; throw e; }
   if (my !== busy) return;
-  BY = new Map(D.rows.map(r => [r.x, r])); built = D; D.k = k; D.reopen = reopenOf(D, k); D.S = S;
-  D.tonl = tonlOf(S, k);
-  const iK = S.findIndex(s => s.k === k); D.lineK = iK >= 0 ? lineOf(S, iK) : D.tonl ? (() => { const P = S.filter(s => s.k < k && s.closed); return lineOf(P, P.length); })() : null;
-  // the side the bot takes: TONL; on Mondays from 30 Nov Hyperliquid's weekend side (its 17:45 price vs its price at Friday's close)
-  const R = D.reopen, mon = new Date(k + 'T00:00:00Z').getUTCDay() === 1 && k >= HL_MONDAY_FROM;
-  const hlSide = R && R.h1745 != null && R.closeH17 != null && R.h1745 !== R.closeH17 ? (R.h1745 > R.closeH17 ? 1 : -1) : null;
-  const wkS = mon && DAILY && DAILY.wk && DAILY.wk[k] ? DAILY.wk[k][0] : null;
-  const side = mon && (hlSide || wkS) ? (hlSide || wkS) : D.tonl ? D.tonl.side : null;
-  D.trade = side ? tradeOf(D, k, side) : null;
-  draw(D, keepView); if (hoverT == null || !keepView) readout(null); stratBar(D); drawDaily(S); if (!$('lgDay').innerHTML) $('lgDay').innerHTML = DAY_KEY();
-  days = dayList(); const pk = days.join() + '|' + k; if (pk !== pickedKey) { pick.set(days, k, curKey()); pickedKey = pk; }
-  controls();
-  const hlN = D.rows.filter(r => r.hBar).length, fN = D.rows.filter(r => r.fBar).length;
-  const w = [];
-  if (!hlN) w.push(D.a > Date.parse('2026-04-30') ? 'No Hyperliquid minutes saved for this stretch.' : 'No Hyperliquid prices for this day (Hyperliquid gold history starts 29 Apr 2026).');
-  else if (D.hres > 1) w.push(`Older day: Hyperliquid here is ${D.hres === 60 ? 'hourly' : D.hres + '-minute'} bars (1-minute from 18 Oct 2026), so its line moves in steps.`);
-  for (const r of ROLLS.filter(r => r.t * 1000 >= D.a && r.t * 1000 <= D.b)) w.push(`Contract switch at ${dwhm(r.t * 1000)} (${sg(r.gap)} pts): the later contract trades above spot, so the futures line sits about that much higher from then on.`);
-  for (const x of D.shuts.filter(x => x.early)) w.push(`The futures stopped at ${dwhm(x.s)}, before the usual 17:00 close (holiday or no data).`);
-  if (STRAT && D.trade && D.trade.test && D.trade.test[0] !== D.trade.side && !(new Date(k + 'T00:00:00Z').getUTCDay() === 1 && k >= HL_MONDAY_FROM)) w.push(`The test took ${sideTxt(D.trade.test[0])} this day (its closes differ slightly), so its result is not shown.`);
-  $('warn').textContent = w.join(' ');
+  if (fresh) { LAST = {}; MK = {}; }  // a new month: every line is set anew
+  D.win = WIN; BY = new Map(D.rows.map(r => [r.x, r])); built = D; D.S = S; DI = dayInfos(D, S);
+  draw(D); if (!keepView) scrollToDay(k);
+  if (hoverT == null || !keepView) readout(null);
+  stratBar(); drawDaily(S); if (!$('lgDay').innerHTML) $('lgDay').innerHTML = DAY_KEY();
+  days = dayList(); dayControls(); warnings();
   $('loadSign').hidden = true; $('loading').hidden = true; fitBox();
 }
 
@@ -738,7 +794,11 @@ setInterval(() => { const cut = Date.now() - 2 * DAY; for (const t of liveHl.key
 // (any=true: a slow Hyperliquid answer arrived, redraw whatever day is shown)
 function redraw(any = false) {
   if ((!LIVE && !any) || redrawT) return;
-  redrawT = setTimeout(() => { redrawT = 0; const k = LIVE ? curKey() : DAYK; show(k, k === DAYK); }, 300);  // (prices between rebuilds: tick() / fast())
+  redrawT = setTimeout(() => {  // (prices between rebuilds: tick() / fast())
+    redrawT = 0; const cur = curKey();
+    if (LIVE && WIN && WIN.k1 !== cur) WIN = { k0: WIN.k0, k1: cur };  // a new trading day joins the month (its start stays: the view holds)
+    show(DAYK || cur, true);
+  }, 300);
 }
 NsbLive.on((kind, s) => { if (kind === 'snapshot') redraw(); else if (s === FUT) tick(); });
 // The fast path (owner 27/11: "the price to be updated like real time"): a new futures or Hyperliquid price moves the
@@ -747,7 +807,7 @@ NsbLive.on((kind, s) => { if (kind === 'snapshot') redraw(); else if (s === FUT)
 let tickT = 0;
 function tick() { if (!tickT) tickT = setTimeout(() => { tickT = 0; fast(); }, 100); }
 function fast() {
-  const D = built; if (!LIVE || !D || D.k !== DAYK || DAYK !== curKey()) return;
+  const D = built; if (!LIVE || !D || !WIN || WIN.k1 !== curKey()) return;
   const fb = NsbLive.bars(FUT), fl = fb.length ? fb[fb.length - 1] : null;
   let hl = null; for (const x of liveHl.values()) if (!hl || x.t > hl.t) hl = x;
   const last = D.rows[D.rows.length - 1];
@@ -755,19 +815,18 @@ function fast() {
   const r = last, x = toChart(r.x);
   if (fl && fl.t === r.t && !r.shut) { r.fBar = { t: fl.t, o: fl.o, h: fl.h, l: fl.l, c: fl.c }; r.f = fl.c; }
   if (hl && hl.t === r.t) { r.hBar = hl; r.h = hl.c; }
-  const hv = r.h == null ? null : MATCH ? (r.basis == null ? null : r.h - r.basis) : r.h, ref = r.shut ? r.closeF : r.f;
+  const hv = r.h, ref = r.shut ? r.closeF : r.f;
   try {
     if (!r.shut && r.f != null) sFut.update({ time: x, value: r.f });
     if (hv != null) sHl.update({ time: x, value: hv });
     if (hv != null && ref != null) sDiff.update({ time: x, value: +(hv - ref).toFixed(2) });
-    const W = D.wk; if (W && r.shut && r.shut.s === W.s && W.f != null && W.h != null && r.h != null) { D.expOpen = +(W.f + r.roll + r.h - W.h).toFixed(2); sExp.update({ time: x, value: D.expOpen }); }  // the expected open
-    if (D.wk) wkLabels(D);  // Hyperliquid's move since the weekend close, at the newest minute
+    const W = wkAt(D, r.x); if (W && r.shut && r.shut.s === W.s && W.f != null && W.h != null && r.h != null) { W.exp = +(W.f + r.roll + r.h - W.h).toFixed(2); sExp.update({ time: x, value: W.exp }); }  // the expected open
   } catch (e) { redraw(); return; }
   VAL.set(x, { h: hv, d: hv != null && ref != null ? +(hv - ref).toFixed(2) : null });
   if (hoverT == null) readout(null);
 }
-setInterval(() => { if (LIVE && built && DAYK === curKey()) redraw(); }, 15000);  // the strategy line, markers and the rest catch up
-setInterval(() => { if (LIVE && DAYK !== curKey()) redraw(); }, 20000);
+setInterval(() => { if (LIVE && built) redraw(); }, 15000);  // the strategy line, markers and the rest catch up
+setInterval(() => { if (LIVE && WIN && WIN.k1 !== curKey()) redraw(); }, 20000);  // a new trading day began
 setInterval(async () => { if (await readIndexes() && built) show(DAYK, true); }, 5 * MIN);  // a saved day published since (the VPS writes them after midnight UTC)
 NsbStatus.add('Hyperliquid', () => {
   const open = hlWs && hlWs.readyState === WebSocket.OPEN, fresh = open && Date.now() - hlLast < 90000;
@@ -781,7 +840,7 @@ NsbStatus.add('Hyperliquid', () => {
   await Promise.all([readIndexes(), NsbLive.ready(1500), Promise.race([document.fonts.load('11px "IBM Plex Mono"').catch(() => null), sleep(3000)])]);
   hlConnect();
   const q = new URLSearchParams(location.search).get('day');
-  const start = q && /^\d{4}-\d\d-\d\d$/.test(q) && isWd(q) ? q : curKey(); LIVE = start === curKey();
+  const start = q && /^\d{4}-\d\d-\d\d$/.test(q) && isWd(q) ? q : curKey();
   await show(start);
 })().catch(e => { $('loading-text').textContent = 'Could not load: ' + (e && e.message || e); });
 </script>

@@ -162,7 +162,11 @@ const $ = id => document.getElementById(id);
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
 let TZ = store('nsb.gold.tz') === 'ist' ? 'ist' : 'et';  // (the clock is shared with the Gold view)
 let MKT = (() => { const q = new URLSearchParams(location.search).get('m') || store('nsb.ns.mkt'); return MARKETS.some(m => m.id === q) ? q : 'silver'; })();
-let DAYK = null, LIVE = false, PERPS_DAYS = new Set(), FUT_DAYS = new Set(), STOCK_DAYS = new Set(), STOCK_CLOSE = {}, ROLLS = {}, INDEX_DAYS = new Set();
+// The charts hold a month (owner 30/11/2026: "Last month at once"): WIN = { k0, k1 } its first and last trading day; DAYK =
+// the day in view (picked, stepped to, or at the right edge after a drag); LIVE = the month runs to today (it grows with
+// each new day, its start stays).
+let DAYK = null, LIVE = false, WIN = null, PERPS_DAYS = new Set(), FUT_DAYS = new Set(), STOCK_DAYS = new Set(), STOCK_CLOSE = {}, ROLLS = {}, INDEX_DAYS = new Set();
+const MONTH_WD = 21;  // the trading days before the last one: about a month
 const shown = () => MARKETS.find(m => m.id === MKT).pairs;
 
 // ---- clocks and numbers ----------------------------------------------------------------------------------------
@@ -196,7 +200,9 @@ const isWd = k => { const w = new Date(k + 'T00:00:00Z').getUTCDay(); return w >
 const prevWd = k => { let p = NsbCme.prev(k); while (!isWd(p)) p = NsbCme.prev(p); return p; };
 const nextWd = k => { let p = NsbCme.next(k); while (!isWd(p)) p = NsbCme.next(p); return p; };
 const openOf = k => NsbCme.open(k), endOf = k => NsbCme.open(k) + 23 * HOUR;
-const curKey = () => { const now = Date.now(); let k = NsbCme.key(now); if (isWd(k) && now >= endOf(k)) k = NsbCme.next(k); while (!isWd(k)) k = NsbCme.next(k); return k; };
+const keyAt = t => { let k = NsbCme.key(t); if (isWd(k) && t >= endOf(k)) k = NsbCme.next(k); while (!isWd(k)) k = NsbCme.next(k); return k; };  // the trading day a minute belongs to (a break or weekend: the next one)
+const curKey = () => keyAt(Date.now());
+const addWd = (k, n) => { for (let i = 0; i < Math.abs(n); i++) k = n > 0 ? nextWd(k) : prevWd(k); return k; };
 const wdOf = k => new Date(k + 'T00:00:00Z').getUTCDay(), dayBefore = k => utcKey(Date.parse(k + 'T00:00:00Z') - DAY);
 const SCHED = {
   fut: { open: openOf, close: endOf },
@@ -206,7 +212,7 @@ const SCHED = {
 };
 const shutsOf = (kind, a, b) => {  // [from, to) the market is shut by its schedule, touching [a, b]: each night and the weekend
   const S = SCHED[kind], out = []; let k = prevWd(prevWd(NsbCme.key(a)));
-  for (let i = 0; i < 40; i++) { const s = S.close(k), n = nextWd(k), e = S.open(n); if (s > b) break; if (e > a) out.push([s, e]); k = n; }
+  for (let i = 0; i < 400; i++) { const s = S.close(k), n = nextWd(k), e = S.open(n); if (s > b) break; if (e > a) out.push([s, e]); k = n; }
   return out;
 };
 
@@ -242,7 +248,10 @@ const futFile = key => cached('f|' + key, async () => {  // one UTC day of the f
 const hlDay = (hl, key) => cached(`h|${hl.coin}|${key}`, async prev => {  // -> [{t, c}] of one UTC day
   const d0 = Date.parse(key + 'T00:00:00Z'), now = Date.now(), over = now > d0 + DAY + MIN;
   let bars = null;
-  if (over && PERPS_DAYS.has(key)) { try { bars = (await getJson(`data/perps/1m/${key}/${hl.file}.json`)).map(([t, o, h, l, c]) => ({ t, c })); } catch (e) { bars = null; } }
+  if (over && PERPS_DAYS.has(key)) {
+    try { bars = (await getJson(`data/perps/1m/${key}/${hl.file}.json`)).map(([t, o, h, l, c]) => ({ t, c })); }
+    catch (e) { bars = null; if (e.final && d0 + DAY <= now - 4990 * MIN) return [[], true]; }  // (no file for an old day - e.g. USDT before 19 Nov: not asked again)
+  }
   if (!bars && d0 + DAY > now - 4990 * MIN && d0 <= now) {
     try { bars = (await candleRows(hl.coin, '1m', d0, Math.min(d0 + DAY - 1, now), prev && prev.length ? () => { throw new Error('busy'); } : undefined)).map(toBar).map(b => ({ t: b.t, c: b.c })); }
     catch (e) { bars = prev || []; }
@@ -259,14 +268,14 @@ const indexDay = (sym, key) => cached(`x|${sym}|${key}`, async () => {  // one U
 });
 const liveHl = new Map(COINS.map(c => [c, new Map()]));
 
-// ---- one pair over the range: a row per minute with both prices; the weekend close -----------------------------------
-// The range of day k: the last 5 h of the trading day before, the night or the weekend, and day k (as the Gold view).
+// ---- one pair over the month: a row per minute with both prices; the weekend closes ----------------------------------
+// The range: the last 5 h of the trading day before the month's first, to its last day (or now).
 // A close whose last minute came more than 30 minutes before its time (a short Friday, a holiday) starts the shut at
 // that last minute. The weekend close: the US market's last price (a stock: its official close) and Hyperliquid's price
 // at that same minute. Every pair gets a row for every minute of the range (one 'now' for all), so Nasdaq's two charts
 // share one minute grid and move together bar for bar.
-async function loadPair(pair, k, now) {
-  const a = endOf(prevWd(k)) - 5 * HOUR, b = Math.min(endOf(k), now);
+async function loadPair(pair, win, now) {
+  const a = endOf(prevWd(win.k0)) - 5 * HOUR, b = Math.min(endOf(win.k1), now);
   const keys = []; for (let t = Math.floor(a / DAY) * DAY; t <= b; t += DAY) keys.push(utcKey(t));
   const R = new Map(), H = new Map(), contracts = [];
   const hlP = Promise.all(keys.map(x => hlDay(pair.hl, x)));
@@ -296,18 +305,17 @@ async function loadPair(pair, k, now) {
     if (!sh && rv != null) { lastR = rv; lastRt = t; }
     rows.push({ t, x: t + MIN, h: lastH != null && t - lastHt <= FILL ? lastH : null, r: sh ? null : rv != null ? rv : lastR != null && t - lastRt <= FILL ? lastR : null, shut: sh, closeR: sh ? closeR : null, closeH: sh ? closeH : null });
   }
-  // the weekend close (a shut over a day long)
-  let wk = null; const w = S.find(x => x.e - x.sched > DAY && x.s <= b);
-  if (w) {
-    const r0 = rows.find(q => q.shut === w);
-    if (r0 && (r0.closeR != null || r0.closeH != null)) {
-      let f = r0.closeR;
-      if (pair.real.kind === 'stock') { const ok = STOCK_CLOSE[pair.real.sym] && STOCK_CLOSE[pair.real.sym][nyKey(w.s - MIN)]; if (ok != null) f = ok; }  // the official close
-      wk = { s: w.s, e: w.e, f, h: r0.closeH, wd: fmt(w.s - MIN, 'et', { weekday: 'short' }) };
-    }
+  // the weekend closes (each shut over a day long); their dotted lines run to the end of the Monday
+  const wks = [], t0 = rows.length ? rows[0].t : 0;
+  for (const w of S.filter(x => x.e - x.sched > DAY && x.s <= b)) {
+    const r0 = rows[Math.round((Math.max(w.s, t0) - t0) / MIN)];
+    if (!r0 || r0.shut !== w || (r0.closeR == null && r0.closeH == null)) continue;
+    let f = r0.closeR;
+    if (pair.real.kind === 'stock') { const ok = STOCK_CLOSE[pair.real.sym] && STOCK_CLOSE[pair.real.sym][nyKey(w.s - MIN)]; if (ok != null) f = ok; }  // the official close
+    wks.push({ s: w.s, e: w.e, end: endOf(keyAt(w.e)), f, h: r0.closeH, wd: fmt(w.s - MIN, 'et', { weekday: 'short' }) });
   }
   const rolls = pair.real.kind === 'fut' ? (ROLLS[pair.real.sym] || []).filter(x => x.t * 1000 >= a && x.t * 1000 <= b + MIN) : [];
-  return { pair, a, b, rows, shuts: S, wk, rolls, contracts, lastRt: lastBefore(b) };
+  return { pair, a, b, rows, shuts: S, wks, rolls, contracts, lastRt: lastBefore(b) };
 }
 
 // ---- the charts ---------------------------------------------------------------------------------------------------
@@ -385,6 +393,7 @@ function buildViews() {
   $('charts').classList.toggle('two', specs.length > 1);
   for (const [role, i] of specs) { const v = makeView(M.pairs[i], role); v.pi = i; VIEWS.push(v); }
   linkCharts();
+  VIEWS[0].chart.timeScale().subscribeVisibleLogicalRangeChange(follow);
 }
 // A redraw (up to once a second while live) changes only the newest minute or adds one: those points are updated in place;
 // anything else (another day, the clock switched) sets the whole line.
@@ -401,21 +410,21 @@ function put(v, key, s, arr) {
 function draw(v, D) {
   v.D = D; const W = x => ({ time: x });
   const sh = [], re = [], hl = [], wr = [], wh = [], df = [];
-  v.REV = new Map(); v.BY = new Map(); let lastX = -Infinity;
+  v.REV = new Map(); v.BY = new Map(); v.XS = []; let lastX = -Infinity;
   for (const r of D.rows) {
-    const x = toChart(r.x); if (x <= lastX) continue; lastX = x; v.REV.set(x, r.x); v.BY.set(r.x, r);
+    const x = toChart(r.x); if (x <= lastX) continue; lastX = x; v.REV.set(x, r.x); v.BY.set(r.x, r); v.XS.push(x);
     sh.push({ time: x, value: r.shut ? 1 : 0 });
     re.push(r.r == null ? W(x) : { time: x, value: r.r });
     hl.push(r.h == null ? W(x) : { time: x, value: r.h });
     if (v.diff) { const rv = realAt(D, r); df.push(r.h == null || rv == null ? W(x) : { time: x, value: +(r.h - rv).toFixed(D.pair.dp) }); }
-    const on = D.wk && r.x >= D.wk.s;
-    wr.push(on && D.wk.f != null ? { time: x, value: D.wk.f } : W(x));
-    wh.push(on && D.wk.h != null ? { time: x, value: D.wk.h } : W(x));
+    const w = wkAt(D, r.x);
+    wr.push(w && w.f != null ? { time: x, value: w.f } : W(x));
+    wh.push(w && w.h != null ? { time: x, value: w.h } : W(x));
   }
   // Lightweight Charts joins a line across empty minutes: the point before each gap gets a see-through colour
   const cut = arr => { for (let i = 0; i < arr.length - 1; i++) if (arr[i].value != null && arr[i + 1].value == null) arr[i].color = 'rgba(0, 0, 0, 0)'; return arr; };
   const R = v.role !== 'hl', H = v.role !== 'real';  // the lines this chart shows
-  put(v, 'sh', v.shade, sh); put(v, 're', v.real, R ? cut(re) : []); put(v, 'hl', v.hl, H ? cut(hl) : []); put(v, 'wr', v.wkR, R ? wr : []); put(v, 'wh', v.wkH, H ? wh : []);
+  put(v, 'sh', v.shade, sh); put(v, 're', v.real, R ? cut(re) : []); put(v, 'hl', v.hl, H ? cut(hl) : []); put(v, 'wr', v.wkR, R ? cut(wr) : []); put(v, 'wh', v.wkH, H ? cut(wh) : []);
   if (v.diff) {  // the gap pane: the same cut, with its own colour names
     const T0 = 'rgba(0, 0, 0, 0)';
     for (let i = 0; i < df.length - 1; i++) if (df[i].value != null && df[i + 1].value == null)
@@ -427,21 +436,46 @@ function draw(v, D) {
   const mkKey = JSON.stringify(mk); if (mkKey !== v.mk) { v.real.setMarkers(mk); v.mk = mkKey; }
   // one label per price (owner 29/11): over the weekend the US market's last price IS the dotted close line, so its own
   // label at the right edge is left off until it trades again
-  const lr = D.rows[D.rows.length - 1], dupe = !!(lr && lr.shut && D.wk && lr.shut.s === D.wk.s);
+  const lr = D.rows[D.rows.length - 1], lw = lr ? wkAt(D, lr.x) : null, dupe = !!(lr && lr.shut && lw && lr.shut.s === lw.s);
   if (dupe !== v.dupe) { v.real.applyOptions({ lastValueVisible: !dupe }); v.dupe = dupe; }
 }
-// fit every chart to its day (one minute grid: the same bars on each)
-function fitAll() { for (const v of VIEWS) for (const c of v.charts) c.chart.timeScale().fitContent(); }
+const wkAt = (D, x) => { for (const w of D.wks || []) if (x >= w.s && x <= w.end) return w; return null; };  // the weekend a minute is "around"
 // the US market's price a minute stands for: trading, its own; in a shut, its last price (over the weekend, the close the
 // dotted line shows - a stock's official close)
-const realAt = (D, r) => r.shut ? (D.wk && r.shut.s === D.wk.s ? D.wk.f : r.closeR) : r.r;
-// the corner reading: the two prices at the minute under the cursor (else the newest); with a weekend close in view, the
-// close, Hyperliquid's price then, the gap between them and Hyperliquid's move since
+const realAt = (D, r) => { if (!r.shut) return r.r; const w = wkAt(D, r.x); return w && r.shut.s === w.s ? w.f : r.closeR; };
+// every chart on day k: from the last 5 h of the day before to its end (or now), as the one-day view showed it (one minute
+// grid: the same bars on each); a chart not sized yet takes it again once it has a width
+let following = true, scrollT = 0;
+function scrollToDay(k) {
+  const v0 = VIEWS[0], D = v0 && v0.D, XS = v0 && v0.XS; if (!D || !XS || !XS.length) return;
+  const idx = t => { const v = toChart(t); let lo = 0, hi = XS.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (XS[m] < v) lo = m + 1; else hi = m; } return lo; };
+  const r = { from: idx(Math.max(D.a, endOf(prevWd(k)) - 5 * HOUR) + MIN), to: idx(Math.min(endOf(k), D.b)) + 4 };
+  const set = () => { leader = null; for (const w of VIEWS) for (const c of w.charts) c.chart.timeScale().setVisibleLogicalRange(r); };
+  following = false; set(); clearTimeout(scrollT);
+  const again = n => { scrollT = setTimeout(() => { if (v0.charts[v0.charts.length - 1].chart.timeScale().width() > 0) {  // (the chart with the time line: a hidden one has no width)
+      set(); following = true; } else if (n < 3000) again(n + 1); }, 200); };  // (a tab opened in the background: once it is shown)
+  again(0);
+}
+// a drag or zoom moves the day picker to the day at the right edge
+let followT = 0;
+function follow(r) {
+  if (!following || !r) return;
+  clearTimeout(followT);
+  followT = setTimeout(() => {
+    const v0 = VIEWS[0]; if (!v0 || !v0.XS || !v0.XS.length) return;
+    const x = v0.REV.get(v0.XS[Math.max(0, Math.min(v0.XS.length - 1, Math.floor(r.to) - 4))]); if (x == null) return;
+    const k = keyAt(x - MIN);
+    if (k !== DAYK && WIN && k >= WIN.k0 && k <= WIN.k1) { DAYK = k; dayControls(); notes(); }
+  }, 250);
+}
+// the corner reading: the two prices at the minute under the cursor (else the newest); around a weekend, its close,
+// Hyperliquid's price then, the gap between them and Hyperliquid's move since
 function readout(v) {
   const D = v.D; if (!D) return;
   const R = v.role !== 'hl', H = v.role !== 'real';
-  if (!D.rows.some(r => (R && r.r != null) || (H && r.h != null))) { v.lg.innerHTML = `<div class="row"><span class="it">${R ? D.pair.real.name : D.pair.hl.name}: no data for this day yet</span></div>`; v.lgHtml = ''; if (v.lgd) { v.lgd.innerHTML = ''; v.lgdHtml = ''; } return; }
-  const r = (v.hoverT != null && v.BY.get(v.hoverT)) || D.rows[D.rows.length - 1], C = D.wk;
+  if (!D.rows.some(r => (R && r.r != null) || (H && r.h != null))) { v.lg.innerHTML = `<div class="row"><span class="it">${R ? D.pair.real.name : D.pair.hl.name}: no data here yet</span></div>`; v.lgHtml = ''; if (v.lgd) { v.lgd.innerHTML = ''; v.lgdHtml = ''; } return; }
+  // one line (owner 30/11: "Short reading"); the weekend's numbers only from its close to the end of the Monday
+  const r = (v.hoverT != null && v.BY.get(v.hoverT)) || D.rows[D.rows.length - 1], C = wkAt(D, r.x);
   const it = (sw, name, val, extra = '') => `<span class="it">${sw ? `<i ${sw}></i>` : ''}${name}${val != null ? ` <b>${val}</b>` : ''}${extra}</span>`;
   const realV = realAt(D, r), dp = D.pair.dp, P = x => pr(x, dp), dpH = D.pair.dpH ?? dp, PH = x => pr(x, dpH);
   if (v.lgd) {  // the gap pane's reading, at the same minute
@@ -469,17 +503,17 @@ function dayList() {
   s.add(curKey());
   return [...s].filter(k => endOf(prevWd(k)) - 5 * HOUR <= Date.now()).sort().reverse();
 }
-const pick = DayPick($('dayPick'), { onPick: k => { LIVE = k === curKey(); show(k); }, title: 'Trading day (18:00 New York the evening before to 17:00)' });
+const pick = DayPick($('dayPick'), { onPick: k => show(k), title: 'Trading day (18:00 New York the evening before to 17:00)' });
 function seg(el, items, on) {
   el.innerHTML = items.map(([lab, v, tip]) => `<button type="button" data-v="${v}" aria-pressed="false" title="${tip}">${lab}</button>`).join('');
   el.onclick = e => { const b = e.target.closest('button'); if (b) on(b.dataset.v); };
 }
 const pressed = (el, cur) => { for (const b of el.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === cur)); };
-seg($('tzSeg'), [['New York', 'et', 'Times in New York'], ['India', 'ist', 'Times in India']], v => { TZ = v; store('nsb.gold.tz', v); controls(); for (const w of VIEWS) if (w.D) { draw(w, w.D); readout(w); } fitAll(); });
+seg($('tzSeg'), [['New York', 'et', 'Times in New York'], ['India', 'ist', 'Times in India']], v => { TZ = v; store('nsb.gold.tz', v); controls(); for (const w of VIEWS) if (w.D) { draw(w, w.D); readout(w); } });
 seg($('mkt'), [['Gold', 'gold', 'MGC futures vs Hyperliquid GOLD, with the gold strategy'], ...MARKETS.map(m => [m.name, m.id, m.pairs.map(p => `${p.real.name} vs ${p.hl.name}`).join(' · ')])], v => {
   if (v === MKT) return;
   store('nsb.ns.mkt', v);
-  if (v === 'gold') { $('loadSign').hidden = false; location.href = 'gold.html' + (LIVE || !DAYK ? '' : '?day=' + DAYK); return; }  // the full Gold view
+  if (v === 'gold') { $('loadSign').hidden = false; location.href = 'gold.html' + (!DAYK || DAYK === curKey() ? '' : '?day=' + DAYK); return; }  // the full Gold view
   MKT = v;
   try { const u = new URL(location.href); u.searchParams.set('m', v); history.replaceState(null, '', u); } catch (e) {}
   buildViews(); controls(); show(DAYK || curKey());
@@ -489,36 +523,50 @@ function controls() {
   $('liveBtn').setAttribute('aria-pressed', String(LIVE && DAYK === curKey()));
   const i = days.indexOf(DAYK); $('prevBtn').disabled = i < 0 || i >= days.length - 1; $('nextBtn').disabled = i <= 0;
 }
-$('prevBtn').onclick = () => { const i = days.indexOf(DAYK); if (i >= 0 && i < days.length - 1) { LIVE = false; show(days[i + 1]); } };
-$('nextBtn').onclick = () => { const i = days.indexOf(DAYK); if (i > 0) { LIVE = days[i - 1] === curKey(); show(days[i - 1]); } };
-$('liveBtn').onclick = () => { LIVE = true; show(curKey()); };
-
-// A new day or market is fitted to the window once it is drawn, even when a live redraw overtakes its load (that redraw
-// then fits it), and the loading sign stays up until it is.
-let busy = 0, needFit = true;
-async function show(k, keepView = false) {
-  const my = ++busy; DAYK = k;
-  if (!keepView) { needFit = true; $('loading-text').textContent = `Loading ${k}…`; $('loadSign').hidden = false; }
-  const now = Date.now(); let Ds;
-  try { Ds = await Promise.all(shown().map(p => loadPair(p, k, now))); }
-  catch (e) { if (my === busy) $('loadSign').hidden = true; throw e; }
-  if (my !== busy || VIEWS.some(v => !Ds[v.pi] || Ds[v.pi].pair !== v.pair)) return;
-  const fit = needFit; needFit = false;
-  for (const v of VIEWS) { if (fit) v.last = {}; draw(v, Ds[v.pi]); readout(v); }
-  if (fit) fitAll();
-  days = dayList(); const pk = days.join() + '|' + k; if (pk !== pickedKey) { pick.set(days, k, curKey()); pickedKey = pk; }
-  controls();
+// The day picker, ‹ › and Live move along the month on the charts (owner 30/11/2026: "Last month at once"); a day outside
+// it loads the month around it.
+$('prevBtn').onclick = () => { const i = days.indexOf(DAYK); if (i >= 0 && i < days.length - 1) show(days[i + 1]); };
+$('nextBtn').onclick = () => { const i = days.indexOf(DAYK); if (i > 0) show(days[i - 1]); };
+$('liveBtn').onclick = () => show(curKey());
+// the month for day k: the one on the charts if k is in it; the latest month if k is in that; going back, the month that
+// ends on k; going forward, the month that starts on it
+function winFor(k) {
+  const cur = curKey();
+  if (WIN && k >= WIN.k0 && k <= WIN.k1) return WIN;
+  const k1 = k >= addWd(cur, -MONTH_WD) ? cur : WIN && k > WIN.k1 ? addWd(k, MONTH_WD) : k;
+  return { k0: addWd(k1, -MONTH_WD), k1 };
+}
+function dayControls() { const pk = days.join() + '|' + DAYK; if (pk !== pickedKey) { pick.set(days, DAYK, curKey()); pickedKey = pk; } controls(); }
+// the notes under the charts: about the day in view (and how far the saved minutes reach)
+function notes() {
   const n = [];
-  for (const D of Ds) {
-    if (!D.rows.some(r => r.h != null)) n.push(`No Hyperliquid ${D.pair.hl.file} minutes for this day.`);
-    const kind = D.pair.real.kind, lastR = [...D.rows].reverse().find(r => r.r != null), lr = D.rows[D.rows.length - 1];
-    if (!lastR) n.push(kind === 'stock' ? `No ${D.pair.real.sym} stock minutes for this day yet (they are saved each evening, from 30 Oct 2026).`
-      : kind === 'index' ? `No ${D.pair.real.sym} minutes for this day yet (the dollar index is saved each night, from 1 Nov 2026).` : `No ${D.pair.real.sym} minutes for this day yet.`);
-    else if (kind === 'index' && lr && !lr.shut && D.lastRt != null && lr.x - (D.lastRt + MIN) > 30 * MIN) n.push(`${D.pair.real.sym} minutes so far up to ${dwhm(D.lastRt + MIN)}: the dollar index is saved each night.`);
-    for (const x of D.shuts.filter(x => x.early && x.s >= D.a)) n.push(`${D.pair.real.name} stopped at ${dwhm(x.s)}, before the usual close.`);
-    for (const ro of D.rolls) n.push(`${D.pair.real.sym} contract switch at ${dwhm(ro.t * 1000)} (${sg(ro.gap, D.pair.dp)}): the futures line jumps by that much; it is no move.`);
+  for (const v of VIEWS) {
+    const D = v.D; if (!D || (v.role === 'hl' && VIEWS.some(o => o !== v && o.D === D))) continue;  // (a split pair: once)
+    const k = DAYK, a = Math.max(D.a, endOf(prevWd(k)) - 5 * HOUR), b = Math.min(D.b, endOf(k)), t0 = D.rows.length ? D.rows[0].t : 0;
+    const rs = D.rows.slice(Math.max(0, Math.round((a - t0) / MIN)), Math.max(0, Math.round((b - t0) / MIN)));
+    const kind = D.pair.real.kind, lr = D.rows[D.rows.length - 1];
+    if (!rs.some(r => r.h != null)) n.push(`No Hyperliquid ${D.pair.hl.file} minutes for this day.`);
+    if (!rs.some(r => r.r != null)) n.push(kind === 'stock' ? `No ${D.pair.real.sym} stock minutes for this day (they are saved each evening, from 30 Oct 2026).`
+      : kind === 'index' ? `No ${D.pair.real.sym} minutes for this day (the dollar index is saved each night, from 1 Nov 2026).` : `No ${D.pair.real.sym} minutes for this day.`);
+    else if (kind === 'index' && LIVE && lr && !lr.shut && D.lastRt != null && lr.x - (D.lastRt + MIN) > 30 * MIN) n.push(`${D.pair.real.sym} minutes so far up to ${dwhm(D.lastRt + MIN)}: the dollar index is saved each night.`);
+    for (const x of D.shuts.filter(x => x.early && x.s >= a && x.s <= b)) n.push(`${D.pair.real.name} stopped at ${dwhm(x.s)}, before the usual close.`);
+    for (const ro of D.rolls.filter(ro => ro.t * 1000 >= a && ro.t * 1000 <= b)) n.push(`${D.pair.real.sym} contract switch at ${dwhm(ro.t * 1000)} (${sg(ro.gap, D.pair.dp)}): the futures line jumps by that much; it is no move.`);
   }
   const nt = n.join(' '); if ($('note').textContent !== nt) $('note').textContent = nt;
+}
+
+let busy = 0;
+async function show(k, keepView = false) {
+  const my = ++busy; DAYK = k;
+  const win = winFor(k), fresh = win !== WIN; WIN = win; LIVE = WIN.k1 === curKey();
+  if (!keepView) { $('loading-text').textContent = fresh ? `Loading the month to ${WIN.k1}…` : `Loading ${k}…`; $('loadSign').hidden = false; }
+  const now = Date.now(); let Ds;
+  try { Ds = await Promise.all(shown().map(p => loadPair(p, WIN, now))); }
+  catch (e) { if (my === busy) $('loadSign').hidden = true; throw e; }
+  if (my !== busy || VIEWS.some(v => !Ds[v.pi] || Ds[v.pi].pair !== v.pair)) return;
+  for (const v of VIEWS) { if (fresh || !v.D) v.last = {}; draw(v, Ds[v.pi]); readout(v); }
+  if (!keepView) scrollToDay(k);
+  days = dayList(); dayControls(); notes();
   $('loadSign').hidden = true; $('loading').hidden = true;
 }
 
@@ -539,10 +587,14 @@ setInterval(() => { if (hlWs && hlWs.readyState === WebSocket.OPEN) hlWs.send('{
 setInterval(() => { const cut = Date.now() - 2 * DAY; for (const m of liveHl.values()) for (const t of m.keys()) if (t < cut) m.delete(t); }, 10 * MIN);
 function redraw() {
   if (!LIVE || !DAYK || redrawT) return;  // (not before the first day is shown: a ?day= link must stay on its day)
-  redrawT = setTimeout(() => { redrawT = 0; if (!LIVE) return; const k = curKey(); show(k, k === DAYK); }, 1000);
+  redrawT = setTimeout(() => {
+    redrawT = 0; if (!LIVE) return; const cur = curKey();
+    if (WIN && WIN.k1 !== cur) WIN = { k0: WIN.k0, k1: cur };  // a new trading day joins the month (its start stays: the view holds)
+    show(DAYK, true);
+  }, 1000);
 }
 NsbLive.on((kind, s) => { if (kind === 'snapshot' || shown().some(p => p.real.sym === s)) redraw(); });
-setInterval(() => { if (LIVE && DAYK !== curKey()) show(curKey()); }, 20000);
+setInterval(() => { if (LIVE && WIN && WIN.k1 !== curKey()) redraw(); }, 20000);  // a new trading day began
 setInterval(async () => { await readIndexes(); if (DAYK) show(DAYK, true); }, 5 * MIN);  // a day saved since
 NsbStatus.add('Hyperliquid', () => {
   const open = hlWs && hlWs.readyState === WebSocket.OPEN, fresh = open && Date.now() - hlLast < 90000;
