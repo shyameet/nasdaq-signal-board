@@ -99,6 +99,12 @@
   .box { position: relative; flex: 1 1 0; min-height: 380px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--bg); }
   .charts.two .box { min-height: 250px; }
   .box .cv { position: absolute; inset: 0; }
+  /* the gap pane under a chart (owner 30/11, as on Gold): Hyperliquid minus the US market, the time line under it */
+  .box.wd { display: grid; grid-template-rows: minmax(0, 76fr) minmax(0, 24fr); }
+  .box.wd .cv, .box .cvd { position: relative; inset: auto; min-height: 0; }
+  .box .cvd { border-top: 1px solid var(--line-strong); }
+  .lg.lgd { top: calc(76% + 5px); }
+  .lg .hint { color: var(--faint); font-size: 11.5px; }
   /* the reading in the chart's corner: the two prices, and at the weekend close the gap and Hyperliquid's move */
   .lg { position: absolute; left: 8px; top: 6px; z-index: 5; display: grid; gap: 2px; max-width: calc(100% - 110px); padding: 3px 7px; border-radius: 7px;
         background: rgba(10, 13, 18, .8); pointer-events: none; font-size: 12px; color: var(--muted); }
@@ -320,53 +326,69 @@ const SHADE = 'rgba(141, 153, 171, 0.10)';
 const NARROW = matchMedia('(max-width: 700px)').matches;  // a phone: more room above the lines for the corner reading
 let VIEWS = [];  // one per pair on screen: { el, chart, series..., D, REV, BY, last }
 // role: 'both' = the two prices on one chart; a split market (Dollar) has a 'real' chart and an 'hl' chart of one pair
+// the market shut: one smooth band (a step area from 0 to 1 on its own hidden scale; thin bars showed as stripes)
+const shadeOf = c => {
+  const s = c.addAreaSeries({ priceScaleId: 'shade', lineType: LC.LineType.WithSteps, lineColor: 'rgba(0, 0, 0, 0)', lineWidth: 1, topColor: SHADE, bottomColor: SHADE,
+                              priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 1 } }) });
+  c.priceScale('shade').applyOptions({ scaleMargins: { top: 0, bottom: 0 }, visible: false });
+  return s;
+};
 function makeView(pair, role = 'both') {
-  const box = document.createElement('div'); box.className = 'box';
-  box.innerHTML = `<div class="cv"></div><div class="lg" aria-live="polite"></div>`;
+  const wd = role === 'both';  // the two prices on one chart get the gap pane under it (owner 30/11: Silver, S&P 500, Nasdaq)
+  const box = document.createElement('div'); box.className = 'box' + (wd ? ' wd' : '');
+  box.innerHTML = `<div class="cv"></div>${wd ? '<div class="cvd"></div>' : ''}<div class="lg" aria-live="polite"></div>${wd ? '<div class="lg lgd"></div>' : ''}`;
   $('charts').appendChild(box);
-  const dp = role === 'hl' ? (pair.dpH ?? pair.dp) : pair.dp;
-  const chart = LC.createChart(box.querySelector('.cv'), { ...BASE, localization: { ...BASE.localization, priceFormatter: p => pr(p, dp) }, timeScale: TS, rightPriceScale: { borderColor: '#1c2430', minimumWidth: 80, scaleMargins: { top: NARROW ? 0.36 : 0.16, bottom: 0.06 } } });
+  const dp = role === 'hl' ? (pair.dpH ?? pair.dp) : pair.dp, loc = { ...BASE.localization, priceFormatter: p => pr(p, dp) };
+  const chart = LC.createChart(box.querySelector('.cv'), { ...BASE, localization: loc, timeScale: wd ? { ...TS, visible: false } : TS, rightPriceScale: { borderColor: '#1c2430', minimumWidth: 80, scaleMargins: { top: NARROW ? 0.36 : 0.16, bottom: 0.06 } } });
   // (a split chart's own steps: USDT moves in 0.00001s, the charts' default step is 0.01)
   const pf = role === 'both' ? {} : { priceFormat: { type: 'price', precision: dp, minMove: Math.pow(10, -dp) } };
-  // the market shut: one smooth band (a step area from 0 to 1 on its own hidden scale; thin bars showed as stripes)
-  const shade = chart.addAreaSeries({ priceScaleId: 'shade', lineType: LC.LineType.WithSteps, lineColor: 'rgba(0, 0, 0, 0)', lineWidth: 1, topColor: SHADE, bottomColor: SHADE,
-                                      priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 1 } }) });
-  chart.priceScale('shade').applyOptions({ scaleMargins: { top: 0, bottom: 0 }, visible: false });
+  const shade = shadeOf(chart);
   const line = (color, style, width = 2, last = true) => chart.addLineSeries({ color, lineWidth: width, lineStyle: style, priceLineVisible: false, lastValueVisible: last, crosshairMarkerVisible: style === LC.LineStyle.Solid, title: '', ...pf });
   const v = { box, lg: box.querySelector('.lg'), chart, shade, wkR: line('rgba(232, 238, 246, 0.8)', LC.LineStyle.Dotted), wkH: line('#e3a72f', LC.LineStyle.Dotted),
               real: line('#e8eef6', LC.LineStyle.Solid), hl: line('#e3a72f', LC.LineStyle.Solid), D: null, REV: new Map(), BY: new Map(), hoverT: null, last: {}, mk: '', dupe: false,
-              pair, role, pi: 0 };
-  chart.subscribeCrosshairMove(p => { v.hoverT = p && p.time ? (v.REV.get(p.time) ?? null) : null; readout(v); });
+              pair, role, pi: 0, charts: [{ el: box.querySelector('.cv'), chart }], chartD: null, shadeD: null, diff: null, lgd: box.querySelector('.lgd') };
+  if (wd) {  // the gap pane: Hyperliquid minus the US market (in a shut: against its last price), green above 0, red below
+    const chartD = v.chartD = LC.createChart(box.querySelector('.cvd'), { ...BASE, localization: loc, timeScale: TS, rightPriceScale: { borderColor: '#1c2430', minimumWidth: 80, scaleMargins: { top: 0.16, bottom: 0.08 } } });
+    v.shadeD = shadeOf(chartD);
+    v.diff = chartD.addBaselineSeries({ baseValue: { type: 'price', price: 0 }, lineWidth: 1,
+      topLineColor: '#2bb68a', topFillColor1: 'rgba(43, 182, 138, 0.28)', topFillColor2: 'rgba(43, 182, 138, 0.05)',
+      bottomLineColor: '#f0555f', bottomFillColor1: 'rgba(240, 85, 95, 0.05)', bottomFillColor2: 'rgba(240, 85, 95, 0.28)', priceLineVisible: false });
+    v.diff.createPriceLine({ price: 0, color: '#3a4656', lineWidth: 1, lineStyle: LC.LineStyle.Solid, axisLabelVisible: true, title: '0' });
+    v.charts.push({ el: box.querySelector('.cvd'), chart: chartD });
+  }
+  for (const c of v.charts) c.chart.subscribeCrosshairMove(p => { v.hoverT = p && p.time ? (v.REV.get(p.time) ?? null) : null; readout(v); });
   return v;
 }
-// Nasdaq's two charts move together, bar for bar (one minute grid). Only the chart under the pointer leads: its moves are
-// passed on, the other chart's own range events are not (passing both ways echoed an older range back mid-drag), and a
-// range the other chart already shows is not set again.
+// Every chart on screen (Nasdaq's two, each gap pane) moves together, bar for bar (one minute grid). Only the chart under
+// the pointer leads: its moves are passed on, the others' own range events are not (passing both ways echoed an older
+// range back mid-drag), and a range a chart already shows is not set again.
 let leader = null;
-function linkViews() {
-  for (const v of VIEWS) {
-    for (const ev of ['pointerenter', 'pointerdown', 'touchstart', 'wheel']) v.box.addEventListener(ev, () => { leader = v; }, { passive: true });
-    v.chart.timeScale().subscribeVisibleLogicalRangeChange(r => {
-      if (!r || leader !== v) return;
-      for (const o of VIEWS) if (o !== v) {
-        const c = o.chart.timeScale().getVisibleLogicalRange();
-        if (!c || Math.abs(c.from - r.from) > 1e-6 || Math.abs(c.to - r.to) > 1e-6) o.chart.timeScale().setVisibleLogicalRange(r);
+function linkCharts() {
+  const all = VIEWS.flatMap(v => v.charts);
+  if (all.length < 2) return;
+  for (const c of all) {
+    for (const ev of ['pointerenter', 'pointerdown', 'touchstart', 'wheel']) c.el.addEventListener(ev, () => { leader = c; }, { passive: true });
+    c.chart.timeScale().subscribeVisibleLogicalRangeChange(r => {
+      if (!r || leader !== c) return;
+      for (const o of all) if (o !== c) {
+        const cr = o.chart.timeScale().getVisibleLogicalRange();
+        if (!cr || Math.abs(cr.from - r.from) > 1e-6 || Math.abs(cr.to - r.to) > 1e-6) o.chart.timeScale().setVisibleLogicalRange(r);
       }
     });
   }
 }
 function buildViews() {
-  for (const v of VIEWS) v.chart.remove();
+  for (const v of VIEWS) for (const c of v.charts) c.chart.remove();
   $('charts').innerHTML = ''; VIEWS = []; leader = null;
   const M = MARKETS.find(m => m.id === MKT);
   const specs = M.split ? [['real', 0], ['hl', 0]] : M.pairs.map((p, i) => ['both', i]);
   $('charts').classList.toggle('two', specs.length > 1);
   for (const [role, i] of specs) { const v = makeView(M.pairs[i], role); v.pi = i; VIEWS.push(v); }
-  if (VIEWS.length > 1) linkViews();
+  linkCharts();
 }
 // A redraw (up to once a second while live) changes only the newest minute or adds one: those points are updated in place;
 // anything else (another day, the clock switched) sets the whole line.
-const same = (a, b) => a.time === b.time && a.value === b.value && a.color === b.color;
+const same = (a, b) => a.time === b.time && a.value === b.value && a.color === b.color && a.topLineColor === b.topLineColor;
 function put(v, key, s, arr) {
   const old = v.last[key]; v.last[key] = arr;
   if (!arr.length && old && !old.length) return;  // (a line a split chart does not show)
@@ -378,13 +400,14 @@ function put(v, key, s, arr) {
 }
 function draw(v, D) {
   v.D = D; const W = x => ({ time: x });
-  const sh = [], re = [], hl = [], wr = [], wh = [];
+  const sh = [], re = [], hl = [], wr = [], wh = [], df = [];
   v.REV = new Map(); v.BY = new Map(); let lastX = -Infinity;
   for (const r of D.rows) {
     const x = toChart(r.x); if (x <= lastX) continue; lastX = x; v.REV.set(x, r.x); v.BY.set(r.x, r);
     sh.push({ time: x, value: r.shut ? 1 : 0 });
     re.push(r.r == null ? W(x) : { time: x, value: r.r });
     hl.push(r.h == null ? W(x) : { time: x, value: r.h });
+    if (v.diff) { const rv = realAt(D, r); df.push(r.h == null || rv == null ? W(x) : { time: x, value: +(r.h - rv).toFixed(D.pair.dp) }); }
     const on = D.wk && r.x >= D.wk.s;
     wr.push(on && D.wk.f != null ? { time: x, value: D.wk.f } : W(x));
     wh.push(on && D.wk.h != null ? { time: x, value: D.wk.h } : W(x));
@@ -393,6 +416,12 @@ function draw(v, D) {
   const cut = arr => { for (let i = 0; i < arr.length - 1; i++) if (arr[i].value != null && arr[i + 1].value == null) arr[i].color = 'rgba(0, 0, 0, 0)'; return arr; };
   const R = v.role !== 'hl', H = v.role !== 'real';  // the lines this chart shows
   put(v, 'sh', v.shade, sh); put(v, 're', v.real, R ? cut(re) : []); put(v, 'hl', v.hl, H ? cut(hl) : []); put(v, 'wr', v.wkR, R ? wr : []); put(v, 'wh', v.wkH, H ? wh : []);
+  if (v.diff) {  // the gap pane: the same cut, with its own colour names
+    const T0 = 'rgba(0, 0, 0, 0)';
+    for (let i = 0; i < df.length - 1; i++) if (df[i].value != null && df[i + 1].value == null)
+      Object.assign(df[i], { topLineColor: T0, bottomLineColor: T0, topFillColor1: T0, topFillColor2: T0, bottomFillColor1: T0, bottomFillColor2: T0 });
+    put(v, 'shd', v.shadeD, sh); put(v, 'df', v.diff, df);
+  }
   const reT = new Set(re.filter(p => p.value != null).map(p => p.time)), mk = [];
   for (const ro of R ? D.rolls : []) { const t = toChart(Math.floor(ro.t * 1000 / MIN) * MIN + MIN); if (reT.has(t)) mk.push({ time: t, position: 'aboveBar', color: '#f2b33d', shape: 'square', text: `contract switch ${sg(ro.gap, D.pair.dp)}` }); }
   const mkKey = JSON.stringify(mk); if (mkKey !== v.mk) { v.real.setMarkers(mk); v.mk = mkKey; }
@@ -402,16 +431,24 @@ function draw(v, D) {
   if (dupe !== v.dupe) { v.real.applyOptions({ lastValueVisible: !dupe }); v.dupe = dupe; }
 }
 // fit every chart to its day (one minute grid: the same bars on each)
-function fitAll() { for (const v of VIEWS) v.chart.timeScale().fitContent(); }
+function fitAll() { for (const v of VIEWS) for (const c of v.charts) c.chart.timeScale().fitContent(); }
+// the US market's price a minute stands for: trading, its own; in a shut, its last price (over the weekend, the close the
+// dotted line shows - a stock's official close)
+const realAt = (D, r) => r.shut ? (D.wk && r.shut.s === D.wk.s ? D.wk.f : r.closeR) : r.r;
 // the corner reading: the two prices at the minute under the cursor (else the newest); with a weekend close in view, the
 // close, Hyperliquid's price then, the gap between them and Hyperliquid's move since
 function readout(v) {
   const D = v.D; if (!D) return;
   const R = v.role !== 'hl', H = v.role !== 'real';
-  if (!D.rows.some(r => (R && r.r != null) || (H && r.h != null))) { v.lg.innerHTML = `<div class="row"><span class="it">${R ? D.pair.real.name : D.pair.hl.name}: no data for this day yet</span></div>`; v.lgHtml = ''; return; }
+  if (!D.rows.some(r => (R && r.r != null) || (H && r.h != null))) { v.lg.innerHTML = `<div class="row"><span class="it">${R ? D.pair.real.name : D.pair.hl.name}: no data for this day yet</span></div>`; v.lgHtml = ''; if (v.lgd) { v.lgd.innerHTML = ''; v.lgdHtml = ''; } return; }
   const r = (v.hoverT != null && v.BY.get(v.hoverT)) || D.rows[D.rows.length - 1], C = D.wk;
   const it = (sw, name, val, extra = '') => `<span class="it">${sw ? `<i ${sw}></i>` : ''}${name}${val != null ? ` <b>${val}</b>` : ''}${extra}</span>`;
-  const realV = r.shut ? (C && r.shut.s === C.s ? C.f : r.closeR) : r.r, dp = D.pair.dp, P = x => pr(x, dp), dpH = D.pair.dpH ?? dp, PH = x => pr(x, dpH);
+  const realV = realAt(D, r), dp = D.pair.dp, P = x => pr(x, dp), dpH = D.pair.dpH ?? dp, PH = x => pr(x, dpH);
+  if (v.lgd) {  // the gap pane's reading, at the same minute
+    const d = r.h != null && realV != null ? r.h - realV : null;
+    const g = `<div class="row">${it('', `Hyperliquid − ${D.pair.real.kind === 'stock' ? 'the stock' : 'futures'}`, d == null ? null : `<span class="${cls(d)}">${sg(d, dp)}</span>`, r.shut ? '&nbsp;<span class="hint">against the last price</span>' : '')}</div>`;
+    if (g !== v.lgdHtml) { v.lgd.innerHTML = g; v.lgdHtml = g; }
+  }
   let h = `<div class="row">${R ? it('style="background:var(--real)"', D.pair.real.name, P(realV), r.shut ? '&nbsp;<span class="pill">SHUT</span>' : '') : ''}${H ? it('style="background:var(--hl)"', D.pair.hl.name, PH(r.h)) : ''}<span class="t">${dwhm(r.x)}</span></div>`;
   if (C && r.x >= C.s) {
     const gap = C.f != null && C.h != null ? C.h - C.f : null, mv = C.h != null && r.h != null ? r.h - C.h : null;
