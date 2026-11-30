@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Weekend Gap · Indra Quant Signal Board</title>
-<meta name="description" content="The weekend gap: US futures (NinjaTrader) and the Nvidia stock beside their Hyperliquid twins, which trade all weekend - gold (with the gold strategy), silver, S&amp;P 500, Nasdaq.">
+<meta name="description" content="The weekend gap: US futures (NinjaTrader) and the Nvidia stock beside their Hyperliquid twins, which trade all weekend - gold (with the gold strategy), silver, S&amp;P 500, Nasdaq - and the dollar index beside Hyperliquid's USDT.">
 <meta name="theme-color" content="#0a0d12">
 <script>
 // Gold is the full Gold view (gold.html, part of this tab): a ?m=gold link, or Gold picked last (or first visit), goes there
 (function () { try {
   var q = new URLSearchParams(location.search), m = q.get('m');
   if (!m) { try { m = localStorage.getItem('nsb.ns.mkt'); } catch (e) {} }
-  if (['silver', 'sp', 'nasdaq'].indexOf(m) < 0) { var d = q.get('day'); location.replace('gold.html' + (d ? '?day=' + encodeURIComponent(d) : '')); }
+  if (['silver', 'sp', 'nasdaq', 'dollar'].indexOf(m) < 0) { var d = q.get('day'); location.replace('gold.html' + (d ? '?day=' + encodeURIComponent(d) : '')); }
 } catch (e) {} })();
 </script>
 <link rel="stylesheet" href="appbar.css?v=2">
@@ -35,7 +35,10 @@
      through the weekend. The weekend close is marked: two dotted lines from the US market's last minute before the weekend,
      its close and Hyperliquid's price at that minute, on through the Monday. Gold is the full Gold view (gold.html: the gold
      strategy, the gap pane, the daily chart). Clean on purpose (owner: "keep it clean and simple"): no indicators; the
-     numbers read in one short corner reading. Watching only. */
+     numbers read in one short corner reading. Watching only.
+     Dollar (owner 29/11/2026): ICE's dollar index (Yahoo DX-Y.NYB, saved each night) on top and Hyperliquid's USDT below
+     (the spot pair USDT0/USDC: Hyperliquid has no USDT perp), each on its own chart over the same minutes; the dotted lines
+     are the index's Friday close and USDT's price at that minute. */
   :root {
     color-scheme: dark;
     --bg: #0a0d12; --surface: #0e131a; --tile: #121922; --line: #1c2430; --line-strong: #283240;
@@ -144,6 +147,8 @@ const MARKETS = [
   { id: 'sp', name: 'S&P 500', pairs: [{ dp: 2, real: { kind: 'fut', sym: 'MES', name: 'MES futures' }, hl: { coin: 'xyz:SP500', file: 'SP500', name: 'Hyperliquid SP500' } }] },
   { id: 'nasdaq', name: 'Nasdaq', pairs: [{ dp: 2, real: { kind: 'fut', sym: 'MNQ', name: 'MNQ futures' }, hl: { coin: 'xyz:XYZ100', file: 'XYZ100', name: 'Hyperliquid XYZ100' } },
                                          { dp: 2, real: { kind: 'stock', sym: 'NVDA', name: 'Nvidia stock' }, hl: { coin: 'xyz:NVDA', file: 'NVDA', name: 'Hyperliquid NVDA' } }] },
+  // owner 29/11/2026: one pair on two charts (split: the index on top, USDT below; their prices are not alike)
+  { id: 'dollar', name: 'Dollar', split: true, pairs: [{ dp: 3, dpH: 5, real: { kind: 'index', sym: 'DXY', name: 'Dollar index (DXY)' }, hl: { coin: '@166', file: 'USDT0', name: 'Hyperliquid USDT0/USDC' } }] },
 ];
 const FUTS = [...new Set(MARKETS.flatMap(m => m.pairs.filter(p => p.real.kind === 'fut').map(p => p.real.sym)))];
 const COINS = [...new Set(MARKETS.flatMap(m => m.pairs.map(p => p.hl.coin)))];
@@ -151,7 +156,7 @@ const $ = id => document.getElementById(id);
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
 let TZ = store('nsb.gold.tz') === 'ist' ? 'ist' : 'et';  // (the clock is shared with the Gold view)
 let MKT = (() => { const q = new URLSearchParams(location.search).get('m') || store('nsb.ns.mkt'); return MARKETS.some(m => m.id === q) ? q : 'silver'; })();
-let DAYK = null, LIVE = false, PERPS_DAYS = new Set(), FUT_DAYS = new Set(), STOCK_DAYS = new Set(), STOCK_CLOSE = {}, ROLLS = {};
+let DAYK = null, LIVE = false, PERPS_DAYS = new Set(), FUT_DAYS = new Set(), STOCK_DAYS = new Set(), STOCK_CLOSE = {}, ROLLS = {}, INDEX_DAYS = new Set();
 const shown = () => MARKETS.find(m => m.id === MKT).pairs;
 
 // ---- clocks and numbers ----------------------------------------------------------------------------------------
@@ -186,9 +191,12 @@ const prevWd = k => { let p = NsbCme.prev(k); while (!isWd(p)) p = NsbCme.prev(p
 const nextWd = k => { let p = NsbCme.next(k); while (!isWd(p)) p = NsbCme.next(p); return p; };
 const openOf = k => NsbCme.open(k), endOf = k => NsbCme.open(k) + 23 * HOUR;
 const curKey = () => { const now = Date.now(); let k = NsbCme.key(now); if (isWd(k) && now >= endOf(k)) k = NsbCme.next(k); while (!isWd(k)) k = NsbCme.next(k); return k; };
+const wdOf = k => new Date(k + 'T00:00:00Z').getUTCDay(), dayBefore = k => utcKey(Date.parse(k + 'T00:00:00Z') - DAY);
 const SCHED = {
   fut: { open: openOf, close: endOf },
   stock: { open: k => nyAt(k, 9, 30), close: k => nyAt(k, 16, 0) },
+  // the dollar index as Yahoo has it (read 30/11/2026): Sunday 18:00 to Friday 17:00 New York, a pause each evening 18:05-19:45
+  index: { open: k => wdOf(k) === 1 ? openOf(k) : nyAt(dayBefore(k), 19, 45), close: k => wdOf(k) === 5 ? endOf(k) : nyAt(k, 18, 5) },
 };
 const shutsOf = (kind, a, b) => {  // [from, to) the market is shut by its schedule, touching [a, b]: each night and the weekend
   const S = SCHED[kind], out = []; let k = prevWd(prevWd(NsbCme.key(a)));
@@ -205,8 +213,9 @@ async function getJson(url) {  // a failed load is tried twice more (one lost re
   }
 }
 async function readIndexes() {
-  const [p, f, r, s] = await Promise.all(['data/perps/1m/index.json', 'data/futures/1m/index.json', 'data/futures/1m/rolls.json', 'data/stocks/1m/index.json'].map(u => getJson(u).catch(() => null)));
+  const [p, f, r, s, x] = await Promise.all(['data/perps/1m/index.json', 'data/futures/1m/index.json', 'data/futures/1m/rolls.json', 'data/stocks/1m/index.json', 'data/index/1m/index.json'].map(u => getJson(u).catch(() => null)));
   if (p) PERPS_DAYS = new Set((p.dates || []).map(String));
+  if (x) INDEX_DAYS = new Set((x.dates || []).map(String));
   if (f) FUT_DAYS = new Set((Array.isArray(f) ? f : f.dates || []).map(String));
   if (r) ROLLS = r.rolls || {};
   if (s) { STOCK_DAYS = new Set((s.dates || []).map(String)); STOCK_CLOSE = s.close || {}; }
@@ -238,6 +247,10 @@ const stockDay = (sym, key) => cached(`s|${sym}|${key}`, async () => {  // one N
   if (!STOCK_DAYS.has(key)) return [[], false];
   try { return [(await getJson(`data/stocks/1m/${key}/${sym}.json`)).map(([t, o, h, l, c]) => ({ t, c })), true]; } catch (e) { return [[], false]; }
 });
+const indexDay = (sym, key) => cached(`x|${sym}|${key}`, async () => {  // one UTC day of the index's saved candles
+  if (!INDEX_DAYS.has(key)) return [[], false];
+  try { return [(await getJson(`data/index/1m/${key}/${sym}.json`)).map(([t, o, h, l, c]) => ({ t, c })), true]; } catch (e) { return [[], false]; }
+});
 const liveHl = new Map(COINS.map(c => [c, new Map()]));
 
 // ---- one pair over the range: a row per minute with both prices; the weekend close -----------------------------------
@@ -254,6 +267,8 @@ async function loadPair(pair, k, now) {
   if (pair.real.kind === 'fut') {
     for (const j of await Promise.all(keys.map(futFile))) if (j) { for (const [t, o, h, l, c] of j[pair.real.sym] || []) R.set(t * 1000, c); contracts.push(...((j.contracts || {})[pair.real.sym] || [])); }
     for (const x of NsbLive.bars(pair.real.sym)) if (x && x.t >= a && x.t <= b) R.set(x.t, x.c);
+  } else if (pair.real.kind === 'index') {
+    for (const d of await Promise.all(keys.map(x => indexDay(pair.real.sym, x)))) for (const x of d) R.set(x.t, x.c);
   } else {
     const nk = [...new Set(keys.flatMap(x => [x, NsbCme.prev(x)]).map(x => x))].filter(isWd);
     for (const d of await Promise.all(nk.map(x => stockDay(pair.real.sym, x)))) for (const x of d) R.set(x.t, x.c);
@@ -286,7 +301,7 @@ async function loadPair(pair, k, now) {
     }
   }
   const rolls = pair.real.kind === 'fut' ? (ROLLS[pair.real.sym] || []).filter(x => x.t * 1000 >= a && x.t * 1000 <= b + MIN) : [];
-  return { pair, a, b, rows, shuts: S, wk, rolls, contracts };
+  return { pair, a, b, rows, shuts: S, wk, rolls, contracts, lastRt: lastBefore(b) };
 }
 
 // ---- the charts ---------------------------------------------------------------------------------------------------
@@ -304,18 +319,23 @@ const BASE = {
 const SHADE = 'rgba(141, 153, 171, 0.10)';
 const NARROW = matchMedia('(max-width: 700px)').matches;  // a phone: more room above the lines for the corner reading
 let VIEWS = [];  // one per pair on screen: { el, chart, series..., D, REV, BY, last }
-function makeView(pair) {
+// role: 'both' = the two prices on one chart; a split market (Dollar) has a 'real' chart and an 'hl' chart of one pair
+function makeView(pair, role = 'both') {
   const box = document.createElement('div'); box.className = 'box';
   box.innerHTML = `<div class="cv"></div><div class="lg" aria-live="polite"></div>`;
   $('charts').appendChild(box);
-  const chart = LC.createChart(box.querySelector('.cv'), { ...BASE, localization: { ...BASE.localization, priceFormatter: p => pr(p, pair.dp) }, timeScale: TS, rightPriceScale: { borderColor: '#1c2430', minimumWidth: 80, scaleMargins: { top: NARROW ? 0.36 : 0.16, bottom: 0.06 } } });
+  const dp = role === 'hl' ? (pair.dpH ?? pair.dp) : pair.dp;
+  const chart = LC.createChart(box.querySelector('.cv'), { ...BASE, localization: { ...BASE.localization, priceFormatter: p => pr(p, dp) }, timeScale: TS, rightPriceScale: { borderColor: '#1c2430', minimumWidth: 80, scaleMargins: { top: NARROW ? 0.36 : 0.16, bottom: 0.06 } } });
+  // (a split chart's own steps: USDT moves in 0.00001s, the charts' default step is 0.01)
+  const pf = role === 'both' ? {} : { priceFormat: { type: 'price', precision: dp, minMove: Math.pow(10, -dp) } };
   // the market shut: one smooth band (a step area from 0 to 1 on its own hidden scale; thin bars showed as stripes)
   const shade = chart.addAreaSeries({ priceScaleId: 'shade', lineType: LC.LineType.WithSteps, lineColor: 'rgba(0, 0, 0, 0)', lineWidth: 1, topColor: SHADE, bottomColor: SHADE,
                                       priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 1 } }) });
   chart.priceScale('shade').applyOptions({ scaleMargins: { top: 0, bottom: 0 }, visible: false });
-  const line = (color, style, width = 2, last = true) => chart.addLineSeries({ color, lineWidth: width, lineStyle: style, priceLineVisible: false, lastValueVisible: last, crosshairMarkerVisible: style === LC.LineStyle.Solid, title: '' });
+  const line = (color, style, width = 2, last = true) => chart.addLineSeries({ color, lineWidth: width, lineStyle: style, priceLineVisible: false, lastValueVisible: last, crosshairMarkerVisible: style === LC.LineStyle.Solid, title: '', ...pf });
   const v = { box, lg: box.querySelector('.lg'), chart, shade, wkR: line('rgba(232, 238, 246, 0.8)', LC.LineStyle.Dotted), wkH: line('#e3a72f', LC.LineStyle.Dotted),
-              real: line('#e8eef6', LC.LineStyle.Solid), hl: line('#e3a72f', LC.LineStyle.Solid), D: null, REV: new Map(), BY: new Map(), hoverT: null, last: {}, mk: '', dupe: false };
+              real: line('#e8eef6', LC.LineStyle.Solid), hl: line('#e3a72f', LC.LineStyle.Solid), D: null, REV: new Map(), BY: new Map(), hoverT: null, last: {}, mk: '', dupe: false,
+              pair, role, pi: 0 };
   chart.subscribeCrosshairMove(p => { v.hoverT = p && p.time ? (v.REV.get(p.time) ?? null) : null; readout(v); });
   return v;
 }
@@ -339,8 +359,9 @@ function buildViews() {
   for (const v of VIEWS) v.chart.remove();
   $('charts').innerHTML = ''; VIEWS = []; leader = null;
   const M = MARKETS.find(m => m.id === MKT);
-  $('charts').classList.toggle('two', M.pairs.length > 1);
-  M.pairs.forEach(p => VIEWS.push(makeView(p)));
+  const specs = M.split ? [['real', 0], ['hl', 0]] : M.pairs.map((p, i) => ['both', i]);
+  $('charts').classList.toggle('two', specs.length > 1);
+  for (const [role, i] of specs) { const v = makeView(M.pairs[i], role); v.pi = i; VIEWS.push(v); }
   if (VIEWS.length > 1) linkViews();
 }
 // A redraw (up to once a second while live) changes only the newest minute or adds one: those points are updated in place;
@@ -348,6 +369,7 @@ function buildViews() {
 const same = (a, b) => a.time === b.time && a.value === b.value && a.color === b.color;
 function put(v, key, s, arr) {
   const old = v.last[key]; v.last[key] = arr;
+  if (!arr.length && old && !old.length) return;  // (a line a split chart does not show)
   if (old && old.length && arr.length >= old.length && arr.length - old.length <= 5) {
     let i = 0; while (i < old.length - 1 && same(old[i], arr[i])) i++;
     if (i === old.length - 1) { try { for (let j = same(old[i], arr[i]) ? i + 1 : i; j < arr.length; j++) s.update(arr[j]); return; } catch (e) { /* set below */ } }
@@ -369,9 +391,10 @@ function draw(v, D) {
   }
   // Lightweight Charts joins a line across empty minutes: the point before each gap gets a see-through colour
   const cut = arr => { for (let i = 0; i < arr.length - 1; i++) if (arr[i].value != null && arr[i + 1].value == null) arr[i].color = 'rgba(0, 0, 0, 0)'; return arr; };
-  put(v, 'sh', v.shade, sh); put(v, 're', v.real, cut(re)); put(v, 'hl', v.hl, cut(hl)); put(v, 'wr', v.wkR, wr); put(v, 'wh', v.wkH, wh);
+  const R = v.role !== 'hl', H = v.role !== 'real';  // the lines this chart shows
+  put(v, 'sh', v.shade, sh); put(v, 're', v.real, R ? cut(re) : []); put(v, 'hl', v.hl, H ? cut(hl) : []); put(v, 'wr', v.wkR, R ? wr : []); put(v, 'wh', v.wkH, H ? wh : []);
   const reT = new Set(re.filter(p => p.value != null).map(p => p.time)), mk = [];
-  for (const ro of D.rolls) { const t = toChart(Math.floor(ro.t * 1000 / MIN) * MIN + MIN); if (reT.has(t)) mk.push({ time: t, position: 'aboveBar', color: '#f2b33d', shape: 'square', text: `contract switch ${sg(ro.gap, D.pair.dp)}` }); }
+  for (const ro of R ? D.rolls : []) { const t = toChart(Math.floor(ro.t * 1000 / MIN) * MIN + MIN); if (reT.has(t)) mk.push({ time: t, position: 'aboveBar', color: '#f2b33d', shape: 'square', text: `contract switch ${sg(ro.gap, D.pair.dp)}` }); }
   const mkKey = JSON.stringify(mk); if (mkKey !== v.mk) { v.real.setMarkers(mk); v.mk = mkKey; }
   // one label per price (owner 29/11): over the weekend the US market's last price IS the dotted close line, so its own
   // label at the right edge is left off until it trades again
@@ -384,15 +407,19 @@ function fitAll() { for (const v of VIEWS) v.chart.timeScale().fitContent(); }
 // close, Hyperliquid's price then, the gap between them and Hyperliquid's move since
 function readout(v) {
   const D = v.D; if (!D) return;
-  if (!D.rows.some(r => r.r != null || r.h != null)) { v.lg.innerHTML = `<div class="row"><span class="it">${D.pair.real.name}: no data for this day yet</span></div>`; return; }
+  const R = v.role !== 'hl', H = v.role !== 'real';
+  if (!D.rows.some(r => (R && r.r != null) || (H && r.h != null))) { v.lg.innerHTML = `<div class="row"><span class="it">${R ? D.pair.real.name : D.pair.hl.name}: no data for this day yet</span></div>`; v.lgHtml = ''; return; }
   const r = (v.hoverT != null && v.BY.get(v.hoverT)) || D.rows[D.rows.length - 1], C = D.wk;
   const it = (sw, name, val, extra = '') => `<span class="it">${sw ? `<i ${sw}></i>` : ''}${name}${val != null ? ` <b>${val}</b>` : ''}${extra}</span>`;
-  const realV = r.shut ? (C && r.shut.s === C.s ? C.f : r.closeR) : r.r, dp = D.pair.dp, P = x => pr(x, dp);
-  let h = `<div class="row">${it('style="background:var(--real)"', D.pair.real.name, P(realV), r.shut ? '&nbsp;<span class="pill">SHUT</span>' : '')}${it('style="background:var(--hl)"', D.pair.hl.name, P(r.h))}<span class="t">${dwhm(r.x)}</span></div>`;
+  const realV = r.shut ? (C && r.shut.s === C.s ? C.f : r.closeR) : r.r, dp = D.pair.dp, P = x => pr(x, dp), dpH = D.pair.dpH ?? dp, PH = x => pr(x, dpH);
+  let h = `<div class="row">${R ? it('style="background:var(--real)"', D.pair.real.name, P(realV), r.shut ? '&nbsp;<span class="pill">SHUT</span>' : '') : ''}${H ? it('style="background:var(--hl)"', D.pair.hl.name, PH(r.h)) : ''}<span class="t">${dwhm(r.x)}</span></div>`;
   if (C && r.x >= C.s) {
     const gap = C.f != null && C.h != null ? C.h - C.f : null, mv = C.h != null && r.h != null ? r.h - C.h : null;
-    h += `<div class="row">${it('class="dot" style="border-color:var(--real)"', `${C.wd} close`, P(C.f))}${it('class="dot" style="border-color:var(--hl)"', 'Hyperliquid then', P(C.h), gap != null ? `&nbsp;<span class="${cls(gap)}">(${sg(gap, dp)})</span>` : '')}` +
-         `${it('', 'Hyperliquid since', mv == null ? null : `<span class="${cls(mv)}">${sg(mv, dp)}</span>`)}</div>`;
+    const since = name => it('', name, mv == null ? null : `<span class="${cls(mv)}">${sg(mv, dpH)}</span>`);
+    if (v.role === 'both') h += `<div class="row">${it('class="dot" style="border-color:var(--real)"', `${C.wd} close`, P(C.f))}${it('class="dot" style="border-color:var(--hl)"', 'Hyperliquid then', P(C.h), gap != null ? `&nbsp;<span class="${cls(gap)}">(${sg(gap, dp)})</span>` : '')}` +
+         `${since('Hyperliquid since')}</div>`;
+    else if (R) h += `<div class="row">${it('class="dot" style="border-color:var(--real)"', `${C.wd} close`, P(C.f))}</div>`;
+    else h += `<div class="row">${it('class="dot" style="border-color:var(--hl)"', `At the ${D.pair.real.sym} ${C.wd} close`, PH(C.h))}${since('since then')}</div>`;
   }
   if (h !== v.lgHtml) { v.lg.innerHTML = h; v.lgHtml = h; }
 }
@@ -438,16 +465,19 @@ async function show(k, keepView = false) {
   const now = Date.now(); let Ds;
   try { Ds = await Promise.all(shown().map(p => loadPair(p, k, now))); }
   catch (e) { if (my === busy) $('loadSign').hidden = true; throw e; }
-  if (my !== busy || VIEWS.length !== Ds.length) return;
+  if (my !== busy || VIEWS.some(v => !Ds[v.pi] || Ds[v.pi].pair !== v.pair)) return;
   const fit = needFit; needFit = false;
-  Ds.forEach((D, i) => { if (fit) VIEWS[i].last = {}; draw(VIEWS[i], D); readout(VIEWS[i]); });
+  for (const v of VIEWS) { if (fit) v.last = {}; draw(v, Ds[v.pi]); readout(v); }
   if (fit) fitAll();
   days = dayList(); const pk = days.join() + '|' + k; if (pk !== pickedKey) { pick.set(days, k, curKey()); pickedKey = pk; }
   controls();
   const n = [];
   for (const D of Ds) {
     if (!D.rows.some(r => r.h != null)) n.push(`No Hyperliquid ${D.pair.hl.file} minutes for this day.`);
-    if (!D.rows.some(r => r.r != null)) n.push(D.pair.real.kind === 'stock' ? `No ${D.pair.real.sym} stock minutes for this day yet (they are saved each evening, from 30 Oct 2026).` : `No ${D.pair.real.sym} minutes for this day yet.`);
+    const kind = D.pair.real.kind, lastR = [...D.rows].reverse().find(r => r.r != null), lr = D.rows[D.rows.length - 1];
+    if (!lastR) n.push(kind === 'stock' ? `No ${D.pair.real.sym} stock minutes for this day yet (they are saved each evening, from 30 Oct 2026).`
+      : kind === 'index' ? `No ${D.pair.real.sym} minutes for this day yet (the dollar index is saved each night, from 1 Nov 2026).` : `No ${D.pair.real.sym} minutes for this day yet.`);
+    else if (kind === 'index' && lr && !lr.shut && D.lastRt != null && lr.x - (D.lastRt + MIN) > 30 * MIN) n.push(`${D.pair.real.sym} minutes so far up to ${dwhm(D.lastRt + MIN)}: the dollar index is saved each night.`);
     for (const x of D.shuts.filter(x => x.early && x.s >= D.a)) n.push(`${D.pair.real.name} stopped at ${dwhm(x.s)}, before the usual close.`);
     for (const ro of D.rolls) n.push(`${D.pair.real.sym} contract switch at ${dwhm(ro.t * 1000)} (${sg(ro.gap, D.pair.dp)}): the futures line jumps by that much; it is no move.`);
   }

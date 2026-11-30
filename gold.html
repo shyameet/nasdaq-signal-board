@@ -658,7 +658,7 @@ function controls() {
 // the Weekend Gap tab's markets: Gold is this page, the others are weekend-gap.html (the day shown goes along)
 store('nsb.ns.mkt', 'gold');
 seg($('mkt'), [['Gold', 'gold', 'MGC futures vs Hyperliquid GOLD, with the gold strategy'], ['Silver', 'silver', 'SIL futures vs Hyperliquid SILVER'], ['S&P 500', 'sp', 'MES futures vs Hyperliquid SP500'],
-               ['Nasdaq', 'nasdaq', 'MNQ futures vs Hyperliquid XYZ100 · Nvidia stock vs Hyperliquid NVDA']], v => {
+               ['Nasdaq', 'nasdaq', 'MNQ futures vs Hyperliquid XYZ100 · Nvidia stock vs Hyperliquid NVDA'], ['Dollar', 'dollar', 'Dollar index (DXY) · Hyperliquid USDT0/USDC']], v => {
   if (v === 'gold') return;
   store('nsb.ns.mkt', v); $('loadSign').hidden = false;
   location.href = `weekend-gap.html?m=${v}` + (LIVE || !DAYK ? '' : `&day=${DAYK}`);
