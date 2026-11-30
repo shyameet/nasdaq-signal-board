@@ -60,8 +60,8 @@
   let sel = null, daysDoc = null, daysErr = false, daysBusy = null;
   // owner 11/11/2026: the live trades are their own view (the page no longer grows with them), one session at a time;
   // #trades opens that view (a bookmark or a link), the overview is the page without a hash
-  // owner 15/11/2026: #plans = the plan fleets view
-  const VIEWS = { '#trades': 'trades', '#plans': 'plans', '#botdays': 'botdays' };
+  // owner 15/11/2026: #plans = the plan fleets view; owner 1/12/2026: #propfleet = the prop maths fleets (propfleet.js)
+  const VIEWS = { '#trades': 'trades', '#plans': 'plans', '#botdays': 'botdays', '#propfleet': 'propfleet' };
   let view = VIEWS[location.hash] || 'main', trSess = null;
 
   // ---------------------------------------------------------------- the feed
@@ -162,16 +162,17 @@
 
   // ---------------------------------------------------------------- render
   function setView(v, push) {
-    view = v === 'trades' || v === 'plans' || v === 'botdays' ? v : 'main';
+    view = v === 'trades' || v === 'plans' || v === 'botdays' || v === 'propfleet' ? v : 'main';
     for (const s of document.querySelectorAll('main > section[data-view]')) s.hidden = s.dataset.view !== view;
     for (const b of document.querySelectorAll('#views button')) b.setAttribute('aria-pressed', b.dataset.view === view ? 'true' : 'false');
-    $('sum').hidden = view === 'plans' || view === 'botdays';  // the Lucid summary strip is not about the plan fleets
+    $('sum').hidden = view === 'plans' || view === 'botdays' || view === 'propfleet';  // the Lucid summary strip is not about the plan fleets
     if (push) {
       try { history.replaceState(null, '', view === 'main' ? location.pathname + location.search : '#' + view); } catch (e) { /* the view still switches */ }
       window.scrollTo(0, 0);
     }
     if (view === 'plans' && plansReady) loadPlans();  // plansReady: set once the plans block below has run
     if (view === 'botdays' && bdReady) loadBotDays();
+    try { document.dispatchEvent(new CustomEvent('paper:view', { detail: view })); } catch (e) { /* an old browser: propfleet.js opens on its own */ }
   }
   $('views').addEventListener('click', e => { const b = e.target.closest('button[data-view]'); if (b) setView(b.dataset.view, true); });
   window.addEventListener('hashchange', () => setView(VIEWS[location.hash] || 'main', false));
@@ -689,7 +690,7 @@
     renderPlans();
     if (doc && !doc.withheld) renderBots();  // 20/11: the overview's T1 card reads this document too
   }
-  setInterval(() => { if (view !== 'trades' && !document.hidden && Date.now() - plansAt > 60000) loadPlans(); }, 5000);
+  setInterval(() => { if (view !== 'trades' && view !== 'propfleet' && !document.hidden && Date.now() - plansAt > 60000) loadPlans(); }, 5000);
   const plMk = f => `${f.strategy} ${f.market} ${f.size}${f.kind === 'direct' ? ' · direct' : ''}`;
   const plDay = s => { const t = Date.parse(s + 'T12:00:00Z'); return isFinite(t) ? new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : '–'; };
   // owner 16/11/2026: the buying rules in plain words (the record's ids: wait1 / one / demo)
@@ -1014,6 +1015,6 @@
   });
   bdReady = true;
 
-  function start() { setBar(); paint(); poll(); if (view !== 'trades') loadPlans(); if (view === 'botdays') loadBotDays(); }
+  function start() { setBar(); paint(); poll(); if (view !== 'trades' && view !== 'propfleet') loadPlans(); if (view === 'botdays') loadBotDays(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

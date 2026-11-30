@@ -15,12 +15,14 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="paper.css?v=15">
+<link rel="stylesheet" href="propfleet.css?v=2">
 <style>/* the market switch (owner 11/11/2026): US futures (Lucid) | India options (paper-india.html) */
 .mkt { margin-top: 14px; }
 .mkt a { padding: 4px 12px; border-radius: 6px; color: var(--muted); font-size: 12.5px; font-weight: 600; text-decoration: none; }
 .mkt a:hover { color: var(--text); }
 .mkt a[aria-current="page"] { background: var(--tile-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }</style>
-<script src="paper.js?v=15" defer></script>
+<script src="paper.js?v=16" defer></script>
+<script src="propfleet.js?v=2" defer></script>  <!-- owner 1/12/2026: the prop maths fleets view -->
 </head>
 <body>
 <header class="topbar" id="bar">
@@ -43,6 +45,7 @@
     <button type="button" data-view="trades" aria-pressed="false">Live trades <span class="vc" id="tr-count"></span></button>
     <button type="button" data-view="plans" aria-pressed="false">Plan fleets</button>
     <button type="button" data-view="botdays" aria-pressed="false" title="each bot's day and how often they win or lose together">Bot days</button>
+    <button type="button" data-view="propfleet" aria-pressed="false" title="every 25K and 50K plan: the evaluation with MGM 1st, then the funded line on one market; paper, walk-forward from 1 Dec 2026">Prop maths fleets</button>
   </nav>
 
   <section id="live-sec" data-view="main" aria-labelledby="h-live">
@@ -100,6 +103,24 @@
       <div class="seg" data-bf="span"><button type="button" data-v="20" aria-pressed="true">20 days</button><button type="button" data-v="60" aria-pressed="false">60 days</button><button type="button" data-v="all" aria-pressed="false">Since 2 Feb</button></div>
     </div>
     <div id="botdays"><div class="empty">Loading…</div></div>
+  </section>
+
+  <!-- owner 1/12/2026: "run paper fleets for the 25K and 50K accounts ... Nasdaq, SP 500, crude oil, silver, Dow Jones ... as walk forward
+       from tomorrow on our paper fleet website" - every 25K and 50K plan x market, data/propfleet/fleets.json (propfleet.js) -->
+  <section id="pf-sec" data-view="propfleet" aria-labelledby="h-pf" hidden>
+    <h2 id="h-pf">Prop maths fleets <small>every 25K and 50K plan · the evaluation with MGM 1st, then the funded line on one market</small></h2>
+    <div class="pf-sample" id="pf-sample" role="note" hidden></div>
+    <div class="filters" id="pf-filt">
+      <div class="seg" data-pff="size" role="group" aria-label="Account size"><button type="button" data-v="all" aria-pressed="true">25K + 50K</button><button type="button" data-v="25K" aria-pressed="false">25K</button><button type="button" data-v="50K" aria-pressed="false">50K</button></div>
+      <div class="seg" data-pff="mkt" id="pf-mkt" role="group" aria-label="Market"><button type="button" data-v="all" aria-pressed="true">All markets</button></div>
+      <div class="seg" data-pff="show" role="group" aria-label="Each box shows"><button type="button" data-v="money" aria-pressed="true">Money</button><button type="button" data-v="passed" aria-pressed="false">Evaluations passed</button><button type="button" data-v="payouts" aria-pressed="false">Payouts</button></div>
+    </div>
+    <div class="pf-cards" id="pf-cards" aria-label="The answer"></div>
+    <p class="pf-note" id="pf-note"></p>  <!-- the answer cards first; how far the numbers go and what data is not in yet right under them -->
+    <div class="pf-wrap">
+      <div class="pf-main" id="pf-body"><div class="empty">Loading the fleets…</div></div>
+      <aside class="pf-side" id="pf-side" aria-label="The picked line" aria-live="polite"></aside>
+    </div>
   </section>
 
   <p class="foot">PAPER ONLY - Sim, no real money: NinjaTrader Sim accounts and a simulator on the VPS, Lucid Flex rules. No real

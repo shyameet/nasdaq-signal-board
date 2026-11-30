@@ -52,6 +52,8 @@ Hyperliquid or TradingView.
 | `divergence.html` | the old Divergence page's address, which now opens the Nasdaq tab's MNQ section |
 | `lightweight-charts.js` | TradingView Lightweight Charts™ 4.2.3 |
 | `brand/` | the official Indra Quant lockup, emblem and icons (copied as is from the brand kit, `rdx-quant-lab/branding/`), the app manifest and the link-preview pictures |
+| `propfleet.js`, `propfleet.css` | the Paper page's **Prop maths fleets** view (`paper.html#propfleet`, owner 1/12/2026): every 25K and 50K plan x market as a PAPER line (the evaluation with MGM 1st on Nasdaq, then the funded line: prop maths on Nasdaq, S&P 500, Dow, crude oil, silver, or the live gold rule), walk-forward from the 1 Dec 2026 session with the settings frozen on 1 Dec; answer cards, a size and a market switch, one table of plans x markets, a side panel for a line (its money, every session, every account, its own 2025-26 history beside the forward, the month's entry window). The record is what the fleet engine's `run()` writes (`propfleet\engine\chain.py`); its format is described at the top of `propfleet.js` |
+| `data/propfleet/` | `fleets.json`: the prop maths fleets record, as the fleet engine (`chain.py`) writes it after each session's close (the view says "No numbers yet" until it exists; a record that starts before the 1 Dec 2026 freeze shows under a PAST REPLAY band, never as walk-forward); `fleets_sample.json`: made-up days for building and checking the view, opened with `paper.html?pf=sample#propfleet` under a SAMPLE DATA band |
 | `404.html` | the page for addresses that don't exist |
 
 Charts: [TradingView Lightweight Charts™](https://www.tradingview.com/lightweight-charts/),
