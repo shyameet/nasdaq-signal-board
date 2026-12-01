@@ -213,4 +213,11 @@ button.pf-c:hover { box-shadow: 0 0 0 1px var(--line-strong); transform: transla
 .pf-al.info .t { color: var(--muted); }
 .pf-al ul { margin: 4px 0 0; padding-left: 18px; }
 .pf-al li + li { margin-top: 2px; }
-@media (max-width: 760px) { .pf-al { padding: 7px 10px; font-size: 13px; } }
+/* information only (estimated roll gaps, sessions published with a data warning, thin tick files): quiet, below the warnings */
+.pf-al.quiet { border: 1px dashed var(--line); border-left: 3px solid var(--line-strong); background: transparent; color: var(--muted);
+               font-size: 12.5px; }
+.pf-al.quiet .t { color: var(--muted); font-weight: 700; }
+.pf-al .pf-more { margin-top: 4px; }
+.pf-al .pf-more summary { color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; }
+.pf-al .pf-more[open] summary { margin-bottom: 2px; }
+@media (max-width: 760px) { .pf-al { padding: 7px 10px; font-size: 13px; } .pf-al.quiet { font-size: 12.5px; } }

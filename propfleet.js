@@ -32,8 +32,10 @@
 //                - no session of its own that date), "pl": [the day's P&L a date] (optional: without it the page takes the balance step)}},
 //    {"plan": ..., "root": "GC", "key": null, "why": "not allowed / no line"} (a line that does not run)],
 //   "summary": {...}, "total": {...}   (the page sums the lines itself, so its switches work; "total" is checked against that sum),
-//   "waiting": ["plain note", ...] and "data_notes": [{"kind": "market_paused" | "mgm1_gap" | "mgm1_waiting" | "accepted_gap" | "stale",
-//     "text": the same note}] (data not in yet: shown above the cards, by kind), "stale": {"newest_data": date} (the runner saw the
+//   "waiting": ["plain note", ...] and "data_notes": [{"kind": "market_paused" | "line_wait" | "mgm1_gap" | "mgm1_waiting" |
+//     "ledger_changed" | "accepted_gap" | "stale" | "info", "text": one plain sentence, "root"?, "date"?}] (shown above the cards, by
+//     kind; "info" = information only - an estimated roll gap, a session published with a data warning, a thin tick file - shown
+//     quietly below the others and never in "waiting"), "stale": {"newest_data": date} (the runner saw the
 //   data more than one session behind), "held": {"why", "since_ct", "last_good_end"} (the daily run failed at a step: the record is
 //   the last good one, a 'Paused' banner says so), "ledger": {"mismatches": n, "lines_flagged": n, "accepted": [{"run", "reason", "n"}]}
 //   (published results that changed: a 'Results changed' banner; accepted = a checked data correction re-based them)
@@ -575,8 +577,10 @@
     for (let x = addD(newest, 1); x <= d; x = addD(x, 1)) if (tradingDay(x)) n++;
     return n > 1 ? { newest, closed: d, behind: n } : null;
   }
-  const NOTE_KIND = { market_paused: ['warn', 'Market paused'], mgm1_gap: ['warn', 'Evaluations waiting'], mgm1_waiting: ['warn', 'Evaluations waiting'],
-    accepted_gap: ['info', 'No-data day'], stale: ['warn', 'Out of date'] };
+  const NOTE_KIND = { market_paused: ['warn', 'Market paused'], line_wait: ['warn', 'Data not in yet'], mgm1_gap: ['warn', 'Evaluations waiting'],
+    mgm1_waiting: ['warn', 'Evaluations waiting'], ledger_changed: ['bad', 'Results changed'], accepted_gap: ['info', 'No-data day'],
+    stale: ['warn', 'Out of date'], info: ['quiet', 'For information'] };
+  const INFO_SHOWN = 3;   // information notes shown at once; the rest behind a 'more' toggle (opening it never moves the page)
   function alertsHtml(D, now) {
     if (!D) return '';
     const out = [], box = (cl, t, body, role) => `<div class="pf-al ${cl}"${role ? ` role="${role}"` : ''}><b class="t">${esc(t)}</b>${body}</div>`;
@@ -602,15 +606,25 @@
     }
     const rest = (D.waiting || []).filter(w => !seen.has(w));
     if (rest.length) byKind.set('other', (byKind.get('other') || []).concat(rest));
-    for (const k of ['stale', 'market_paused', 'mgm1_gap', 'mgm1_waiting', 'other', 'accepted_gap']) {
+    for (const k of ['stale', 'market_paused', 'line_wait', 'mgm1_gap', 'mgm1_waiting', 'other', 'ledger_changed', 'accepted_gap']) {
       const xs = byKind.get(k);
       if (!xs || !xs.length) continue;
       if (k === 'mgm1_waiting' && byKind.has('mgm1_gap')) continue;   // shown in the one 'Evaluations waiting' box below the gap
+      if (k === 'ledger_changed' && D.ledger && D.ledger.n) continue;   // the 'Results changed' banner above says the same
+      if (k === 'line_wait' && byKind.has('other')) continue;           // one 'Data not in yet' box (with the other lines, below)
       const [cl, t] = NOTE_KIND[k] || ['warn', 'Data not in yet'];
-      out.push(box(cl, k === 'mgm1_gap' ? 'Evaluations waiting' : t, list(k === 'mgm1_gap' ? xs.concat(byKind.get('mgm1_waiting') || []) : xs)));
+      const ys = k === 'mgm1_gap' ? xs.concat(byKind.get('mgm1_waiting') || []) : k === 'other' ? (byKind.get('line_wait') || []).concat(xs) : xs;
+      out.push(box(cl, k === 'mgm1_gap' ? 'Evaluations waiting' : t, list(ys)));
     }
     if (D.ledger && D.ledger.accepted && D.ledger.accepted.length) {
       out.push(box('info', 'Corrected', list(D.ledger.accepted.map(a => `${a.n != null ? `${int(a.n)} published result${a.n === 1 ? '' : 's'}` : 'Published results'} re-based${a.run ? ` on ${a.run.slice(0, 10)}` : ''} after a checked data correction${a.reason ? `: ${a.reason}` : ''}`))));
+    }
+    // information only (an estimated roll gap, a session published with a data warning, a thin tick file): quiet, below everything else
+    const inf = byKind.get('info') || [];
+    if (inf.length) {
+      const more = inf.slice(INFO_SHOWN), ul = xs => `<ul>${xs.map(x => `<li>${esc(plainDates(x))}</li>`).join('')}</ul>`;
+      out.push(box('quiet', NOTE_KIND.info[1], (more.length ? ul(inf.slice(0, INFO_SHOWN)) : list(inf))
+        + (more.length ? `<details class="pf-more"><summary>${int(more.length)} more note${more.length === 1 ? '' : 's'}</summary>${ul(more)}</details>` : '')));
     }
     return out.join('');
   }
