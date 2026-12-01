@@ -31,8 +31,14 @@
 //     "equity": {"money": [$ to date a date], "bal": [the open account's P&L a date], "stage": "EEF-..." (E evaluation, F funded,
 //                - no session of its own that date), "pl": [the day's P&L a date] (optional: without it the page takes the balance step)}},
 //    {"plan": ..., "root": "GC", "key": null, "why": "not allowed / no line"} (a line that does not run)],
-//   "summary": {...}, "total": {...}   (the page sums the lines itself, so its switches work; "total" is checked against that sum)
+//   "summary": {...}, "total": {...}   (the page sums the lines itself, so its switches work; "total" is checked against that sum),
+//   "waiting": ["plain note", ...] and "data_notes": [{"kind": "market_paused" | "mgm1_gap" | "mgm1_waiting" | "accepted_gap" | "stale",
+//     "text": the same note}] (data not in yet: shown above the cards, by kind), "stale": {"newest_data": date} (the runner saw the
+//   data more than one session behind), "held": {"why", "since_ct", "last_good_end"} (the daily run failed at a step: the record is
+//   the last good one, a 'Paused' banner says so), "ledger": {"mismatches": n, "lines_flagged": n, "accepted": [{"run", "reason", "n"}]}
+//   (published results that changed: a 'Results changed' banner; accepted = a checked data correction re-based them)
 // }
+// The page also says the numbers are out of date when the newest market's prices are more than one closed session behind now.
 // The older shape below is read too (the made-up sample data/propfleet/fleets_sample.json, opened with ?pf=sample):
 // {
 //   "kind": "propfleet", "v": 1, "paper": true, "sample": true (only in the sample),
@@ -219,6 +225,8 @@
     const tot = j.total && typeof j.total === 'object' ? j.total : null, run = lines.filter(L => !L.off && L.started);
     const sum = k => run.reduce((s, L) => s + (L.totals[k] || 0), 0);
     const mism = tot ? [['money', 'money'], ['evals', 'evals'], ['passed', 'passed'], ['payouts', 'payouts']].filter(([k, tk]) => num(tot[tk]) != null && Math.abs(sum(k) - num(tot[tk])) > 1).map(x => x[0]) : [];
+    const h = j.held && typeof j.held === 'object' ? j.held : null;
+    const acc = j.ledger && Array.isArray(j.ledger.accepted) ? j.ledger.accepted.filter(x => x && typeof x === 'object') : [];
     return { sample: j.sample === true, note: j.note ? String(j.note) : '', start, frozen, replay: start < frozen, eng,
       through: isDate(j.through) ? j.through : isDate(j.end) ? j.end : sessions[sessions.length - 1] || null,
       built: j.built_ct ? builtTxt(j.built_ct, ' CT') : j.built ? builtTxt(j.built, '') : '', sessions,
@@ -226,8 +234,16 @@
       mismatch: mism,
       // chain.py: plain notes on data that is not in yet (a missing MGM1 row: the evaluations wait; time lines behind the base lines)
       waiting: (Array.isArray(j.waiting) ? j.waiting : []).filter(s => typeof s === 'string' && s).map(String),
-      // chain.py forward(): published results that changed (the append-only ledger): lines flagged and differences
-      ledger: j.ledger && typeof j.ledger === 'object' ? { lines: num(j.ledger.lines_flagged) || 0, n: num(j.ledger.mismatches) || 0 } : null };
+      // the runner: the same notes with their kind (market_paused, mgm1_gap, mgm1_waiting, accepted_gap, stale)
+      notes: (Array.isArray(j.data_notes) ? j.data_notes : []).filter(n => n && typeof n === 'object' && typeof n.text === 'string' && n.text)
+        .map(n => ({ kind: String(n.kind || ''), text: String(n.text) })),
+      // the runner: an earlier step failed, so these are the last good numbers ('paused since ..., last good data ...')
+      held: h ? { why: String(h.why || ''), since: h.since_ct ? String(h.since_ct) : '', lastGood: isDate(h.last_good_end) ? h.last_good_end : null } : null,
+      staleRec: j.stale && typeof j.stale === 'object' && isDate(j.stale.newest_data) ? j.stale.newest_data : null,
+      // chain.py forward(): published results that changed (the append-only ledger): lines flagged and differences; 'accepted' =
+      // a checked data correction that re-based the ledger
+      ledger: j.ledger && typeof j.ledger === 'object' ? { lines: num(j.ledger.lines_flagged) || 0, n: num(j.ledger.mismatches) || 0,
+        accepted: acc.map(x => ({ run: String(x.run || ''), reason: String(x.reason || ''), n: num(x.n) })) } : null };
   }
 
   // ---------------------------------------------------------------- what the switches pick, and the sums
@@ -364,7 +380,7 @@
     const fu = L.rule ? L.rule : L.mode === 'cut' || L.root === 'GC'
       ? `The live gold rule: ${L.size === '25K' ? '5 micro gold (MGC)' : '1 gold (GC)'}, target 2.5 / stop 19.3 points, the stop cut when the room is short.`
       : `${mktName(L.root)}, aims to win ${usd0(L.aim)} a day; the stop is the whole room left. Entry time and size are re-picked each month from earlier months only.`;
-    const cost = `${ok(price) ? `Each evaluation ${usdP(price)}${c.monthly ? ' (billed again every 21 sessions it stays open)' : ''}` : 'Each evaluation at the plan price'}${ok(act) && act > 0 ? `, activation ${usdP(act)} on a pass` : ', no activation fee'}. When an account ends, a new evaluation the next session.`;
+    const cost = `${ok(price) ? `Each evaluation ${usdP(price)}, the price on our plan card${c.monthly ? ' (billed again every 21 sessions it stays open)' : ''}` : "Each evaluation at the price on our plan card"}${ok(act) && act > 0 ? `, activation ${usdP(act)} on a pass` : ', no activation fee'}. When an account ends, a new evaluation the next session.`;
     const pk = pickHtml(L, D);
     return `<dl class="pf-rec"><dt>Evaluation</dt><dd>${esc(ev)}</dd><dt>Funded</dt><dd>${esc(fu)}</dd>${pk ? `<dt>This month</dt><dd>${pk}</dd>` : ''}<dt>Costs</dt><dd>${esc(cost)}</dd></dl>`
       + (L.flagged ? '<p class="pf-warn"><i class="pf-flag">!</i> This line failed the 2019-24 check (its daily win was the best-ranked one, not a pass). It runs anyway, as the plan says.</p>' : '');
@@ -528,15 +544,79 @@
     const thr = D.through ? `${D.sessions.length || ''} session${D.sessions.length === 1 ? '' : 's'}${D.sessions.length ? ', ' : ''}through the ${dDay(D.through)} session` : `the first numbers come after the ${dDay(D.start)} session closes`;
     const full = s => dOf(s, { day: 'numeric', month: 'short', year: 'numeric' });
     return (D.replay ? '<b>Paper replay of past sessions, not walk-forward.</b> '   // the PAST REPLAY band says the rest
-      : `<b>Paper, walk-forward from ${esc(full(D.start))} · settings frozen ${esc(dOf(D.frozen, { day: 'numeric', month: 'short' }))}, never changed.</b> `)
+      : `<b>Paper, walk-forward from ${esc(full(D.start))} · settings frozen ${esc(dOf(D.frozen, { day: 'numeric', month: 'short' }))}, never changed.</b> `
+        + 'Evaluation prices are the ones on our plan cards (some include a sale price). ')
       + `<span class="muted">${esc(thr)}${D.built ? ` · built ${esc(D.built)}` : ''}${esc(dataEndTxt(D))}.</span>`
-      + (D.mismatch && D.mismatch.length ? ` <span class="pf-bad">The record's own total (${esc(D.mismatch.join(', '))}) differs from the sum of its lines: the record needs a check.</span>` : '')
-      + (D.ledger && D.ledger.n ? ` <span class="pf-bad">${esc(`${int(D.ledger.n)} result${D.ledger.n === 1 ? '' : 's'} already shown came out different in this run, on ${int(D.ledger.lines)} line${D.ledger.lines === 1 ? '' : 's'} (marked ≠): the data behind them changed.`)}</span>` : '')
-      + (D.waiting && D.waiting.length ? `<span class="pf-wait">${D.waiting.map(w => `<span>${esc(plainDates(w))}</span>`).join('')}</span>` : '');
+      + (D.mismatch && D.mismatch.length ? ` <span class="pf-bad">The record's own total (${esc(D.mismatch.join(', '))}) differs from the sum of its lines: the record needs a check.</span>` : '');
+    // the held banner, changed results, data not in yet and out-of-date numbers are in the alerts above the cards (alertsHtml)
   }
   const plainDates = s => String(s).replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (m, d) => dDay(d)).replace(/\bMGM1\b/g, 'MGM');
 
-  const core = { norm, normLine, sumOf, bestWorst, plansOf, rootsOf, inView, planName, mktName, cardsHtml, tableHtml, numbersHtml, panelHtml, chartSvg, calHtml, acctsHtml, noteHtml, totalsFrom, baseHtml, nowHtml, pickHtml, recipe, bandHtml };
+  // ---------------------------------------------------------------- alerts above the numbers: held, changed results, data notes, out of date
+  // full CME closures (= the runner's extend.CME_CLOSED): no session on these weekdays
+  const CME_CLOSED = new Set(['2026-12-25', '2027-01-01', '2027-03-26', '2027-12-24']);
+  const tradingDay = d => wd(d) !== 0 && wd(d) !== 6 && !CME_CLOSED.has(d);
+  function ctWall(now) {   // 'YYYY-MM-DD HH:MM' Chicago wall time of a moment
+    try {
+      const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now).map(x => [x.type, x.value]));
+      return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
+    } catch (e) { return new Date(now.getTime() - 6 * 3600e3).toISOString().slice(0, 16).replace('T', ' '); }
+  }
+  // the newest market's prices against the sessions that have closed (16:00 CT) by now: more than one behind = out of date
+  function staleOf(D, now) {
+    if (!D || D.sample || D.replay || !(now instanceof Date)) return null;
+    const de = D.dataEnd || {}, ends = MKT_ORDER.map(r => de[r]).filter(isDate).sort();
+    if (!ends.length) return null;
+    const newest = ends[ends.length - 1], w = ctWall(now);
+    let d = w.slice(0, 10);
+    if (!(tradingDay(d) && w.slice(11) >= '16:00')) { d = addD(d, -1); while (!tradingDay(d)) d = addD(d, -1); }
+    let n = 0;
+    for (let x = addD(newest, 1); x <= d; x = addD(x, 1)) if (tradingDay(x)) n++;
+    return n > 1 ? { newest, closed: d, behind: n } : null;
+  }
+  const NOTE_KIND = { market_paused: ['warn', 'Market paused'], mgm1_gap: ['warn', 'Evaluations waiting'], mgm1_waiting: ['warn', 'Evaluations waiting'],
+    accepted_gap: ['info', 'No-data day'], stale: ['warn', 'Out of date'] };
+  function alertsHtml(D, now) {
+    if (!D) return '';
+    const out = [], box = (cl, t, body, role) => `<div class="pf-al ${cl}"${role ? ` role="${role}"` : ''}><b class="t">${esc(t)}</b>${body}</div>`;
+    const list = xs => xs.length === 1 ? `<span>${esc(plainDates(xs[0]))}</span>` : `<ul>${xs.map(x => `<li>${esc(plainDates(x))}</li>`).join('')}</ul>`;
+    if (D.held) {
+      const since = D.held.since ? builtTxt(D.held.since, ' CT') : '';
+      out.push(box('bad', 'Paused', `<span>${esc(`${since ? `Since ${since}: ` : ''}${D.held.why || 'the daily update stopped'}.`)} `
+        + `${esc(`The numbers below are the last good ones${D.held.lastGood ? `, with data to the ${dDay(D.held.lastGood)} session` : ''}; they are not updated until the next good run.`)}</span>`, 'alert'));
+    }
+    if (D.ledger && D.ledger.n) {
+      out.push(box('bad', 'Results changed', `<span>${esc(`${int(D.ledger.n)} result${D.ledger.n === 1 ? '' : 's'} already shown (closed accounts or month picks) came out different in the newest run, on ${int(D.ledger.lines)} line${D.ledger.lines === 1 ? '' : 's'} marked ≠: the data behind them changed. They stay marked until the data is checked.`)}</span>`, 'alert'));
+    }
+    const st = staleOf(D, now);
+    if (st) out.push(box('warn', 'Out of date', `<span>${esc(`Prices stop at the ${dDay(st.newest)} session and ${st.behind} sessions have closed since (to ${dDay(st.closed)}): these numbers are behind${D.built ? `; last update built ${D.built}` : ''}.`)}</span>`));
+    // the runner's data notes by kind, then any other 'waiting' line
+    const byKind = new Map(), seen = new Set();
+    for (const n of D.notes || []) {
+      seen.add(n.text);
+      if (n.kind === 'stale' && st) continue;          // the page's own count above says the same, newer
+      const k = NOTE_KIND[n.kind] ? n.kind : 'other';
+      if (!byKind.has(k)) byKind.set(k, []);
+      byKind.get(k).push(n.text);
+    }
+    const rest = (D.waiting || []).filter(w => !seen.has(w));
+    if (rest.length) byKind.set('other', (byKind.get('other') || []).concat(rest));
+    for (const k of ['stale', 'market_paused', 'mgm1_gap', 'mgm1_waiting', 'other', 'accepted_gap']) {
+      const xs = byKind.get(k);
+      if (!xs || !xs.length) continue;
+      if (k === 'mgm1_waiting' && byKind.has('mgm1_gap')) continue;   // shown in the one 'Evaluations waiting' box below the gap
+      const [cl, t] = NOTE_KIND[k] || ['warn', 'Data not in yet'];
+      out.push(box(cl, k === 'mgm1_gap' ? 'Evaluations waiting' : t, list(k === 'mgm1_gap' ? xs.concat(byKind.get('mgm1_waiting') || []) : xs)));
+    }
+    if (D.ledger && D.ledger.accepted && D.ledger.accepted.length) {
+      out.push(box('info', 'Corrected', list(D.ledger.accepted.map(a => `${a.n != null ? `${int(a.n)} published result${a.n === 1 ? '' : 's'}` : 'Published results'} re-based${a.run ? ` on ${a.run.slice(0, 10)}` : ''} after a checked data correction${a.reason ? `: ${a.reason}` : ''}`))));
+    }
+    return out.join('');
+  }
+
+  const core = { norm, normLine, sumOf, bestWorst, plansOf, rootsOf, inView, planName, mktName, cardsHtml, tableHtml, numbersHtml, panelHtml, chartSvg, calHtml, acctsHtml, noteHtml, totalsFrom, baseHtml, nowHtml, pickHtml, recipe, bandHtml,
+    alertsHtml, staleOf, ctWall };
   if (typeof document === 'undefined' || typeof window === 'undefined') { if (typeof module !== 'undefined') module.exports = core; return; }
   root.PropFleet = core;
 
@@ -565,12 +645,24 @@
   function segBtns(box, items, cur) {
     box.innerHTML = items.map(([v, txt, n]) => `<button type="button" data-v="${esc(v)}" aria-pressed="${v === cur}">${esc(txt)}${n != null ? `<span class="vc">${esc(n)}</span>` : ''}</button>`).join('');
   }
+  function alertsBox() {   // the alerts sit right under the band, above the switches and the cards (made here: paper.html is unchanged)
+    let a = $('pf-alerts');
+    if (!a) {
+      a = document.createElement('div');
+      a.id = 'pf-alerts';
+      a.className = 'pf-alerts';
+      a.setAttribute('aria-live', 'polite');
+      $('pf-sample').insertAdjacentElement('afterend', a);
+    }
+    return a;
+  }
   function render() {
     const box = $('pf-body'), cards = $('pf-cards'), note = $('pf-note'), band = $('pf-sample');
     const bh = bandHtml(D, SAMPLE);
     band.hidden = !bh;
     $('pf-filt').hidden = !D;   // no record yet: nothing to switch
     if (bh) band.innerHTML = bh;
+    alertsBox().innerHTML = alertsHtml(D, new Date());
     if (!D) {
       note.innerHTML = noteHtml({ start: '2026-12-01', frozen: '2026-12-01', through: null, sessions: [], built: '' });
       cards.innerHTML = '';
@@ -595,7 +687,7 @@
       + '<span class="pf-ch ev">Eval · day 3</span> in its evaluation, session 3 <span class="pf-ch fu">Funded · day 12</span> on its funded account · '
       + '<i class="pf-flag">!</i> failed the 2019-24 check, runs anyway · '
       + (D.lines.some(L => L.changed) ? '<i class="pf-flag pf-chg">≠</i> a result already shown changed · ' : '')
-      + '<i class="sw off"></i>not run. Money = payouts − evaluation fees − activations.</p>'
+      + '<i class="sw off"></i>not run. Money = payouts − evaluation fees − activations. Evaluation fees are the prices on our plan cards (some include a sale price).</p>'
       + `<details class="pf-all"${allOpen ? ' open' : ''}><summary>All the numbers</summary>${numbersHtml(D, f)}</details>`;
     renderSide();
   }

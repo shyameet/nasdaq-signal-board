@@ -200,3 +200,17 @@ button.pf-c:hover { box-shadow: 0 0 0 1px var(--line-strong); transform: transla
 .pf-wait span { display: block; padding: 2px 8px; border-left: 3px solid var(--warn); color: var(--text); font-size: 12.5px; }
 .pf-bad-w { background: rgba(var(--down-rgb), .12); }
 .pf-bad { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 6px; background: rgba(var(--down-rgb), .14); color: var(--down); font-size: 12.5px; font-weight: 600; }
+/* alerts above the switches and the cards (propfleet.js alertsHtml): a held record (an earlier step failed: the last good numbers),
+   changed results (ledger), out-of-date numbers, paused markets, evaluations waiting for MGM 1st data, accepted no-data days */
+.pf-alerts { display: flex; flex-direction: column; gap: 6px; margin: 0 0 10px; }
+.pf-alerts:empty { display: none; }
+.pf-al { max-width: 78rem; padding: 8px 12px; border: 1px solid var(--line-strong); border-left: 4px solid var(--warn); border-radius: 8px;
+         background: rgba(242, 179, 61, .10); color: var(--text); font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.pf-al .t { display: inline-block; margin-right: 8px; color: var(--warn); font-size: 11.5px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
+.pf-al.bad { border-left-color: var(--down); background: rgba(var(--down-rgb), .13); }
+.pf-al.bad .t { color: var(--down); }
+.pf-al.info { border-left-color: var(--line-strong); background: var(--tile); }
+.pf-al.info .t { color: var(--muted); }
+.pf-al ul { margin: 4px 0 0; padding-left: 18px; }
+.pf-al li + li { margin-top: 2px; }
+@media (max-width: 760px) { .pf-al { padding: 7px 10px; font-size: 13px; } }
