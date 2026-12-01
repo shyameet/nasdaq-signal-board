@@ -511,7 +511,15 @@
   // 20/11/2026 (owner): missed trades (the feed problem) are shown and counted as if taken; the lines say how many
   const missedOf = ts => { const m = ts.filter(t => t.replayed); return { n: m.length, net: m.reduce((x, t) => x + t.net, 0) }; };
   const MISSED_NOTE = 'Missed trades (feed problem): filled on 1-second order-book snapshots; a fill may differ by a tick from what live would have got.';
-  const missedTxt = ts => { const m = missedOf(ts); return m.n ? ` (incl. ${m.n} missed: feed problem, ${rs(m.net, 1)})` : ''; };
+  // 1/12/2026 (owner): the 30/11 trades replayed after Dhan's outage (no order books that day: 1-minute option prices + the
+  // spread measured on recorded books) carry their own tag and note
+  const isOut = t => t.replayed === 'outage';
+  const OUTAGE_NOTE = 'Replayed trades (Dhan down all day): filled on the 1-minute option prices plus the spread measured on recorded order books (there were no books that day).';
+  const repBadge = t => !t.replayed ? '' : isOut(t)
+    ? `<span class="g-rep" title="${esc("Dhan's data was down all day, so the bot could not trade; replayed on the day's 1-minute option prices plus the spread measured on recorded order books")}">replayed · 1-min prices + spread</span>`
+    : '<span class="g-rep" title="Missed live while the data feed was broken; shown as the bot would have traded it (replayed on the recorded prices and books)">missed (feed problem)</span>';
+  const repNote = ts => [ts.some(t => t.replayed && !isOut(t)) ? MISSED_NOTE : '', ts.some(isOut) ? OUTAGE_NOTE : ''].filter(Boolean).join(' ');
+  const missedTxt = ts => { const m = missedOf(ts); if (!m.n) return ''; return ts.filter(isOut).length === m.n ? ` (incl. ${m.n} replayed: Dhan down, ${rs(m.net, 1)})` : ` (incl. ${m.n} missed: feed problem, ${rs(m.net, 1)})`; };
   function renderToday() {
     $('g-today-sub').textContent = `${dlabel(doc.day)} · ${plural(CLOSED.length, 'closed trade')}${missedTxt(CLOSED)} · each with its own chart · times in India (IST)`;
     const c = CAND.get(doc.day);
@@ -519,13 +527,13 @@
     if (sig === todaySig) return;
     todaySig = sig;
     $('g-tcards').innerHTML = CLOSED.length ? CLOSED.map(t => `<article class="g-tc" aria-label="${esc(t.name)} ${esc(t.opt)}">
-        <div class="g-tch"><div><b>${esc(t.name)} ${esc(t.opt)}</b>${t.replayed ? '<span class="g-rep" title="Missed live while the data feed was broken; shown as the bot would have traded it (replayed on the recorded prices and books)">missed (feed problem)</span>' : ''}<span class="t">${hm(t.tin)} → ${hm(t.tout)} · ${heldTxt(t.mins)}</span></div>
+        <div class="g-tch"><div><b>${esc(t.name)} ${esc(t.opt)}</b>${repBadge(t)}<span class="t">${hm(t.tin)} → ${hm(t.tout)} · ${heldTxt(t.mins)}</span></div>
           <div class="g-pl"><span class="v ${cls(t.net)}">${rs(t.net, 1)}</span><span class="s ${cls(t.net)}">${pc(t.pct)}</span></div></div>
         ${mini(t)}
         <div class="g-tf"><span class="w ${cls(t.net)}">${esc(soldText(t))}</span><button type="button" class="g-btn" data-k="${esc(t.key)}">Open chart</button></div></article>`).join('')
       : `<div class="g-empty">${doc.status === 'no session' ? 'No trade today.' : 'No closed trade yet today.'}</div>`;
     $('g-skip').textContent = skipText(doc.skipped);
-    $('g-gaps').textContent = [missedOf(CLOSED).n ? MISSED_NOTE : '', gapText(doc.gaps)].filter(Boolean).join(' ');
+    $('g-gaps').textContent = [repNote(CLOSED), gapText(doc.gaps)].filter(Boolean).join(' ');
   }
   $('g-tcards').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (b) openBig(b.dataset.k); });
 
@@ -585,10 +593,10 @@
     const net = dayNet(d);
     $('g-day-n').className = 'g-dpn ' + cls(net); $('g-day-n').textContent = k ? rs(net, 1) : '';
     $('g-drows').innerHTML = k ? d.trades.map(t => `<button type="button" class="g-dr" data-k="${esc(t.key)}"><span class="tm">${hm(t.tin)}</span>
-        <span>${esc(t.name)} ${esc(t.opt)}${t.replayed ? '<span class="g-rep" title="Missed live while the data feed was broken; shown as the bot would have traded it (replayed on the recorded prices and books)">missed (feed problem)</span>' : ''}</span><span class="w">${HOW[t.how] || esc(t.how)}</span><span class="n ${cls(t.net)}">${rs(t.net, 1)}</span></button>`).join('')
+        <span>${esc(t.name)} ${esc(t.opt)}${repBadge(t)}</span><span class="w">${HOW[t.how] || esc(t.how)}</span><span class="n ${cls(t.net)}">${rs(t.net, 1)}</span></button>`).join('')
       : '<div class="g-dempty">No trade this day.</div>';
     $('g-day-skip').textContent = skipText(d.skipped);
-    $('g-day-gaps').textContent = [missedOf(d.trades).n ? MISSED_NOTE : '', gapText(d.gaps)].filter(Boolean).join(' ');
+    $('g-day-gaps').textContent = [repNote(d.trades), gapText(d.gaps)].filter(Boolean).join(' ');
   }
   $('g-grid').addEventListener('click', e => { const b = e.target.closest('button[data-d]'); if (!b || !doc) return; calSel = b.dataset.d; calSig = null; renderCal(); });
   $('g-prev').addEventListener('click', () => { if (calMonth) { calMonth = mshift(calMonth, -1); calSig = null; renderCal(); } });
@@ -600,7 +608,7 @@
   function openBig(key) {
     const t = TR.get(key); if (!t) return;
     bigKey = key; bigFrom = document.activeElement;
-    $('g-big-t').textContent = `${t.name} ${t.opt} · ${t.side === 'CALL' ? 'call' : 'put'} · ${t.kind}m entry` + (t.replayed ? ' · missed (feed problem)' : '');
+    $('g-big-t').textContent = `${t.name} ${t.opt} · ${t.side === 'CALL' ? 'call' : 'put'} · ${t.kind}m entry` + (!t.replayed ? '' : isOut(t) ? ' · replayed (Dhan down): 1-min prices + spread' : ' · missed (feed problem)');
     $('g-big-s').textContent = `${dlabel(t.day)} · ${hm(t.tin)} → ${hm(t.tout)} · ${heldTxt(t.mins)} · ${soldText(t)}`;
     $('g-big-d').innerHTML = `<span>exp <b>${dshort(t.exp)}</b></span><span>lot <b>${ok(t.lot) ? t.lot : '–'}</b></span><span>${esc(t.setup || '–')} setup</span>
       <span>in <b>${p2(t.entry)}</b></span><span>out <b>${p2(t.exit)}</b></span><span>gross <b class="${cls(t.gross)}">${rs(t.gross, 1)}</b></span>
