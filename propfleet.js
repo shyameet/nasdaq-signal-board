@@ -68,7 +68,8 @@
 // were frozen (a replay of past sessions, e.g. chain.py history / sample) gets a PAST REPLAY band: it is not walk-forward.
 (function (root) {
   'use strict';
-  const MKT = [['NQ', 'Nasdaq'], ['ES', 'S&P 500'], ['YM', 'Dow'], ['CL', 'Crude oil'], ['SI', 'Silver'], ['GC', 'Gold'], ['RTY', 'Russell']];
+  // Russell 2000 (added 1 Dec 2026, its lines start later: the record's 'starts') sits with the other index markets
+  const MKT = [['NQ', 'Nasdaq'], ['ES', 'S&P 500'], ['YM', 'Dow'], ['RTY', 'Russell 2000'], ['CL', 'Crude oil'], ['SI', 'Silver'], ['GC', 'Gold']];
   const MKT_NAME = Object.fromEntries(MKT), MKT_ORDER = MKT.map(m => m[0]);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ok = v => typeof v === 'number' && isFinite(v);
@@ -204,7 +205,8 @@
       baseline: L.baseline && typeof L.baseline === 'object' && L.baseline.per_month ? L.baseline : null,
       baselineTick: L.baseline_tick && typeof L.baseline_tick === 'object' && L.baseline_tick.per_month ? L.baseline_tick : null,
       last: equity.length ? equity[equity.length - 1].d : null,
-      state, accounts: off ? [] : accounts, totals: off ? null : totals, equity: off ? [] : equity, started };
+      state, accounts: off ? [] : accounts, totals: off ? null : totals, equity: off ? [] : equity, started,
+      starts: isDate(L.starts) ? L.starts : null };   // chain.py: a market added after the walk-forward began starts on this session
   }
   const builtTxt = (s, zone) => { const m = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/.exec(String(s || '')); return m ? `${dDay(m[1])} ${m[2]}${zone}` : String(s || '') + zone; };
   function norm(j) {
@@ -281,7 +283,7 @@
   };
   const chipTitle = L => {
     if (L.off) return L.off;
-    if (!L.started) return 'starts with the first session of the walk-forward';
+    if (!L.started) return L.starts ? `starts with the ${dDay(L.starts)} session (added after the walk-forward began)` : 'starts with the first session of the walk-forward';
     const s = L.state;
     const w = s.phase === 'funded' ? 'Funded account' : 'Evaluation';
     return `${w}${ok(s.day) && s.day > 0 ? `, ${int(s.day)} session${s.day === 1 ? '' : 's'} so far` : ', starts the next session'}${L.last ? `; numbers to the ${dDay(L.last)} session` : ''}`;
@@ -509,7 +511,7 @@
     return `<div class="pf-ph"><div><span class="pf-k">${esc(mktName(L.root))}${aim ? ' · ' + esc(aim) : ''}</span><h3>${esc(planName(L.plan))} <span>${esc(L.size)}</span></h3></div>`
       + '<button type="button" class="pf-x" aria-label="Close">×</button></div>'
       + nowHtml(L) + stats
-      + (L.off ? '' : !L.started ? `<div class="pf-nochart">Its first session is the ${esc(dDay(D.start))} session; the numbers come after its close.</div>`
+      + (L.off ? '' : !L.started ? `<div class="pf-nochart">Its first session is the ${esc(dDay(L.starts || D.start))} session; the numbers come after its close.</div>`
         : `<h4>Money so far <small>payouts − evaluations − activations, after each session</small></h4>${chartSvg(L)}`
         + `<h4>Every session</h4>${calHtml(L, D)}<h4>Accounts <small>newest first</small></h4>${acctsHtml(L)}`)
       + baseHtml(L, D)
