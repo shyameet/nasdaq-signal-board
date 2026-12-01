@@ -11,7 +11,7 @@
 (function () { try {
   var q = new URLSearchParams(location.search), m = q.get('m');
   if (!m) { try { m = localStorage.getItem('nsb.ns.mkt'); } catch (e) {} }
-  if (['silver', 'sp', 'nasdaq', 'dollar'].indexOf(m) < 0) { var d = q.get('day'); location.replace('gold.html' + (d ? '?day=' + encodeURIComponent(d) : '')); }
+  if (['silver', 'sp', 'nasdaq', 'dollar', 'crude', 'russell', 'dow'].indexOf(m) < 0) { var d = q.get('day'); location.replace('gold.html' + (d ? '?day=' + encodeURIComponent(d) : '')); }
 } catch (e) {} })();
 </script>
 <link rel="stylesheet" href="appbar.css?v=2">
@@ -38,12 +38,19 @@
      numbers read in one short corner reading. Watching only.
      Dollar (owner 29/11/2026): ICE's dollar index (Yahoo DX-Y.NYB, saved each night) on top and Hyperliquid's USDT below
      (the spot pair USDT0/USDC: Hyperliquid has no USDT perp), each on its own chart over the same minutes; the dotted lines
-     are the index's Friday close and USDT's price at that minute. */
+     are the index's Friday close and USDT's price at that minute.
+     1/12/2026 (owner): Crude (MCL futures vs Hyperliquid's WTI xyz:CL), Russell (M2K) and Dow (MYM) - the last two have no
+     Hyperliquid twin, so their chart has the futures, the Friday-close line and the shut band only. As on Gold: the violet
+     dotted expected-open line over the weekend (Hyperliquid's price + the Friday gap between the futures and Hyperliquid,
+     + a contract switch at the reopen) on Silver, S&P 500, Nasdaq (MNQ) and Crude - tested on their past weekends first
+     (C:\RDX\research\weekend_open_gap); after the reopen the corner reading gives it against the futures' first price.
+     Dollar: a % pane under USDT (USDT's % move minus the index's % move since the last Friday close); the index live from
+     the VPS stream (official minutes ~10 min late, the newest built from live currency quotes - board_live dxy_poll). */
   :root {
     color-scheme: dark;
     --bg: #0a0d12; --surface: #0e131a; --tile: #121922; --line: #1c2430; --line-strong: #283240;
     --text: #e8eef6; --muted: #8d99ab; --faint: #5c6879; --up: #2bb68a; --down: #f0555f; --accent: #5b8cff; --warn: #f2b33d;
-    --real: #e8eef6; --hl: #e3a72f;
+    --real: #e8eef6; --hl: #e3a72f; --exp: #b693ff;
     --font-ui: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
     --font-num: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
   }
@@ -105,6 +112,7 @@
   .box .cvd { border-top: 1px solid var(--line-strong); }
   .lg.lgd { top: calc(76% + 5px); }
   .lg .hint { color: var(--faint); font-size: 11.5px; }
+  .lg .mob { display: none; }
   /* the reading in the chart's corner: the two prices, and at the weekend close the gap and Hyperliquid's move */
   .lg { position: absolute; left: 8px; top: 6px; z-index: 5; display: grid; gap: 2px; max-width: calc(100% - 110px); padding: 3px 7px; border-radius: 7px;
         background: rgba(10, 13, 18, .8); pointer-events: none; font-size: 12px; color: var(--muted); }
@@ -122,7 +130,7 @@
   #loading img { width: 64px; height: 64px; }
   @media (max-width: 700px) {
     .box { flex: none; height: 440px; min-height: 0; } .charts.two .box { height: 340px; }
-    .lg { max-width: calc(100% - 80px); font-size: 11px; } .lg b { font-size: 12px; } .lg .row { gap: 1px 10px; } .lg .it { white-space: normal; }
+    .lg { max-width: calc(100% - 80px); font-size: 11px; } .lg b { font-size: 12px; } .lg .row { gap: 1px 10px; } .lg .it { white-space: normal; } .lg .opt { display: none; }
   }
 </style>
 </head>
@@ -148,16 +156,23 @@
 const MIN = 60000, HOUR = 3600000, DAY = 86400000, FILL = 15 * MIN;  // a price is carried over quiet minutes for at most 15 minutes
 const { candleRows, toBar } = NdxEngine.internals;
 // the markets (owner 28/11/2026): each pair = a US market and its Hyperliquid twin; Nasdaq has two pairs. Gold = gold.html.
+// exp: the expected-open line (owner 1/12/2026, after the test of each market's weekends); hl null: no Hyperliquid twin
 const MARKETS = [
-  { id: 'silver', name: 'Silver', pairs: [{ dp: 3, real: { kind: 'fut', sym: 'SIL', name: 'SIL futures' }, hl: { coin: 'xyz:SILVER', file: 'SILVER', name: 'Hyperliquid SILVER' } }] },
-  { id: 'sp', name: 'S&P 500', pairs: [{ dp: 2, real: { kind: 'fut', sym: 'MES', name: 'MES futures' }, hl: { coin: 'xyz:SP500', file: 'SP500', name: 'Hyperliquid SP500' } }] },
-  { id: 'nasdaq', name: 'Nasdaq', pairs: [{ dp: 2, real: { kind: 'fut', sym: 'MNQ', name: 'MNQ futures' }, hl: { coin: 'xyz:XYZ100', file: 'XYZ100', name: 'Hyperliquid XYZ100' } },
+  { id: 'silver', name: 'Silver', pairs: [{ dp: 3, exp: true, real: { kind: 'fut', sym: 'SIL', name: 'SIL futures' }, hl: { coin: 'xyz:SILVER', file: 'SILVER', name: 'Hyperliquid SILVER' } }] },
+  { id: 'sp', name: 'S&P 500', pairs: [{ dp: 2, exp: true, real: { kind: 'fut', sym: 'MES', name: 'MES futures' }, hl: { coin: 'xyz:SP500', file: 'SP500', name: 'Hyperliquid SP500' } }] },
+  { id: 'nasdaq', name: 'Nasdaq', pairs: [{ dp: 2, exp: true, real: { kind: 'fut', sym: 'MNQ', name: 'MNQ futures' }, hl: { coin: 'xyz:XYZ100', file: 'XYZ100', name: 'Hyperliquid XYZ100' } },
                                          { dp: 2, real: { kind: 'stock', sym: 'NVDA', name: 'Nvidia stock' }, hl: { coin: 'xyz:NVDA', file: 'NVDA', name: 'Hyperliquid NVDA' } }] },
-  // owner 29/11/2026: one pair on two charts (split: the index on top, USDT below; their prices are not alike)
-  { id: 'dollar', name: 'Dollar', split: true, pairs: [{ dp: 3, dpH: 5, real: { kind: 'index', sym: 'DXY', name: 'Dollar index (DXY)' }, hl: { coin: '@166', file: 'USDT0', name: 'Hyperliquid USDT0/USDC' } }] },
+  // owner 29/11/2026: one pair on two charts (split: the index on top, USDT below; their prices are not alike); 1/12 the %
+  // pane under USDT. Hyperliquid has served USDT0/USDC minutes from 19 Nov 2026 (no file is asked for before that).
+  { id: 'dollar', name: 'Dollar', split: true, pct: true, pairs: [{ dp: 3, dpH: 5, pct: true, real: { kind: 'index', sym: 'DXY', name: 'Dollar index (DXY)' }, hl: { coin: '@166', file: 'USDT0', name: 'Hyperliquid USDT0/USDC', from: '2026-11-19' } }] },
+  // owner 1/12/2026: Crude = MCL against Hyperliquid's WTI perp; Russell and Dow = the futures alone (no Hyperliquid twin)
+  { id: 'crude', name: 'Crude', pairs: [{ dp: 2, dpH: 3, dpD: 3, exp: true, real: { kind: 'fut', sym: 'MCL', name: 'MCL futures' }, hl: { coin: 'xyz:CL', file: 'CL', name: 'Hyperliquid CL' } }] },
+  { id: 'russell', name: 'Russell', pairs: [{ dp: 1, real: { kind: 'fut', sym: 'M2K', name: 'M2K futures' }, hl: null }] },
+  { id: 'dow', name: 'Dow', pairs: [{ dp: 0, real: { kind: 'fut', sym: 'MYM', name: 'MYM futures' }, hl: null }] },
 ];
 const FUTS = [...new Set(MARKETS.flatMap(m => m.pairs.filter(p => p.real.kind === 'fut').map(p => p.real.sym)))];
-const COINS = [...new Set(MARKETS.flatMap(m => m.pairs.map(p => p.hl.coin)))];
+const COINS = [...new Set(MARKETS.flatMap(m => m.pairs.filter(p => p.hl).map(p => p.hl.coin)))];
+const LIVE_SYMS = [...FUTS, 'DXY'];  // what the VPS stream sends this page: the futures and (1/12/2026) the dollar index
 const $ = id => document.getElementById(id);
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
 let TZ = store('nsb.gold.tz') === 'ist' ? 'ist' : 'et';  // (the clock is shared with the Gold view)
@@ -176,8 +191,8 @@ const fmt = (ms, z, o) => { const k = z + JSON.stringify(o); if (!fmtCache.has(k
 const hm = (ms, z = TZ) => fmt(ms, z, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const dwhm = (ms, z = TZ) => `${fmt(ms, z, { weekday: 'short', day: 'numeric', month: 'short' })} ${hm(ms, z)} ${ZN[z]}`;
 const pr = (v, dp = 2) => v == null || !isFinite(v) ? '—' : v.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });  // dp: the market's decimals
-const sg = (v, dp = 2) => v == null || !isFinite(v) ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toFixed(dp);
-const cls = v => v == null ? '' : v > 0 ? 'up' : v < 0 ? 'down' : '';
+const sg = (v, dp = 2) => { if (v == null || !isFinite(v)) return '—'; const q = +v.toFixed(dp); return (q > 0 ? '+' : q < 0 ? '−' : '±') + Math.abs(q).toFixed(dp); };  // (the sign of the shown number: no "−0.00")
+const cls = (v, dp) => { if (v == null || !isFinite(v)) return ''; const q = dp == null ? v : +v.toFixed(dp); return q > 0 ? 'up' : q < 0 ? 'down' : ''; };  // (dp: the colour of the shown number)
 const MON3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], WK3 = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const pad = n => String(n).padStart(2, '0');
 const utcKey = t => new Date(t).toISOString().slice(0, 10);
@@ -247,6 +262,7 @@ const futFile = key => cached('f|' + key, async () => {  // one UTC day of the f
 });
 const hlDay = (hl, key) => cached(`h|${hl.coin}|${key}`, async prev => {  // -> [{t, c}] of one UTC day
   const d0 = Date.parse(key + 'T00:00:00Z'), now = Date.now(), over = now > d0 + DAY + MIN;
+  if (hl.from && key < hl.from) return [[], true];  // (before Hyperliquid served it: not asked for)
   let bars = null;
   if (over && PERPS_DAYS.has(key)) {
     try { bars = (await getJson(`data/perps/1m/${key}/${hl.file}.json`)).map(([t, o, h, l, c]) => ({ t, c })); }
@@ -275,21 +291,25 @@ const liveHl = new Map(COINS.map(c => [c, new Map()]));
 // at that same minute. Every pair gets a row for every minute of the range (one 'now' for all), so Nasdaq's two charts
 // share one minute grid and move together bar for bar.
 async function loadPair(pair, win, now) {
-  const a = endOf(prevWd(win.k0)) - 5 * HOUR, b = Math.min(endOf(win.k1), now);
+  let k0 = prevWd(win.k0); if (pair.pct) while (wdOf(k0) !== 5) k0 = prevWd(k0);  // (the % pane's base: the Friday close before the month)
+  const a = endOf(k0) - 5 * HOUR, b = Math.min(endOf(win.k1), now);
   const keys = []; for (let t = Math.floor(a / DAY) * DAY; t <= b; t += DAY) keys.push(utcKey(t));
-  const R = new Map(), H = new Map(), contracts = [];
-  const hlP = Promise.all(keys.map(x => hlDay(pair.hl, x)));
+  const R = new Map(), H = new Map(), contracts = [], O = new Map();  // O: the futures' minute opens (the first price after a reopen)
+  const hlP = pair.hl ? Promise.all(keys.map(x => hlDay(pair.hl, x))) : Promise.resolve([]);
   if (pair.real.kind === 'fut') {
-    for (const j of await Promise.all(keys.map(futFile))) if (j) { for (const [t, o, h, l, c] of j[pair.real.sym] || []) R.set(t * 1000, c); contracts.push(...((j.contracts || {})[pair.real.sym] || [])); }
-    for (const x of NsbLive.bars(pair.real.sym)) if (x && x.t >= a && x.t <= b) R.set(x.t, x.c);
+    for (const j of await Promise.all(keys.map(futFile))) if (j) { for (const [t, o, h, l, c] of j[pair.real.sym] || []) { R.set(t * 1000, c); O.set(t * 1000, o); } contracts.push(...((j.contracts || {})[pair.real.sym] || [])); }
+    for (const x of NsbLive.bars(pair.real.sym)) if (x && x.t >= a && x.t <= b) { R.set(x.t, x.c); O.set(x.t, x.o); }
   } else if (pair.real.kind === 'index') {
     for (const d of await Promise.all(keys.map(x => indexDay(pair.real.sym, x)))) for (const x of d) R.set(x.t, x.c);
+    // (1/12/2026, owner "Official + live edge"): today's minutes from the VPS stream - Yahoo's official DX-Y.NYB minutes,
+    // the newest ~10 (not published yet) built from six live currency quotes, each replaced once the official one comes
+    for (const x of NsbLive.bars(pair.real.sym)) if (x && x.t >= a && x.t <= b) R.set(x.t, x.c);
   } else {
     const nk = [...new Set(keys.flatMap(x => [x, NsbCme.prev(x)]).map(x => x))].filter(isWd);
     for (const d of await Promise.all(nk.map(x => stockDay(pair.real.sym, x)))) for (const x of d) R.set(x.t, x.c);
   }
   for (const d of await hlP) for (const x of d) H.set(x.t, x.c);
-  for (const x of liveHl.get(pair.hl.coin).values()) if (x.t >= a && x.t <= b) H.set(x.t, x.c);
+  if (pair.hl) for (const x of liveHl.get(pair.hl.coin).values()) if (x.t >= a && x.t <= b) H.set(x.t, x.c);
   const rt = [...R.keys()].sort((x, y) => x - y);
   const lastBefore = t => { let lo = 0, hi = rt.length - 1, ans = null; while (lo <= hi) { const m = (lo + hi) >> 1; if (rt[m] < t) { ans = rt[m]; lo = m + 1; } else hi = m - 1; } return ans; };
   const S = shutsOf(pair.real.kind, a, b).map(([s, e]) => {
@@ -312,9 +332,21 @@ async function loadPair(pair, win, now) {
     if (!r0 || r0.shut !== w || (r0.closeR == null && r0.closeH == null)) continue;
     let f = r0.closeR;
     if (pair.real.kind === 'stock') { const ok = STOCK_CLOSE[pair.real.sym] && STOCK_CLOSE[pair.real.sym][nyKey(w.s - MIN)]; if (ok != null) f = ok; }  // the official close
-    wks.push({ s: w.s, e: w.e, end: endOf(keyAt(w.e)), f, h: r0.closeH, wd: fmt(w.s - MIN, 'et', { weekday: 'short' }) });
+    wks.push({ sh: w, s: w.s, e: w.e, end: endOf(keyAt(w.e)), f, h: r0.closeH, wd: fmt(w.s - MIN, 'et', { weekday: 'short' }), exp: null, open: null, openT: null });
   }
   const rolls = pair.real.kind === 'fut' ? (ROLLS[pair.real.sym] || []).filter(x => x.t * 1000 >= a && x.t * 1000 <= b + MIN) : [];
+  // the expected open (as on Gold): over the weekend, Hyperliquid's price + the futures' Friday close minus Hyperliquid's then
+  // (+ a contract switch at the reopen: a jump that is no move) - where the futures would open if they opened now. Its value
+  // at the reopen is set against the futures' first price (the open of their first minute, within 6 h of the reopen).
+  if (pair.exp && pair.hl) for (const w of wks) {
+    if (w.f == null || w.h == null) continue;
+    const roll = (ROLLS[pair.real.sym] || []).reduce((s, x) => s + (x.t * 1000 > w.sh.sched - MIN && x.t * 1000 <= w.e + MIN ? +x.gap || 0 : 0), 0);
+    for (let i = Math.max(0, Math.round((w.s - t0) / MIN)); i < rows.length && rows[i].t < w.e; i++) {
+      const r = rows[i]; if (r.shut !== w.sh || r.h == null) continue;
+      r.ev = +(w.f + roll + r.h - w.h).toFixed(pair.dpH ?? pair.dp); w.exp = r.ev;
+    }
+    for (let t = w.e; t < w.e + 6 * HOUR && t < b; t += MIN) if (O.has(t)) { w.open = O.get(t); w.openT = t; break; }
+  }
   return { pair, a, b, rows, shuts: S, wks, rolls, contracts, lastRt: lastBefore(b) };
 }
 
@@ -341,22 +373,28 @@ const shadeOf = c => {
   c.priceScale('shade').applyOptions({ scaleMargins: { top: 0, bottom: 0 }, visible: false });
   return s;
 };
-function makeView(pair, role = 'both') {
-  const wd = role === 'both';  // the two prices on one chart get the gap pane under it (owner 30/11: Silver, S&P 500, Nasdaq)
+function makeView(pair, role = 'both', pct = false) {
+  // the two prices on one chart get the gap pane under it (owner 30/11: Silver, S&P 500, Nasdaq; 1/12 Crude); a market with
+  // no Hyperliquid twin (Russell, Dow) has none; the Dollar's USDT chart gets the % pane (owner 1/12)
+  const wd = role === 'both' ? !!pair.hl : role === 'hl' && pct;
   const box = document.createElement('div'); box.className = 'box' + (wd ? ' wd' : '');
   box.innerHTML = `<div class="cv"></div>${wd ? '<div class="cvd"></div>' : ''}<div class="lg" aria-live="polite"></div>${wd ? '<div class="lg lgd"></div>' : ''}`;
   $('charts').appendChild(box);
   const dp = role === 'hl' ? (pair.dpH ?? pair.dp) : pair.dp, loc = { ...BASE.localization, priceFormatter: p => pr(p, dp) };
-  const chart = LC.createChart(box.querySelector('.cv'), { ...BASE, localization: loc, timeScale: wd ? { ...TS, visible: false } : TS, rightPriceScale: { borderColor: '#1c2430', minimumWidth: 80, scaleMargins: { top: NARROW ? 0.36 : 0.16, bottom: 0.06 } } });
+  const chart = LC.createChart(box.querySelector('.cv'), { ...BASE, localization: loc, timeScale: wd ? { ...TS, visible: false } : TS, rightPriceScale: { borderColor: '#1c2430', minimumWidth: 80, scaleMargins: { top: NARROW ? (pair.exp && role === 'both' ? 0.42 : 0.36) : 0.16, bottom: 0.06 } } });  // (a phone: room for the expected open's line in the reading)
   // (a split chart's own steps: USDT moves in 0.00001s, the charts' default step is 0.01)
   const pf = role === 'both' ? {} : { priceFormat: { type: 'price', precision: dp, minMove: Math.pow(10, -dp) } };
   const shade = shadeOf(chart);
   const line = (color, style, width = 2, last = true) => chart.addLineSeries({ color, lineWidth: width, lineStyle: style, priceLineVisible: false, lastValueVisible: last, crosshairMarkerVisible: style === LC.LineStyle.Solid, title: '', ...pf });
   const v = { box, lg: box.querySelector('.lg'), chart, shade, wkR: line('rgba(232, 238, 246, 0.8)', LC.LineStyle.Dotted), wkH: line('#e3a72f', LC.LineStyle.Dotted),
-              real: line('#e8eef6', LC.LineStyle.Solid), hl: line('#e3a72f', LC.LineStyle.Solid), D: null, REV: new Map(), BY: new Map(), hoverT: null, last: {}, mk: '', dupe: false,
-              pair, role, pi: 0, charts: [{ el: box.querySelector('.cv'), chart }], chartD: null, shadeD: null, diff: null, lgd: box.querySelector('.lgd') };
+              // the expected open (violet, dotted; its label only while the weekend is on), under the live lines
+              exp: pair.exp && role === 'both' ? line('#b693ff', LC.LineStyle.Dotted, 2, false) : null,
+              real: line('#e8eef6', LC.LineStyle.Solid), hl: line('#e3a72f', LC.LineStyle.Solid), D: null, REV: new Map(), BY: new Map(), hoverT: null, last: {}, mk: '', dupe: false, expLbl: false,
+              pair, role, pct: wd && role === 'hl', pi: 0, charts: [{ el: box.querySelector('.cv'), chart }], chartD: null, shadeD: null, diff: null, lgd: box.querySelector('.lgd') };
   if (wd) {  // the gap pane: Hyperliquid minus the US market (in a shut: against its last price), green above 0, red below
-    const chartD = v.chartD = LC.createChart(box.querySelector('.cvd'), { ...BASE, localization: loc, timeScale: TS, rightPriceScale: { borderColor: '#1c2430', minimumWidth: 80, scaleMargins: { top: 0.16, bottom: 0.08 } } });
+    const locD = v.pct ? { ...BASE.localization, priceFormatter: p => pr(p, 3) + '%' }  // (the Dollar's: % points)
+               : pair.dpD != null ? { ...BASE.localization, priceFormatter: p => pr(p, pair.dpD) } : loc;  // (Crude's gap: Hyperliquid's 3 decimals)
+    const chartD = v.chartD = LC.createChart(box.querySelector('.cvd'), { ...BASE, localization: locD, timeScale: TS, rightPriceScale: { borderColor: '#1c2430', minimumWidth: 80, scaleMargins: { top: 0.16, bottom: 0.08 } } });
     v.shadeD = shadeOf(chartD);
     v.diff = chartD.addBaselineSeries({ baseValue: { type: 'price', price: 0 }, lineWidth: 1,
       topLineColor: '#2bb68a', topFillColor1: 'rgba(43, 182, 138, 0.28)', topFillColor2: 'rgba(43, 182, 138, 0.05)',
@@ -391,7 +429,7 @@ function buildViews() {
   const M = MARKETS.find(m => m.id === MKT);
   const specs = M.split ? [['real', 0], ['hl', 0]] : M.pairs.map((p, i) => ['both', i]);
   $('charts').classList.toggle('two', specs.length > 1);
-  for (const [role, i] of specs) { const v = makeView(M.pairs[i], role); v.pi = i; VIEWS.push(v); }
+  for (const [role, i] of specs) { const v = makeView(M.pairs[i], role, !!M.pct); v.pi = i; VIEWS.push(v); }
   linkCharts();
   VIEWS[0].chart.timeScale().subscribeVisibleLogicalRangeChange(follow);
 }
@@ -409,22 +447,30 @@ function put(v, key, s, arr) {
 }
 function draw(v, D) {
   v.D = D; const W = x => ({ time: x });
-  const sh = [], re = [], hl = [], wr = [], wh = [], df = [];
+  const sh = [], re = [], hl = [], wr = [], wh = [], df = [], ex = [];
   v.REV = new Map(); v.BY = new Map(); v.XS = []; let lastX = -Infinity;
   for (const r of D.rows) {
     const x = toChart(r.x); if (x <= lastX) continue; lastX = x; v.REV.set(x, r.x); v.BY.set(r.x, r); v.XS.push(x);
     sh.push({ time: x, value: r.shut ? 1 : 0 });
     re.push(r.r == null ? W(x) : { time: x, value: r.r });
     hl.push(r.h == null ? W(x) : { time: x, value: r.h });
-    if (v.diff) { const rv = realAt(D, r); df.push(r.h == null || rv == null ? W(x) : { time: x, value: +(r.h - rv).toFixed(D.pair.dp) }); }
+    if (v.pct) { const p = pctAt(D, r); df.push(p == null ? W(x) : { time: x, value: +p.toFixed(4) }); }
+    else if (v.diff) { const rv = realAt(D, r); df.push(r.h == null || rv == null ? W(x) : { time: x, value: +(r.h - rv).toFixed(D.pair.dpD ?? D.pair.dp) }); }
     const w = wkAt(D, r.x);
     wr.push(w && w.f != null ? { time: x, value: w.f } : W(x));
     wh.push(w && w.h != null ? { time: x, value: w.h } : W(x));
+    ex.push(r.ev == null ? W(x) : { time: x, value: r.ev });
   }
   // Lightweight Charts joins a line across empty minutes: the point before each gap gets a see-through colour
   const cut = arr => { for (let i = 0; i < arr.length - 1; i++) if (arr[i].value != null && arr[i + 1].value == null) arr[i].color = 'rgba(0, 0, 0, 0)'; return arr; };
-  const R = v.role !== 'hl', H = v.role !== 'real';  // the lines this chart shows
+  const R = v.role !== 'hl', H = v.role !== 'real' && !!D.pair.hl;  // the lines this chart shows (no Hyperliquid twin: the futures only)
   put(v, 'sh', v.shade, sh); put(v, 're', v.real, R ? cut(re) : []); put(v, 'hl', v.hl, H ? cut(hl) : []); put(v, 'wr', v.wkR, R ? cut(wr) : []); put(v, 'wh', v.wkH, H ? cut(wh) : []);
+  if (v.exp) {
+    put(v, 'ex', v.exp, cut(ex));
+    // its label only while the weekend is on (after the reopen the corner reading gives it against the first price)
+    const lr0 = D.rows[D.rows.length - 1], on = !!(lr0 && lr0.ev != null);
+    if (on !== v.expLbl) { v.exp.applyOptions({ lastValueVisible: on }); v.expLbl = on; }
+  }
   if (v.diff) {  // the gap pane: the same cut, with its own colour names
     const T0 = 'rgba(0, 0, 0, 0)';
     for (let i = 0; i < df.length - 1; i++) if (df[i].value != null && df[i + 1].value == null)
@@ -443,6 +489,14 @@ const wkAt = (D, x) => { for (const w of D.wks || []) if (x >= w.s && x <= w.end
 // the US market's price a minute stands for: trading, its own; in a shut, its last price (over the weekend, the close the
 // dotted line shows - a stock's official close)
 const realAt = (D, r) => { if (!r.shut) return r.r; const w = wkAt(D, r.x); return w && r.shut.s === w.s ? w.f : r.closeR; };
+// the Dollar's % pane (owner 1/12/2026): USDT's % move minus the index's % move since the last weekend close before the
+// minute (the index's Friday close and USDT's price at that minute; in a shut the index stands at its last price)
+const lastWk = (D, x) => { let o = null; for (const w of D.wks || []) if (w.s <= x) o = w; return o; };
+function pctAt(D, r) {
+  const w = lastWk(D, r.x), rv = realAt(D, r);
+  if (!w || w.f == null || w.h == null || r.h == null || rv == null) return null;
+  return (r.h / w.h - 1) * 100 - (rv / w.f - 1) * 100;
+}
 // every chart on day k: from the last 5 h of the day before to its end (or now), as the one-day view showed it (one minute
 // grid: the same bars on each); a chart not sized yet takes it again once it has a width
 let following = true, scrollT = 0;
@@ -472,23 +526,30 @@ function follow(r) {
 // Hyperliquid's price then, the gap between them and Hyperliquid's move since
 function readout(v) {
   const D = v.D; if (!D) return;
-  const R = v.role !== 'hl', H = v.role !== 'real';
+  const R = v.role !== 'hl', H = v.role !== 'real' && !!D.pair.hl;
   if (!D.rows.some(r => (R && r.r != null) || (H && r.h != null))) { v.lg.innerHTML = `<div class="row"><span class="it">${R ? D.pair.real.name : D.pair.hl.name}: no data here yet</span></div>`; v.lgHtml = ''; if (v.lgd) { v.lgd.innerHTML = ''; v.lgdHtml = ''; } return; }
   // one line (owner 30/11: "Short reading"); the weekend's numbers only from its close to the end of the Monday
   const r = (v.hoverT != null && v.BY.get(v.hoverT)) || D.rows[D.rows.length - 1], C = wkAt(D, r.x);
   const it = (sw, name, val, extra = '') => `<span class="it">${sw ? `<i ${sw}></i>` : ''}${name}${val != null ? ` <b>${val}</b>` : ''}${extra}</span>`;
   const realV = realAt(D, r), dp = D.pair.dp, P = x => pr(x, dp), dpH = D.pair.dpH ?? dp, PH = x => pr(x, dpH);
-  if (v.lgd) {  // the gap pane's reading, at the same minute
+  if (v.lgd && v.pct) {  // the Dollar's % pane
+    const p = pctAt(D, r), w = lastWk(D, r.x);
+    const g = `<div class="row">${it('', 'USDT % − DXY %', p == null ? null : `<span class="${cls(p, 3)}">${sg(p, 3)}%</span>`, w ? `&nbsp;<span class="hint">since the ${w.wd} ${fmt(w.s - MIN, 'et', { day: 'numeric', month: 'short' })} close${r.shut ? '; DXY at its last price' : ''}</span>` : '')}</div>`;
+    if (g !== v.lgdHtml) { v.lgd.innerHTML = g; v.lgdHtml = g; }
+  } else if (v.lgd) {  // the gap pane's reading, at the same minute
     const d = r.h != null && realV != null ? r.h - realV : null;
-    const g = `<div class="row">${it('', `Hyperliquid − ${D.pair.real.kind === 'stock' ? 'the stock' : 'futures'}`, d == null ? null : `<span class="${cls(d)}">${sg(d, dp)}</span>`, r.shut ? '&nbsp;<span class="hint">against the last price</span>' : '')}</div>`;
+    const g = `<div class="row">${it('', `Hyperliquid − ${D.pair.real.kind === 'stock' ? 'the stock' : 'futures'}`, d == null ? null : `<span class="${cls(d, D.pair.dpD ?? dp)}">${sg(d, D.pair.dpD ?? dp)}</span>`, r.shut ? '&nbsp;<span class="hint">against the last price</span>' : '')}</div>`;
     if (g !== v.lgdHtml) { v.lgd.innerHTML = g; v.lgdHtml = g; }
   }
   let h = `<div class="row">${R ? it('style="background:var(--real)"', D.pair.real.name, P(realV), r.shut ? '&nbsp;<span class="pill">SHUT</span>' : '') : ''}${H ? it('style="background:var(--hl)"', D.pair.hl.name, PH(r.h)) : ''}<span class="t">${dwhm(r.x)}</span></div>`;
   if (C && r.x >= C.s) {
     const gap = C.f != null && C.h != null ? C.h - C.f : null, mv = C.h != null && r.h != null ? r.h - C.h : null;
-    const since = name => it('', name, mv == null ? null : `<span class="${cls(mv)}">${sg(mv, dpH)}</span>`);
-    if (v.role === 'both') h += `<div class="row">${it('class="dot" style="border-color:var(--real)"', `${C.wd} close`, P(C.f))}${it('class="dot" style="border-color:var(--hl)"', 'Hyperliquid then', P(C.h), gap != null ? `&nbsp;<span class="${cls(gap)}">(${sg(gap, dp)})</span>` : '')}` +
-         `${since('Hyperliquid since')}</div>`;
+    const since = name => it('', name, mv == null ? null : `<span class="${cls(mv, dpH)}">${sg(mv, dpH)}</span>`);
+    // the expected open (exp markets): its value now while the weekend is on; from the reopen, against the first price
+    const xo = !D.pair.exp ? '' : r.ev != null ? it('class="dot" style="border-color:var(--exp)"', 'Exp. open', PH(r.ev))
+      : C.exp != null && r.t >= C.e ? it('class="dot" style="border-color:var(--exp)"', 'Exp. open', PH(C.exp), C.open != null && r.t >= C.openT ? `<span class="opt"> · opened <b>${P(C.open)}</b></span>&nbsp;<span class="${cls(C.open - C.exp, dpH)}">(${sg(C.open - C.exp, dpH)})</span>` : '') : '';
+    if (v.role === 'both' && H) h += `<div class="row">${it('class="dot" style="border-color:var(--real)"', `${C.wd} close`, P(C.f))}${it('class="dot" style="border-color:var(--hl)"', 'Hyperliquid then', PH(C.h), gap != null ? `&nbsp;<span class="${cls(gap, D.pair.dpD ?? dp)}">(${sg(gap, D.pair.dpD ?? dp)})</span>` : '')}` +
+         `${since('Hyperliquid since')}${xo}</div>`;
     else if (R) h += `<div class="row">${it('class="dot" style="border-color:var(--real)"', `${C.wd} close`, P(C.f))}</div>`;
     else h += `<div class="row">${it('class="dot" style="border-color:var(--hl)"', `At the ${D.pair.real.sym} ${C.wd} close`, PH(C.h))}${since('since then')}</div>`;
   }
@@ -510,7 +571,7 @@ function seg(el, items, on) {
 }
 const pressed = (el, cur) => { for (const b of el.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === cur)); };
 seg($('tzSeg'), [['New York', 'et', 'Times in New York'], ['India', 'ist', 'Times in India']], v => { TZ = v; store('nsb.gold.tz', v); controls(); for (const w of VIEWS) if (w.D) { draw(w, w.D); readout(w); } });
-seg($('mkt'), [['Gold', 'gold', 'MGC futures vs Hyperliquid GOLD, with the gold strategy'], ...MARKETS.map(m => [m.name, m.id, m.pairs.map(p => `${p.real.name} vs ${p.hl.name}`).join(' · ')])], v => {
+seg($('mkt'), [['Gold', 'gold', 'MGC futures vs Hyperliquid GOLD, with the gold strategy'], ...MARKETS.map(m => [m.name, m.id, m.pairs.map(p => p.hl ? `${p.real.name} vs ${p.hl.name}` : `${p.real.name} (Hyperliquid has no twin)`).join(' · ')])], v => {
   if (v === MKT) return;
   store('nsb.ns.mkt', v);
   if (v === 'gold') { $('loadSign').hidden = false; location.href = 'gold.html' + (!DAYK || DAYK === curKey() ? '' : '?day=' + DAYK); return; }  // the full Gold view
@@ -545,7 +606,7 @@ function notes() {
     const k = DAYK, a = Math.max(D.a, endOf(prevWd(k)) - 5 * HOUR), b = Math.min(D.b, endOf(k)), t0 = D.rows.length ? D.rows[0].t : 0;
     const rs = D.rows.slice(Math.max(0, Math.round((a - t0) / MIN)), Math.max(0, Math.round((b - t0) / MIN)));
     const kind = D.pair.real.kind, lr = D.rows[D.rows.length - 1];
-    if (!rs.some(r => r.h != null)) n.push(`No Hyperliquid ${D.pair.hl.file} minutes for this day.`);
+    if (D.pair.hl && !rs.some(r => r.h != null)) n.push(`No Hyperliquid ${D.pair.hl.file} minutes for this day.`);
     if (!rs.some(r => r.r != null)) n.push(kind === 'stock' ? `No ${D.pair.real.sym} stock minutes for this day (they are saved each evening, from 30 Oct 2026).`
       : kind === 'index' ? `No ${D.pair.real.sym} minutes for this day (the dollar index is saved each night, from 1 Nov 2026).` : `No ${D.pair.real.sym} minutes for this day.`);
     else if (kind === 'index' && LIVE && lr && !lr.shut && D.lastRt != null && lr.x - (D.lastRt + MIN) > 30 * MIN) n.push(`${D.pair.real.sym} minutes so far up to ${dwhm(D.lastRt + MIN)}: the dollar index is saved each night.`);
@@ -555,9 +616,9 @@ function notes() {
   const nt = n.join(' '); if ($('note').textContent !== nt) $('note').textContent = nt;
 }
 
-let busy = 0;
+let busy = 0, pendingScroll = null;
 async function show(k, keepView = false) {
-  const my = ++busy; DAYK = k;
+  const my = ++busy; DAYK = k; if (!keepView) pendingScroll = k;
   const win = winFor(k), fresh = win !== WIN; WIN = win; LIVE = WIN.k1 === curKey();
   if (!keepView) { $('loading-text').textContent = fresh ? `Loading the month to ${WIN.k1}…` : `Loading ${k}…`; $('loadSign').hidden = false; }
   const now = Date.now(); let Ds;
@@ -565,7 +626,7 @@ async function show(k, keepView = false) {
   catch (e) { if (my === busy) $('loadSign').hidden = true; throw e; }
   if (my !== busy || VIEWS.some(v => !Ds[v.pi] || Ds[v.pi].pair !== v.pair)) return;
   for (const v of VIEWS) { if (fresh || !v.D) v.last = {}; draw(v, Ds[v.pi]); readout(v); }
-  if (!keepView) scrollToDay(k);
+  if (pendingScroll) { scrollToDay(pendingScroll); pendingScroll = null; }
   days = dayList(); dayControls(); notes();
   $('loadSign').hidden = true; $('loading').hidden = true;
 }
@@ -578,7 +639,7 @@ function hlConnect() {
   ws.onopen = () => { hlDownAt = 0; for (const coin of COINS) ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'candle', coin, interval: '1m' } })); };
   ws.onmessage = e => {
     let m; try { m = JSON.parse(e.data); } catch (x) { return; } hlLast = Date.now();
-    if (m.channel === 'candle' && m.data && liveHl.has(m.data.s)) { const b = toBar(m.data); liveHl.get(m.data.s).set(b.t, { t: b.t, c: b.c }); if (shown().some(p => p.hl.coin === m.data.s)) redraw(); }
+    if (m.channel === 'candle' && m.data && liveHl.has(m.data.s)) { const b = toBar(m.data); liveHl.get(m.data.s).set(b.t, { t: b.t, c: b.c }); if (shown().some(p => p.hl && p.hl.coin === m.data.s)) redraw(); }
   };
   ws.onclose = () => { if (hlWs !== ws) return; if (!hlDownAt) hlDownAt = Date.now(); setTimeout(hlConnect, 3000); };
   ws.onerror = () => ws.close();
@@ -604,9 +665,12 @@ NsbStatus.add('Hyperliquid', () => {
 (async () => {
   store('nsb.ns.mkt', MKT);
   buildViews(); controls();
-  NsbLive.start('VPS live stream', () => FUTS, () => ({ want: FUTS, since: Math.floor((endOf(prevWd(curKey())) - 5 * HOUR) / DAY) * DAY }));
+  NsbLive.start('VPS live stream', () => LIVE_SYMS, () => ({ want: LIVE_SYMS, since: Math.floor((endOf(prevWd(curKey())) - 5 * HOUR) / DAY) * DAY }));
   // (the chart font first: the charts keep a label's first measured width, so a label measured in the stand-in font is cut short)
-  await Promise.all([readIndexes(), NsbLive.ready(1500), Promise.race([document.fonts.load('11px "IBM Plex Mono"').catch(() => null), sleep(3000)])]);
+  // (the stream's first snapshot is waited for only by a market that takes its prices from it - the Dollar does not: 1/12
+  // it waited 1.5 s for nothing; a snapshot that comes later redraws the live day anyway)
+  const needLive = shown().some(p => p.real.kind === 'fut');
+  await Promise.all([readIndexes(), needLive ? NsbLive.ready(1500) : null, Promise.race([document.fonts.load('11px "IBM Plex Mono"').catch(() => null), sleep(3000)])]);
   hlConnect();
   const q = new URLSearchParams(location.search).get('day');
   const start = q && /^\d{4}-\d\d-\d\d$/.test(q) && isWd(q) ? q : curKey(); LIVE = start === curKey();
