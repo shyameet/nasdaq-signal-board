@@ -18,6 +18,7 @@
 <script>window.LightweightCharts || document.write('<script src="lightweight-charts.js?retry=1"><\/script>');  // once more when it did not load (owner 27/10: "LightweightCharts is not defined")</script>
 <script src="labels.js?v=3" defer></script>
 <script src="cme.js?v=1"></script>
+<script src="convergence.js?v=3"></script>
 <script src="rolls.js?v=3"></script>
 <script src="macd.js?v=34"></script>
 <script src="engine.js?v=19"></script>
@@ -151,6 +152,8 @@
   .stack { flex: 1; min-height: 0; display: grid; grid-template-rows: 43fr 19fr 19fr 19fr; }   /* the chart, then the panes: MNQ, Basket 1, Basket 2 (5/11/2026) */
   .cell { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .cell > .pane { flex: 1; }
+  /* the panes' two views (owner 2/12/2026): Indicators - each section's own MACD 1m/5m/7m, MACD 9m and RDX PBR - or the Waves */
+  .panel.mode-ind .stack > .wv, .panel:not(.mode-ind) .stack > .iv { display: none; }
   /* a basket's row: its stock picker and its stocks (the leader / follower words came off: owner 4/11/2026) */
   .bkrow { flex: none; display: flex; align-items: center; gap: 4px 10px; min-width: 0; min-height: 27px; padding: 2px 10px;
            border-bottom: 1px solid var(--line); background: var(--surface); overflow: hidden; white-space: nowrap; }
@@ -590,9 +593,17 @@ const KEYS = Object.keys(SECTIONS), sideOf = key => SECTIONS[key][0];
 // the panes' two tabs (owner 5/11/2026: "two more tabs inside the MNQ section ... one tab ... only the waves and ... the second ...
 // only the MACD"): Waves or MACD, remembered in this browser; the gate and the shading are the waves' and (18/11/2026) the
 // MACDs' switched on, on either tab (a MACD tab's lines on the pane's own price scale, its labels theirs)
-let paneMode = pref('panes', 'waves') === 'macd' ? 'macd' : 'waves';
-const linesOf = side => paneMode === 'macd' ? MACDS_OF[side] : side === 'left' ? NsbMacd.PANES.all.lines : LONG;
-const scalesOf = side => paneMode === 'macd' ? MACD_SCALES[side] : SCALES_OF[side];
+// (owner 2/12/2026: "streamlining the MNQ page ... we need to have their respective indicators showing correctly eg. for mnq we
+// need its macd 1 5 7m then we need mnqs 9m macd indicator and ... the pbr indicator without the tints and bars ... including
+// correct ploting for its 0 line and then the same sequence for basket 1 and 2"; asked, "Keep Waves as a switch"): the panes
+// show Indicators - each section's own series: MACD 1m/5m/7m, MACD 9m, RDX PBR - by default, or the Waves as before. The MACD
+// tab's lines came off with it; the gates and the shading are as before on either view.
+let paneMode = pref('panes', 'ind') === 'waves' ? 'waves' : 'ind';
+const linesOf = side => side === 'left' ? NsbMacd.PANES.all.lines : LONG;
+const scalesOf = side => SCALES_OF[side];
+const IND = { i157: ['m1', 'm5', 'm7'], i9: ['m9'] }, IND_KEYS = ['i157', 'i9', 'ipbr'];   // the Indicators view's panes, top to bottom
+// his MACD MTF Cross pairs, each line coloured by its 0 cross (as on the Convergence page; owner 2/12/2026: "Your MTF Cross pairs")
+const MTF = { m1: ['#089981', '#f23645'], m5: ['#2962ff', '#ffeb3b'], m7: ['#ffffff', '#ab47bc'], m9: ['#b0bec5', '#ff9800'] };
 const NAMES = { b1: 'Basket 1', b2: 'Basket 2', mnq: 'MNQ' };
 function options(showTime, isMain, name) {
   return {
@@ -611,6 +622,67 @@ function options(showTime, isMain, name) {
   };
 }
 let driver = null;  // the side you are moving (pressed, scrolled or zoomed last): only its moves pass to the other
+// RDX PBR (Strategies/RDX_Pullback_Reversal.pine, his settings) on the chart's candles - the Pine has no timeframe of its own, so
+// it reads the chart's (owner 2/12/2026, asked which candles: "what is the default setting for pbr in its code?"): net change %
+// from the previous session's close (the CME day) and its average EMA34(EMA27(linreg27)), each candle's value from the series'
+// own bars of that size (the days before included, so the reference and the average are right from the first candle; the
+// forming candle on a live update), and a solid 0 line as the MACD panes'. No shading, no zone bars, no arrows (owner 2/12/2026).
+// The same face as MacdPane for the panel: chart, zero, store, update(), sync(), value(), tag(), showLines().
+class PbrPane {
+  constructor(o) {
+    Object.assign(this, o);
+    this.store = new Map(); this.pts = [];
+    const chart = this.chart = LightweightCharts.createChart(this.el, this.options);
+    chart.applyOptions({ crosshair: { horzLine: { visible: false, labelVisible: false } } });  // as the MACD panes: the vertical line only
+    const fmt = { type: 'price', precision: 3, minMove: 0.001 };
+    const line = (color, extra) => chart.addLineSeries(Object.assign({ color, lineWidth: 2, priceFormat: fmt, priceLineVisible: false, lastValueVisible: NsbMacd.show.vals, crosshairMarkerVisible: false }, extra || {}));
+    this.zero = line('#6b778a', { lineWidth: 1, lastValueVisible: false });  // the 0 line: solid, as MacdPane's
+    this.nc = line('#00E5FF'); this.avg = line('#2962FF');
+    const b = this.valsBtn = document.createElement('button');  // L, as under the MACD panes: the lines' values on the price scale
+    b.type = 'button'; b.className = 'nsb-vals'; b.textContent = 'L';
+    b.addEventListener('dblclick', e => e.stopPropagation());
+    b.addEventListener('click', e => { e.stopPropagation(); NsbMacd.toggle('vals'); });
+    this.el.appendChild(b);
+  }
+  compute() {  // one point per candle of the chart: { time (s), nc, avg, up }
+    const bars = this.bars(), a = (this.src() || {})[this.tf()] || [];
+    if (!bars.length || !a.length) return bars.map(c => ({ time: sec(c.time) }));
+    const P = NsbConv.pbr(a.map(x => ({ t: x.time, o: x.open, c: x.close }))), at = new Map(a.map((x, i) => [x.time, i]));
+    return bars.map(c => {
+      const i = at.get(c.time);
+      return i === undefined || !ok(P.nc[i]) ? { time: sec(c.time) } : { time: sec(c.time), nc: P.nc[i], avg: P.avg[i], up: i > 0 && P.avg[i] > P.avg[i - 1] };
+    });
+  }
+  update() {  // true when it redrew everything (the panel lines it up with the price chart again), as MacdPane
+    const pts = this.compute(), old = this.pts, n = pts.length, k = old.length;
+    const nc = p => p.nc === undefined ? { time: p.time } : { time: p.time, value: p.nc, color: p.nc >= 0 ? '#00E5FF' : '#FFEB3B' };
+    const av = p => p.avg === undefined || !ok(p.avg) ? { time: p.time } : { time: p.time, value: p.avg, color: p.up ? '#2962FF' : '#9C27B0' };
+    this.pts = pts; this.store = new Map(pts.filter(p => p.nc !== undefined).map(p => [p.time, p]));
+    let same = k > 0 && n >= k && n <= k + 1;
+    for (let i = 0; same && i < k - 1; i++) if (pts[i].time !== old[i].time || pts[i].nc !== old[i].nc || pts[i].avg !== old[i].avg) same = false;
+    if (same) {  // only the newest candle moved (a live price, or a new candle): its points alone
+      for (let j = k - 1; j < n; j++) { const q = pts[j]; this.nc.update(nc(q)); this.avg.update(av(q)); this.zero.update({ time: q.time, value: 0 }); }
+      return false;
+    }
+    this.nc.setData(pts.map(nc)); this.avg.setData(pts.map(av)); this.zero.setData(pts.map(q => ({ time: q.time, value: 0 })));
+    return true;
+  }
+  sync(range) { if (range) this.chart.timeScale().setVisibleLogicalRange(range); }
+  value(q) { return ok(q.nc) ? q.nc : 0; }
+  showLines() {
+    const on = NsbMacd.show.vals;
+    this.nc.applyOptions({ lastValueVisible: on }); this.avg.applyOptions({ lastValueVisible: on });
+    this.valsBtn.classList.toggle('off', !on); this.valsBtn.setAttribute('aria-pressed', String(on));
+    this.valsBtn.title = `L: the lines' values on the price scale, every pane (now ${on ? 'shown' : 'hidden'}): click to ${on ? 'hide' : 'show'} them`;
+  }
+  setScales() {} setLines() {}
+  tag(t) {  // the label: its name, and the values at the hovered candle (or the newest)
+    let q = t !== undefined ? this.store.get(t) : null;
+    if (t === undefined) for (const x of this.store.values()) q = x;
+    const v = x => (ok(x) ? (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x).toFixed(2) : '–');
+    this.tagEl.innerHTML = `<span class="t-name"><b>${this.title}</b></span>` + (q ? `<span class="t-vals">net change <b style="color:${q.nc >= 0 ? '#00E5FF' : '#FFEB3B'}">${v(q.nc)}%</b> · avg <b style="color:${q.up ? '#2962FF' : '#9C27B0'}">${v(q.avg)}%</b> ${q.up ? 'rising' : 'falling'}</span>` : '');
+  }
+}
 class Panel {
   constructor(key) {  // key: the section (its elements' ids); this.sd: its side (the day's series, lines and gates it reads)
     const [side, chartKey] = SECTIONS[key], origin = CME_OPEN;
@@ -620,7 +692,7 @@ class Panel {
     this.mainBars = []; this.mainStates = []; this.zoneStates = []; this.paneStates = {}; this.kinds = []; this.src = {}; this.srcs = {}; this.store = new Map(); this.emaPts = [];
     this.live = null; this.drawn = null;  // live: { series: its bars with the forming candles on top } for one live update only (liveLines); drawn: the day draw() last drew
     const pane = k => `<div class="pane" id="${key}-p${k}"><div class="tag mix" id="${key}-t${k}"></div></div>`;
-    const cell = k => k === 'mnq' ? pane(k) : `<div class="cell">
+    const cell = k => k === 'mnq' ? pane(k).replace('class="pane"', 'class="pane wv"') : `<div class="cell wv">
             <div class="bkrow"><button class="pick-btn" id="${key}-${k}-btn" type="button" aria-haspopup="dialog" aria-expanded="false"><b>${BASKETS[k]}</b><small id="${key}-${k}-sub"></small><span class="caret">▼</span></button><span class="bk-list" id="${key}-${k}-list"></span></div>
             ${pane(k)}</div>`;
     $('board').insertAdjacentHTML('beforeend', `
@@ -635,6 +707,7 @@ class Panel {
         <div class="stack">
           <div class="pane" id="${key}-pmain"><div class="tag main" id="${key}-tmain"></div></div>
           ${PANE_KEYS.map(cell).join('')}
+          ${IND_KEYS.map(k => `<div class="cell iv" id="${key}-c${k}">${pane(k)}</div>`).join('')}
         </div>
       </section>`);
     this.main =LightweightCharts.createChart($(`${key}-pmain`), options(true, true, ''));
@@ -662,6 +735,18 @@ class Panel {
       bars: () => this.mainBars, tf: () => opt.tf, src: () => (this.live && this.live[k]) || this.srcs[k] || {},  // (live: only during liveLines' own update of this pane)
       shade: i => (this.paneStates[k] || [])[i] || null,  // every pane the charts' shading (owner 18/11/2026; each its own series' trend before)
     });
+    // the Indicators view (2/12/2026): this section's own series - its MACD 1m/5m/7m and its MACD 9m (his MTF Cross pairs, on the
+    // pane's own scale, no signal lines: "macd is 0 cross"), shaded as the other panes, and its RDX PBR
+    const own = () => (this.live && this.live[this.chartKey]) || this.srcs[this.chartKey] || {};
+    for (const k of ['i157', 'i9']) this.macd[k] = new MacdPane({
+      el: $(`${key}-p${k}`), tagEl: $(`${key}-t${k}`), kind: 'all', lines: IND[k], colors: MTF,
+      title: `${NAMES[chartKey]} MACD`, scales: {}, signals: false,  // (its lines' chips say 1m 5m 7m / 9m)
+      name: '', digits: 2, options: options(false, false, ''), origin, days: 'cme',
+      bars: () => this.mainBars, tf: () => opt.tf, src: own,
+      shade: i => (this.paneStates[chartKey] || [])[i] || null,
+    });
+    this.macd.ipbr = new PbrPane({ el: $(`${key}-pipbr`), tagEl: $(`${key}-tipbr`), title: `${NAMES[chartKey]} RDX PBR`,
+      options: options(false, false, ''), bars: () => this.mainBars, tf: () => opt.tf, src: own });
     for (const p of Object.values(this.macd)) this.drawing.pane(p.chart, p.zero);  // drawn vertical lines go through the panes too
     for (const ev of ['pointerdown', 'wheel', 'touchstart']) $(key).addEventListener(ev, () => { driver = this; }, { capture: true, passive: true });
     this.main.timeScale().subscribeVisibleLogicalRangeChange(r => {
@@ -704,7 +789,7 @@ class Panel {
     });
     // the hover ends when the pointer leaves a pane, the crosshairs too (null: left from a chip, the chart's own leave never
     // came and they stayed drawn) - but not when it goes straight onto a chip of the next pane (31/10/2026)
-    for (const k of ['main', ...PANE_KEYS]) $(`${key}-p${k}`).addEventListener('mouseleave', e => {
+    for (const k of ['main', ...PANE_KEYS, ...IND_KEYS]) $(`${key}-p${k}`).addEventListener('mouseleave', e => {
       if (!(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest(`#${key} .tag.mix`))) hoverAll(null, undefined);
     });
     // the price chart and its panes keep one price-scale width, the widest of them (31/10/2026: MNQ's prices take 74 px and
@@ -726,7 +811,20 @@ class Panel {
       }
     }));
     for (const o of all) o.chart.timeScale().subscribeVisibleLogicalRangeChange(level);
+    this.applyMode();
   }
+  // the Indicators or the Waves view (2/12/2026): the section's class shows one set of panes; a basket section's own stock
+  // picker moves to the top of the Indicators view (back to its pane in the Waves view)
+  applyMode() {
+    $(this.key).classList.toggle('mode-ind', paneMode === 'ind');
+    if (this.chartKey === 'mnq') return;
+    const btn = $(`${this.key}-${this.chartKey}-btn`), row = btn && btn.parentElement;
+    if (!row) return;
+    const home = paneMode === 'ind' ? $(`${this.key}-ci157`) : $(`${this.key}-p${this.chartKey}`).parentElement;
+    if (home && row.parentElement !== home) home.insertBefore(row, home.firstChild);
+  }
+  paneOn(k) { return paneMode === 'ind' ? IND_KEYS.includes(k) : PANE_KEYS.includes(k); }  // drawn: the view's panes only
+  serOf(k) { return PANE_KEYS.includes(k) ? k : this.chartKey; }  // the series a pane draws
   ser(k) { return day[this.sd][k]; }  // this side's series: b1, b2 or mnq
   get side() { return day.mnq; }
   draw(full) {  // the whole strip
@@ -752,7 +850,7 @@ class Panel {
     this.candles.setData(this.mainBars.map(b => ({ time: sec(b.time), open: b.open, high: b.high, low: b.low, close: b.close })));
     this.store = new Map(this.mainBars.map((b, i) => [sec(b.time), { ...b, state: this.mainStates[i], both: this.zoneStates[i] }]));
     this.setEmas();
-    for (const [k, p] of Object.entries(this.macd)) { p.digits = this.ser(k).macdDigits; p.update(); p.showLines(); }
+    for (const [k, p] of Object.entries(this.macd)) { if (!this.paneOn(k)) continue; p.digits = this.ser(this.serOf(k)).macdDigits; p.update(); p.showLines(); }
     this.setMarkers();
     this.main.applyOptions({ watermark: { text: `${NAMES[this.chartKey]} · ${tf}m${this.sd === 'right' ? ' · 9m–1M' : ''}` } });
     if (this.zones.requestUpdate) this.zones.requestUpdate();
@@ -796,6 +894,7 @@ class Panel {
   // (02/12/2026, the live path below: "real time") series k's pane at its newest price, and this chart's 5m EMAs when it shows
   // k: the newest candle's point only. memo: one liveLines call's { price, forming candles } per series run (the two sides share runs)
   liveLines(k, memo) {
+    if (paneMode === 'ind' && k !== this.chartKey) return;  // the Indicators view draws this section's own series only
     const ser = this.ser(k), c = this.mainBars[this.mainBars.length - 1];
     if (this.drawn !== day || !this.srcs[k] || !c) return;  // (nothing drawn of this day yet)
     let got = memo.get(ser.run);
@@ -805,9 +904,10 @@ class Panel {
       memo.set(ser.run, got);
     }
     if (!got || bucketStart(got.lp.T, opt.tf, CME_OPEN) !== c.time) return;  // the newest candle isn't the forming one (MNQ's break, the weekend): as drawn
-    const src = liveSrc(ser, this.srcs[k], got.lp, got.forming), p = this.macd[k];
+    const src = liveSrc(ser, this.srcs[k], got.lp, got.forming);
+    const shown = paneMode === 'ind' ? (k === this.chartKey ? IND_KEYS : []) : [k];  // the panes on screen that draw series k (2/12/2026)
     this.live = { [k]: src };
-    try { if (p.update()) p.sync(this.main.timeScale().getVisibleLogicalRange()); } finally { this.live = null; }  // (redrawn whole: lined up again, as draw does)
+    try { for (const pk of shown) { const p = this.macd[pk]; if (p.update()) p.sync(this.main.timeScale().getVisibleLogicalRange()); } } finally { this.live = null; }  // (redrawn whole: lined up again, as draw does)
     if (k === this.chartKey) this.liveEmas(src);
   }
   liveEmas(src) {  // the 5m EMA 8 / 21 / 47 at the newest candle: the forming 5m candle's (setEmas draws the rest, from closed 5m candles)
@@ -1061,19 +1161,16 @@ function seg(el, items, current, onPick) {
   el.innerHTML = items.map(([label, val]) => `<button type="button" data-v="${val}" aria-pressed="${String(val) === String(current)}">${label}</button>`).join('');
   for (const b of el.children) b.onclick = () => { onPick(b.dataset.v); for (const x of el.children) x.setAttribute('aria-pressed', String(x === b)); };
 }
-function showPanes(mode) {  // the Waves or the MACD tab: the panes' lines, drawn again at once
+function showPanes(mode) {  // the Indicators or the Waves view (2/12/2026), drawn again at once
   if (mode === paneMode) return;
   paneMode = mode; save('panes', mode);
-  for (const p of Object.values(panels)) {
-    p.lines = linesOf(p.sd);
-    for (const pane of Object.values(p.macd)) { pane.scales = scalesOf(p.sd); pane.setScales(); pane.setLines(p.lines); }
-  }
+  for (const p of Object.values(panels)) p.applyMode();
   if (day) render(false);
 }
 function buildControls() {
-  seg($('paneSeg'), [['Waves', 'waves'], ['MACD', 'macd']], paneMode, showPanes);
-  $('paneSeg').children[0].title = 'The panes: the waves (EMA 8 − EMA 47 and EMA 21 − EMA 47): 5m to 15m under MNQ, with the 1m, 2m and 3m MACDs, and 30m to 1M under Basket 1 and Basket 2';
-  $('paneSeg').children[1].title = 'The panes: the MACDs (12, 26) with their signal lines: 1m to 7m under MNQ, 9m to 1M under Basket 1 and Basket 2';
+  seg($('paneSeg'), [['Indicators', 'ind'], ['Waves', 'waves']], paneMode, showPanes);
+  $('paneSeg').children[0].title = "The panes: each section's own MACD (12, 26) 1m / 5m / 7m, its MACD 9m and its RDX PBR (owner 2/12/2026)";
+  $('paneSeg').children[1].title = 'The panes: the waves (EMA 8 − EMA 47 and EMA 21 − EMA 47): 5m to 15m under MNQ, with the 1m, 2m and 3m MACDs, and 30m to 1M under Basket 1 and Basket 2';
   $('tfs').innerHTML = TFS.map(m => `<option value="${m}"${m === opt.tf ? ' selected' : ''}>${m}m candles</option>`).join('');
   $('tfs').onchange = () => { opt.tf = +$('tfs').value; save('tf', opt.tf); render(true); };
   dayPick = DayPick($('dayPick'), { onPick: k => openDay(k), title: 'Trading day (from the CME open, 17:00 Chicago: 03:30 IST, 04:30 IST in its winter time)' });  // (no signal rules on this page)
