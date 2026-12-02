@@ -1,67 +1,67 @@
 {
- "asof": "2026-12-01",
- "created": "2026-12-02T12:44:52Z",
+ "asof": "2026-12-02",
+ "created": "2026-12-02T14:39:39Z",
  "window_nights": 10,
  "rule": "enter: top 8 on 2 reviews running; leave: below 15 or not liquid; at most 2 swaps a review; 10 names, equal weight; score = 10-night sync with MNQ",
  "members": [
   {
    "tk": "ARM",
    "coin": "xyz:ARM",
-   "sync": 0.872,
-   "rank": 5
+   "sync": 0.873,
+   "rank": 4
   },
   {
    "tk": "MRVL",
    "coin": "xyz:MRVL",
-   "sync": 0.867,
-   "rank": 9
+   "sync": 0.871,
+   "rank": 6
   },
   {
    "tk": "AMD",
    "coin": "xyz:AMD",
-   "sync": 0.871,
+   "sync": 0.869,
    "rank": 7
   },
   {
    "tk": "AVGO",
    "coin": "xyz:AVGO",
-   "sync": 0.858,
-   "rank": 12
+   "sync": 0.853,
+   "rank": 11
   },
   {
    "tk": "INTC",
    "coin": "xyz:INTC",
-   "sync": 0.859,
-   "rank": 11
+   "sync": 0.866,
+   "rank": 8
   },
   {
    "tk": "BE",
    "coin": "xyz:BE",
-   "sync": 0.85,
+   "sync": 0.847,
    "rank": 15
   },
   {
    "tk": "LITE",
    "coin": "xyz:LITE",
-   "sync": 0.856,
-   "rank": 13
+   "sync": 0.848,
+   "rank": 14
   },
   {
    "tk": "RKLB",
    "coin": "xyz:RKLB",
-   "sync": 0.889,
+   "sync": 0.883,
    "rank": 2
   },
   {
    "tk": "MU",
    "coin": "xyz:MU",
-   "sync": 0.86,
-   "rank": 10
+   "sync": 0.853,
+   "rank": 12
   },
   {
    "tk": "ORCL",
    "coin": "xyz:ORCL",
-   "sync": 0.89,
+   "sync": 0.889,
    "rank": 1
   }
  ],
@@ -79,38 +79,38 @@
  },
  "challengers": [
   {
-   "tk": "PLTR",
-   "coin": "xyz:PLTR",
-   "sync": 0.875,
+   "tk": "CRWV",
+   "coin": "xyz:CRWV",
+   "sync": 0.874,
    "rank": 3,
    "streak": 2
   },
   {
-   "tk": "AMZN",
-   "coin": "xyz:AMZN",
-   "sync": 0.873,
-   "rank": 4,
-   "streak": 2
-  },
-  {
-   "tk": "CRWV",
-   "coin": "xyz:CRWV",
-   "sync": 0.871,
-   "rank": 6,
-   "streak": 1
+   "tk": "PLTR",
+   "coin": "xyz:PLTR",
+   "sync": 0.872,
+   "rank": 5,
+   "streak": 3
   },
   {
    "tk": "META",
    "coin": "xyz:META",
-   "sync": 0.868,
-   "rank": 8,
-   "streak": 1
+   "sync": 0.863,
+   "rank": 9,
+   "streak": 0
   },
   {
    "tk": "NBIS",
    "coin": "xyz:NBIS",
-   "sync": 0.852,
-   "rank": 14,
+   "sync": 0.855,
+   "rank": 10,
+   "streak": 0
+  },
+  {
+   "tk": "IREN",
+   "coin": "xyz:IREN",
+   "sync": 0.85,
+   "rank": 13,
    "streak": 0
   }
  ],
