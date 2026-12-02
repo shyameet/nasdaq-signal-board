@@ -222,13 +222,14 @@ async function loadNight(night, keepView) {
   const keys = []; for (let t = m0 - DAY; t <= end + DAY; t += DAY) { const kk = utcKey(t); if (futDays.has(kk) && !keys.includes(kk)) keys.push(kk); }
   const byT = new Map();
   for (const rows of await Promise.all(keys.map(futDay))) for (const r of rows) if (r.t >= m0 && r.t < end) byT.set(r.t, r);
-  if (window.NsbLive && liveNight(night)) { const cur = NsbLive.cur('MNQ'); for (const b of NsbLive.bars('MNQ')) if (b !== cur && b.t >= m0 && b.t < end) byT.set(b.t, { t: b.t, o: b.o, h: b.h, l: b.l, c: b.c }); }
+  // the VPS stream's minutes (today's UTC day) for any night: a night that ended at 09:30 ET has its UTC day saved only in the evening
+  if (window.NsbLive) { const cur = NsbLive.cur('MNQ'); for (const b of NsbLive.bars('MNQ')) if (b !== cur && b.t >= m0 && b.t < end) byT.set(b.t, { t: b.t, o: b.o, h: b.h, l: b.l, c: b.c }); }
   const mnq = [...byT.values()].sort((a, b) => a.t - b.t);
   // the board's perps from 18 h before the open
   const p0 = A - PERP_WARM, perps = {};
   await Promise.all(BOARD.members.map(async m => { perps[m.tk] = await perpCloses(m.coin, p0, end); }));
   CUR = { night, A, end, mnq, p0, perps, R: null };
-  if (liveNight(night)) mergeStream(end);   // the stream's snapshot may have come while the perps loaded
+  mergeStream(end);   // the stream's snapshot may have come while the perps loaded
   compute(); draw(keepView); busy('');
 }
 function compute() {
@@ -256,13 +257,13 @@ async function liveStep() {   // 1.5 s past each minute: the minute just closed 
 }
 function mergeStream(end) {   // the VPS stream's CLOSED MNQ minutes of tonight that the saved files do not have yet
   if (!window.NsbLive) return 0;
-  const cur = NsbLive.cur('MNQ'), seen = new Set(CUR.mnq.map(r => r.t)); let n = 0;
-  for (const b of NsbLive.bars('MNQ')) if (b !== cur && b.t < end && b.t >= CUR.mnq[0].t && !seen.has(b.t)) { CUR.mnq.push({ t: b.t, o: b.o, h: b.h, l: b.l, c: b.c }); n++; }
+  const cur = NsbLive.cur('MNQ'), seen = new Set(CUR.mnq.map(r => r.t)), t0 = CUR.mnq.length ? CUR.mnq[0].t : CUR.A; let n = 0;
+  for (const b of NsbLive.bars('MNQ')) if (b !== cur && b.t < end && b.t >= t0 && !seen.has(b.t)) { CUR.mnq.push({ t: b.t, o: b.o, h: b.h, l: b.l, c: b.c }); n++; }
   if (n) CUR.mnq.sort((a, b) => a.t - b.t);
   return n;
 }
 function onSnapshot() {   // the stream's snapshot came after the night was built: its minutes join at once
-  if (!CUR || !CUR.R || !liveNight(CUR.night)) return;
+  if (!CUR || !CUR.R) return;
   if (mergeStream(CUR.end)) { compute(); draw(false); }
 }
 function everyMinute() { setTimeout(() => { liveStep().finally(everyMinute); }, MIN - Date.now() % MIN + 1500); }
@@ -313,7 +314,9 @@ function applyVals() {
 applyVals();
 function drawEmpty(night) {
   for (const s of [S.Lshade, ...S.Le, S.Lc, ...S.Lm, S.Bpb, S.Btr, S.Bnc, S.Bav, S.Rshade, ...S.Re, S.Rc, ...S.Rm, S.Cpb, S.Ctr, S.Cnc, S.Cav, ...S.Lo, ...S.Ro]) s.setData([]);
-  $('status').innerHTML = `<span class="badge">GLOBEX NOT OPEN</span><span>The ${night} night opens at <b>18:00 ET</b> (${new Date(NsbCme.open(night) + IST * 1000).toISOString().slice(11, 16)} IST).</span>`;
+  $('status').innerHTML = NsbCme.open(night) > Date.now()
+    ? `<span class="badge">GLOBEX NOT OPEN</span><span>The ${night} night opens at <b>18:00 ET</b> (${new Date(NsbCme.open(night) + IST * 1000).toISOString().slice(11, 16)} IST).</span>`
+    : `<span class="badge">NO MNQ YET</span><span>MNQ's minutes of the ${night} night are not in yet: they come from the VPS's live stream (its password in this browser) until the VPS saves the day in the evening.</span>`;
 }
 function draw(keepView) {
   const R = CUR.R, P = R.pbr, V = view;

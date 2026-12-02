@@ -288,11 +288,13 @@ async function loadMnq(night, end) {   // MNQ from the session before (its MACDs
   const keys = []; for (let t = m0 - DAY; t <= end + DAY; t += DAY) { const kk = utcKey(t); if (futDays.has(kk) && !keys.includes(kk)) keys.push(kk); }
   const byT = new Map();
   for (const rows of await Promise.all(keys.map(futDay))) for (const r of rows) if (r.t >= m0 && r.t < end) byT.set(r.t, r);
-  if (window.NsbLive && liveNight(night)) { const cur = NsbLive.cur('MNQ'); for (const b of NsbLive.bars('MNQ')) if (b !== cur && b.t >= m0 && b.t < end) byT.set(b.t, { t: b.t, o: b.o, h: b.h, l: b.l, c: b.c }); }
+  // the VPS stream's minutes (today's UTC day) for any night: a night that ended at 09:30 ET has its UTC day saved only in the evening
+  if (window.NsbLive) { const cur = NsbLive.cur('MNQ'); for (const b of NsbLive.bars('MNQ')) if (b !== cur && b.t >= m0 && b.t < end) byT.set(b.t, { t: b.t, o: b.o, h: b.h, l: b.l, c: b.c }); }
   return [...byT.values()].sort((a, b) => a.t - b.t);
 }
+let LOADS = 0;   // the latest load: an older one still under way when another night is picked stops quietly
 async function loadNight(night) {
-  const A = NsbCme.open(night);
+  const A = NsbCme.open(night), token = ++LOADS;
   let end, p0 = A - WARM, perps = {};
   const gr = groupsOf(), order = [...gr.S, ...gr.N, ...gr.L];
   if (PREVIEW) {
@@ -303,14 +305,27 @@ async function loadNight(night) {
   } else {
     const now = Date.now(); end = Math.min(now - now % MIN, A + NsbGroups.GLOBEX_MIN * MIN);
     if (end <= A) { CUR = { night, A, end, R: null }; drawEmpty(night); return; }
+    if (liveNight(night)) wsStart(order.map(coinOf).filter(Boolean));   // from the start: no minute is missed while loading
+    // the supporters first (one burst of the request budget), drawn at once; then the neutrals and laggards (about a minute
+    // more on a full night: Hyperliquid allows 1200 request weight a minute an IP), drawn again when they are in
     let done = 0;
+    const one = async tk => { const c = coinOf(tk); if (c) perps[tk] = await perpCloses(c, p0, end); busy(`Loading the perps from Hyperliquid: ${++done} / ${order.length}…`); };
     busy(`Loading the perps from Hyperliquid: 0 / ${order.length}…`);
-    await pool(order, 4, async tk => { const c = coinOf(tk); if (c) perps[tk] = await perpCloses(c, p0, end); busy(`Loading the perps from Hyperliquid: ${++done} / ${order.length}…`); });
+    const mnqP = loadMnq(night, end);
+    await pool(gr.S, 4, one);
+    const mnq = await mnqP;
+    if (token !== LOADS) return;
+    CUR = { night, A, end, p0, perps, mnq, R: null, groups: gr, loading: true };
+    compute(); draw(false);
+    await pool([...gr.N, ...gr.L], 4, one);
+    if (token !== LOADS) return;   // another night was picked meanwhile
+    CUR.loading = false; compute(); draw(true); busy('');
+    return;
   }
   const mnq = await loadMnq(night, end);
+  if (token !== LOADS) return;
   CUR = { night, A, end, p0, perps, mnq, R: null, groups: gr };
   compute(); draw(false); busy('');
-  if (liveNight(night)) wsStart(order.map(coinOf).filter(Boolean));
 }
 function compute() {
   const n = Math.round((CUR.end - CUR.A) / MIN);
@@ -337,12 +352,13 @@ async function resync() {   // after a reconnect: the last 30 minutes again from
     for (let j = 0; j < fresh.length; j++) if (!isNaN(fresh[j]) && off + j >= 0 && off + j < a.length) a[off + j] = fresh[j]; });
 }
 function liveStep() {   // 1.5 s past each minute: the minute just closed joins
-  if (!CUR || !CUR.R || !liveNight(CUR.night)) return;
+  if (!CUR || !CUR.R || CUR.loading || !liveNight(CUR.night)) return;   // (while loading, the stream's minutes wait in `tick`)
   const now = Date.now(), end = Math.min(now - now % MIN, CUR.A + NsbGroups.GLOBEX_MIN * MIN);
   if (end <= CUR.end) return;
-  const add = Math.round((end - CUR.end) / MIN);
+  const len = Math.round((end - CUR.p0) / MIN);   // every name up to the same minute
   for (const tk of Object.keys(CUR.perps)) {
-    const old = CUR.perps[tk], grown = new Float64Array(old.length + add).fill(NaN), mp = tick[coinOf(tk)];
+    const old = CUR.perps[tk]; if (old.length >= len) continue;
+    const grown = new Float64Array(len).fill(NaN), mp = tick[coinOf(tk)];
     grown.set(old);
     for (let j = old.length; j < grown.length; j++) { const t = CUR.p0 + j * MIN, v = mp && mp.get(t); grown[j] = v > 0 ? v : grown[j - 1]; }
     if (mp) for (const t of [...mp.keys()]) if (t < end - 10 * MIN) mp.delete(t);
@@ -353,6 +369,12 @@ function liveStep() {   // 1.5 s past each minute: the minute just closed joins
     CUR.mnq.sort((a, b) => a.t - b.t); }
   CUR.end = end; compute(); draw(true);
 }
+function onSnapshot() {   // the stream's snapshot came after the night was built: its MNQ minutes (today's UTC day) join at once
+  if (!CUR || !CUR.R || CUR.loading || !window.NsbLive) return;
+  const cur = NsbLive.cur('MNQ'), seen = new Set(CUR.mnq.map(r => r.t)); let n = 0;
+  for (const b of NsbLive.bars('MNQ')) if (b !== cur && b.t >= CUR.A - DAY && b.t < CUR.end && !seen.has(b.t)) { CUR.mnq.push({ t: b.t, o: b.o, h: b.h, l: b.l, c: b.c }); n++; }
+  if (n) { CUR.mnq.sort((a, b) => a.t - b.t); compute(); draw(true); }
+}
 function everyMinute() { setTimeout(() => { try { liveStep(); } finally { everyMinute(); } }, MIN - Date.now() % MIN + 1500); }
 
 // ---- drawing ----
@@ -361,7 +383,8 @@ const etOff = () => (NsbCme.open(CUR.night) % DAY === 23 * H ? -5 : -4) * 3600;
 const wall = (t, off) => { const d = new Date(t + off * 1000); return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); };
 function drawEmpty(night) {
   for (const s of Object.values(S)) s.setData([]);
-  $('status').innerHTML = `<span>The ${night} night opens at <b>18:00 ET</b>.</span>`;
+  $('status').innerHTML = NsbCme.open(night) > Date.now() ? `<span>The ${night} night opens at <b>18:00 ET</b>.</span>`
+    : `<span>MNQ's minutes of the ${night} night are not in yet: they come from the VPS's live stream (its password in this browser) until the VPS saves the day in the evening.</span>`;
 }
 const pts = (n, f) => { const o = []; for (let i = 0; i < n; i++) { const v = f(i); o.push(v === v && v != null ? { time: tm(i), value: v } : { time: tm(i) }); } return o; };
 function draw(keepView) {
@@ -448,7 +471,8 @@ function show(q) {
   const live = liveNight(CUR.night) && q === R.n - 1;
   $('status').innerHTML = (PREVIEW ? '<span class="pv">PREVIEW · saved data</span>' : '') +
     `<span><b>${wall(t, off)} ET</b> · ${wall(t, IST)} IST${live ? ' · <b>live</b>' : ''}</span>` +
-    `<span>MNQ ${d > 0 ? 'above' : d < 0 ? 'below' : 'at'} its Globex open (${f2(R.ref)}) by <b>${sg(R.m[q] - R.ref, 2)}</b> pts</span>` +
+    (isNaN(R.ref) ? `<span style="color:var(--warn)">MNQ's minutes of this night are not in yet (the VPS's live stream, or its evening save)</span>`
+      : `<span>MNQ ${d > 0 ? 'above' : d < 0 ? 'below' : 'at'} its Globex open (${f2(R.ref)}) by <b>${sg(R.m[q] - R.ref, 2)}</b> pts</span>`) +
     `<span>supporters ÷β <b>${sg(R.adj.S[q], 2)}%</b> vs MNQ ${sg(R.mpct[q], 2)}%: gap <b>${sg(gap, 2)}%</b></span>` +
     `<span>supporters above their open <b>${isNaN(b) ? '–' : Math.round(b * 100) + '%'}</b></span>` +
     `<span>groups from the review of <b>${G.asof}</b> (${G.window_nights} nights)</span>` +
@@ -552,7 +576,8 @@ async function boot() {
   let nights = [];
   if (PREVIEW) nights = (await getJSON(DATA + 'groups/nights.json')).nights.slice().reverse();
   else {
-    if (window.NsbLive) { NsbLive.start('VPS live stream (MNQ)', () => ['MNQ'], () => ({ want: ['MNQ'] })); await NsbLive.ready(5000); }
+    if (window.NsbLive) { NsbLive.start('VPS live stream (MNQ)', () => ['MNQ'], () => ({ want: ['MNQ'] }));
+      NsbLive.on(kind => { if (kind === 'snapshot') onSnapshot(); }); await NsbLive.ready(5000); }
     if (window.NsbStatus) NsbStatus.add('Hyperliquid (the groups’ perps)', () => ({ state: Date.now() - hlLast < 3 * MIN ? 'live' : hlLast ? 'quiet' : 'reconnecting', last: hlLast }));
     const now = Date.now(); let k = NsbCme.key(now); if (NsbCme.open(k) > now) k = NsbCme.prev(k);
     for (let i = 0; i < 4; i++) { if (NsbCme.open(k) - WARM >= now - HL_KEEP && new Date(Date.parse(k + 'T12:00:00Z')).getUTCDay() % 6) nights.push(k); k = NsbCme.prev(k); }
