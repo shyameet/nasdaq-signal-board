@@ -341,7 +341,8 @@ async function loadDay(key, coin, arch) {
   }
   if (!bars && d0 + DAY > hlFrom) { bars = (await hlDay(coin, d0, Math.min(d0 + DAY - 1, Date.now()))).filter(b => b.t < d0 + DAY); failed = false; }
   if (failed) throw new Error(`${tk(coin)} ${key}: the archive did not answer`);
-  const e = { bars: bars || [], source, complete: done };
+  // at: when it was loaded (the stream's candles are added to it from then on: wsWhole, 02/12/2026)
+  const e = { bars: bars || [], source, complete: done, at: Date.now() };
   if (!dayCache.has(key)) dayCache.set(key, {});
   dayCache.get(key)[coin] = e;
   return e;
@@ -362,6 +363,9 @@ function minutesOf(days) {  // one market's bars over the loaded days, one per m
   }
   return a;
 }
+// today's forming minute in a Hyperliquid strip (live: a day not complete yet): the newest minute of the markets' (minutesOf
+// pads each up to it); Infinity on a strip of past days, where every minute is closed
+const formingMinute = (live, lists) => live ? Math.max(...lists.map(a => a.length ? a[a.length - 1].t : -Infinity)) : Infinity;
 
 // ---- data: the board's own markets (the VPS's saved days and live stream; the Commodities and India tabs' loaders) ----
 let FUT_FILES = new Set(), futRead = 0, IND_DAYS = new Set();
@@ -442,14 +446,18 @@ async function buildHl(inst, list, key, shown) {
   const s = strip(inst, list, key, shown), coin = inst.coin, files = utcFilesOf([...s.shownKeys, ...s.warmKeys]);
   const ahead = NsbSwing.series(inst.swing, []).catch(() => null);  // its long candles fetched meanwhile
   const days = await Promise.all(files.map(k => loadDay(k, coin, inst.arch)));
-  const m = minutesOf(days), run = runSeries({ [coin]: 1 }, { [coin]: m });
+  // The engine (the gate, the panes, the EMAs) runs on the CLOSED minutes only; today's forming minute (t1, the newest) is drawn
+  // on top of them and moved live, as the board's own markets (owner 02/12/2026: "Gates at candle close"; until then it ran
+  // through the engine at its first seconds' price, and the gate took that minute as closed until the next build)
+  const m = minutesOf(days), t1 = formingMinute(days.some(d => !d.complete), [m]), closed = m.filter(b => b.t < t1);
+  const run = runSeries({ [coin]: 1 }, { [coin]: closed });
   const price = m.filter(b => b.t >= s.d0 && b.t < s.d1).map(b => ({ time: b.t, open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v }));
   const px = price.length ? price[price.length - 1].close : 100;
   const [digits, macdDigits] = DIGITS.get(coin) || [px >= 10 ? 2 : px >= 1 ? 4 : 5, px >= 100 ? 2 : px >= 10 ? 3 : px >= 1 ? 4 : 6];
   if (price.length && !DIGITS.has(coin)) DIGITS.set(coin, [digits, macdDigits]);
   await ahead;
-  const swing = await NsbSwing.series(inst.swing, closedRows(m));
-  return { key, ...s, shown: s.shownKeys.length, name: inst.name, run, price, digits, macdDigits, swing };
+  const swing = await NsbSwing.series(inst.swing, closed);
+  return { key, ...s, shown: s.shownKeys.length, name: inst.name, run, price, digits, macdDigits, swing, t1 };
 }
 async function buildComp(inst, list, key, shown) {  // your stocks' composite (the Nasdaq tab's left chart)
   const s = strip(inst, list, key, shown), want = ACTIVE.slice(), files = utcFilesOf([...s.shownKeys, ...s.warmKeys]), coef = composite();
@@ -457,12 +465,18 @@ async function buildComp(inst, list, key, shown) {  // your stocks' composite (t
   const ahead = NsbSwing.series(spec, []).catch(() => null);
   const days = await Promise.all(files.map(async k => Object.fromEntries(await Promise.all(want.map(async c => [c, await loadDay(k, c, 'nasdaq')])))));
   const m = Object.fromEntries(want.map(c => [c, minutesOf(days.map(d => d[c]))]));
-  const run = runSeries(coef, m);
-  const ones = run.bars[1] || [];  // the composite's own 1-minute candles
-  const price = ones.filter(b => b.time >= s.d0 && b.time < s.d1).map(b => ({ time: b.time, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume || 0 }));
+  // closed minutes only through the engine, as buildHl (02/12/2026); today's forming minute drawn on top as the engine makes a
+  // composite candle: Σ coef · each stock's latest price, opening at the composite's last close
+  const t1 = formingMinute(days.some(d => want.some(c => !d[c].complete)), want.map(c => m[c]));
+  const run = runSeries(coef, Object.fromEntries(want.map(c => [c, m[c].filter(b => b.t < t1)])));
+  const ones = run.bars[1] || [];  // the composite's own 1-minute candles (closed)
+  const v1 = t1 < Infinity ? want.reduce((x, c) => x + coef[c] * (m[c].length ? m[c][m[c].length - 1].c : NaN), 0) : NaN;
+  const o1 = ones.length ? ones[ones.length - 1].close : v1;
+  const fc = ok(v1) ? [{ time: t1, open: o1, high: Math.max(o1, v1), low: Math.min(o1, v1), close: v1, volume: 0 }] : [];
+  const price = ones.concat(fc).filter(b => b.time >= s.d0 && b.time < s.d1).map(b => ({ time: b.time, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume || 0 }));
   await ahead;
   const swing = await NsbSwing.series(spec, closedRows(ones.map(b => ({ t: b.time, o: b.open, h: b.high, l: b.low, c: b.close, v: b.volume || 0 }))));
-  return { key, ...s, shown: s.shownKeys.length, name: leftName(), run, price, digits: 2, macdDigits: 3, swing };
+  return { key, ...s, shown: s.shownKeys.length, name: leftName(), run, price, digits: 2, macdDigits: 3, swing, t1 };
 }
 async function buildVps(inst, list, key, shown) {  // CME and MCX futures (with their contract switches), India
   const s = strip(inst, list, key, shown), keys = [...s.shownKeys, ...s.warmKeys], sym = inst.sym, fut = inst.kind === 'fut';
@@ -725,7 +739,11 @@ class Panel {
   draw(full) {
     const side = this.day, tf = this.tf, o = this.inst.origin;
     if (full && this.scaleW !== 64) { this.scaleW = 64; for (const c of this.charts) c.chart.applyOptions({ rightPriceScale: { minimumWidth: 64 } }); for (const p of Object.values(this.macd)) p.tagEl.style.maxWidth = ''; }
-    this.mainBars = aggregate(side.price.concat(this.forming()), tf, o);
+    const fm = this.forming();
+    this.mainBars = aggregate(side.price.concat(fm), tf, o);
+    // the forming minute these closed bars were drawn under (the stream's, or Hyperliquid's t1): liveLines holds the lines
+    // once a later one begins, until this close's redraw
+    this.liveSeen = fm.length ? fm[0].time : side.t1 < Infinity ? side.t1 : null;
     const st = this.gate();
     this.mainStates = this.statesAt(st, this.mainBars);  // the gate at the candle's last finished minute
     this.shades = this.ownShades(this.mainBars);
@@ -746,6 +764,7 @@ class Panel {
     this.main.applyOptions({ watermark: { text: `${side.name} · ${tf}m` } });
     if (this.zones.requestUpdate) this.zones.requestUpdate();
     for (const p of Object.values(this.macd)) p.sync(this.main.timeScale().getVisibleLogicalRange());
+    this.liveLines();  // today: the newest candle's lines at the live price at once, not the closed bars' until the next trade
   }
   valueRoom() {  // each line's value in the pane labels (shown while a mouse's crosshair is up) takes the room of that line's
     // widest value on the strip, so a moving crosshair widens no switch and the label never wraps another way under the
@@ -834,8 +853,11 @@ class Panel {
     } catch (e) { /* the next scroll tries again */ } finally { this.olderBusy = false; $('older').hidden = !panelList().some(p => p.olderBusy); }
   }
   // Each minute (and a closed minute of the stream): a new day is followed, and today is rebuilt with the minutes closed
-  // since, the view kept on the newest candles
-  async minute() {
+  // since, the view kept on the newest candles. wsT (Hyperliquid, 02/12/2026): the stream has begun minute wsT (wsClose), so
+  // the minute before closes now, from the stream's own candles, with no request. Without it (the clock, 2 s past each
+  // minute) Hyperliquid's candles are fetched as before - the fallback for a quiet market or a stream that missed something -
+  // and when the stream has closed that minute already, today is built again only if they differ from the stream's
+  async minute(wsT) {
     if (this.busy() || !this.day || !this.inst || document.visibilityState !== 'visible') return;
     const inst = this.inst, was = this.day.key;
     this.refreshing = true;
@@ -849,15 +871,59 @@ class Panel {
       }
       if (!this.onToday()) return;
       if (inst.kind === 'hl' || inst.kind === 'comp') {  // Hyperliquid: the minutes the stream may have missed
-        const coins = inst.kind === 'hl' ? [inst.coin] : ACTIVE;
-        await Promise.all(coins.map(c => topUp(utcFilesOf([was]), c)));
+        const coins = inst.kind === 'hl' ? [inst.coin] : ACTIVE, keys = utcFilesOf([was]), t1 = this.day.t1;
+        if (wsT) { if (t1 >= wsT) return; }  // (closed meanwhile, by the clock's build)
+        else {
+          const whole = !this.stale && t1 >= thisMinute(), before = whole ? closedSig(keys, coins, t1) : '';
+          await Promise.all(coins.map(c => topUp(keys, c)));
+          if (whole && closedSig(keys, coins, t1) === before) return;  // the stream closed this minute, and Hyperliquid's candles agree
+        }
+        this.stale = false;
       }
       if (this.day.key !== was || inst !== this.inst || this.opening) return;
       if (!await this.build(was, this.day.shown, true) || this.day.key !== was) return;
       this.keepView(() => this.render(false));
     } catch (e) { /* tried again next minute */ } finally { this.refreshing = false; }
   }
-  soon(ms) { clearTimeout(this.soonTimer); this.soonTimer = setTimeout(() => this.minute(), ms); }
+  soon(ms, wsT) { clearTimeout(this.soonTimer); this.soonTimer = setTimeout(() => this.minute(wsT), ms); }
+  // Hyperliquid's stream has begun minute T in one of this chart's markets: the minute before is over at the exchange (its
+  // candles come in order), so it closes now from the stream's candles (owner 02/12/2026: real time, not a once-a-minute poll)
+  // - when the stream has had every market of the chart whole since before that minute began (wsWhole); else the clock's
+  // build closes it from Hyperliquid's candles, as before. Your stocks: HL_GRACE more for the other stocks' last trades of it.
+  wsClose(T) {
+    if (!this.day || !this.inst || this.wsDue === T || !(this.day.t1 < T) || !this.onToday()) return;
+    const coins = this.inst.kind === 'hl' ? [this.inst.coin] : this.inst.kind === 'comp' ? ACTIVE : null;
+    if (!coins || !coins.every(c => wsWhole(c, T - MIN))) return;
+    this.wsDue = T;
+    this.soon(this.inst.kind === 'comp' ? HL_GRACE : 100, T);
+  }
+  // ---- real time: the lines (owner 02/12/2026: "apply real time to every chart in every page of the board") ----
+  // The newest candle's point on every line moves with the price, at most about 3 times a second (calmTick): the 5m EMA 8 / 21 /
+  // 47 on the price chart and every line of the Entry, Trend and Swing panes, read from liveSrc (the closed bars with each
+  // timeframe's bar still forming on top, at the live price). The gate, the candles' states, every shading, the header's chips
+  // and the alerts are never read from it: they change only when the minute closes and draw() reads the closed bars again
+  // (owner 02/12/2026: "Gates at candle close"; 25/10 and 28/10/2026, engine.js: "only at candle close"). Once a minute later
+  // than the one drawn under has begun, the lines hold until that close's redraw: the engine has not closed the minute
+  // between yet, and a forming bar on top of it would be a minute off.
+  liveLines(one = this.onToday() ? this.liveOne() : null) {
+    const side = this.day, n = this.mainBars.length, sig = side && side.run && side.run.sig;
+    if (!this.main || !sig || !one || !ok(one.c) || !n || this.mainBars[n - 1].time !== bucketStart(one.t, this.tf, this.inst.origin)) return;
+    if (this.liveSeen != null && one.t > this.liveSeen) return;
+    this.liveSeen = one.t;
+    const src = liveSrc(this.src, sig, side.swing, one.c, one.t, this.inst.origin);
+    try {
+      const f5 = src[5] && src[5][src[5].length - 1];
+      if (f5 && f5.live && ok(f5.ema47)) {  // the price chart's 5m EMAs: the newest point only (as of the candle's close: now)
+        const pt = { time: sec(this.mainBars[n - 1].time), e8: f5.ema8, e21: f5.ema21, e47: f5.ema47, color: NsbMacd.stackColor(f5) }, pts = this.emaPts, z = pts[pts.length - 1];
+        for (const k of ['e8', 'e21', 'e47']) this[k].update({ time: pt.time, value: pt[k], color: pt.color });
+        if (z && z.time === pt.time) pts[pts.length - 1] = pt; else if (!z || z.time < pt.time) pts.push(pt);
+      }
+      // the panes read the live bars for this one update only: this.src stays the closed bars for everything else
+      const closed = this.src, r = this.main.timeScale().getVisibleLogicalRange();
+      this.src = src;
+      try { for (const p of this.panes) if (p.update()) p.sync(r); } finally { this.src = closed; }
+    } catch (e) { /* the close's redraw sets every line again */ }
+  }
   liveOne() {  // the forming minute on this chart now: { t, o, h, l, c }, or null
     const inst = this.inst, T = thisMinute();
     if (isVps(inst)) { const b = NsbLive.cur(inst.sym); return b ? { t: b.t, o: b.o, h: b.h, l: b.l, c: b.c } : null; }
@@ -1080,9 +1146,36 @@ NsbStatus.add('Hyperliquid live stream', () => {  // its replies to the 30 s pin
 const thisMinute = () => Math.floor(Date.now() / MIN) * MIN;
 const sub = (method, coin) => JSON.stringify({ method, subscription: { type: 'candle', coin, interval: '1m' } });
 const wanted = () => new Set(panelList().flatMap(p => !p.inst ? [] : p.inst.kind === 'hl' ? [p.inst.coin] : p.inst.kind === 'comp' ? ACTIVE : []));
+// The minute's close from the stream (02/12/2026): each market's newest minute the stream has sent (wsSeen), and since when it
+// has been sending that market (subAt: its subscription on the socket open now)
+const wsSeen = new Map(), subAt = new Map();
+const HL_GRACE = 1500;  // Your stocks: the other stocks' last trades of a minute, once one stock is in the next (engine.js GRACE, hl/live.py BAR_GRACE_MS)
+let hlOpens = 0;
+// the stream has had market c whole since before minute t began: the socket open and subscribed to it (5 s for its first
+// candle) and the day's candles loaded before then, so every one of its candles of minute t reached the cache
+const wsWhole = (c, t) => { const d = dayCache.get(dayKey(t)), e = d && d[c];
+  return !!(liveWs && liveWs.readyState === WebSocket.OPEN && subAt.get(c) + 5000 <= t && e && !e.complete && e.at <= t); };
+// the closed minutes the cache holds for these markets, in short (how many, and the newest one): Hyperliquid's candles
+// fetched by the clock against the stream's (minute())
+const closedSig = (keys, coins, t1) => coins.map(c => keys.map(k => {
+  const e = dayCache.get(k) && dayCache.get(k)[c], a = e ? e.bars : [];
+  let i = a.length - 1;
+  while (i >= 0 && a[i].t >= t1) i--;
+  return i < 0 ? '-' : `${i}:${a[i].t}:${a[i].o}:${a[i].h}:${a[i].l}:${a[i].c}`;
+}).join(',')).join(';');
 function liveConnect() {
   const ws = liveWs = new WebSocket('wss://api.hyperliquid.xyz/ws');
-  ws.onopen = () => { subbed = new Set(); liveSync(); };
+  ws.onopen = () => {
+    subbed = new Set(); subAt.clear(); wsSeen.clear();
+    // a reconnect: today's minutes are fetched whole again from Hyperliquid's candles (the stream's gap filled, not left as
+    // flat minutes), at once (02/12/2026)
+    if (hlOpens++) {
+      const want = wanted();
+      for (const d of dayCache.values()) for (const c of want) if (d[c] && !d[c].complete) delete d[c];
+      for (const p of panelList()) if (p.inst && (p.inst.kind === 'hl' || p.inst.kind === 'comp')) { p.stale = true; p.soon(0); }
+    }
+    liveSync();
+  };
   ws.onmessage = e => { hlLast = Date.now(); hlDown = 0; let m; try { m = JSON.parse(e.data); } catch (x) { return; } if (m.channel === 'candle' && m.data) liveCandle(m.data); };
   ws.onclose = () => { if (liveWs !== ws) return; if (!hlDown) hlDown = Date.now(); setTimeout(liveConnect, 3000); };
   ws.onerror = () => ws.close();
@@ -1090,20 +1183,52 @@ function liveConnect() {
 function liveSync() {  // the stream follows the markets shown
   if (!liveWs || liveWs.readyState !== WebSocket.OPEN) return;  // (a socket still opening subscribes them itself)
   const want = wanted();
-  for (const c of subbed) if (!want.has(c)) liveWs.send(sub('unsubscribe', c));
-  for (const c of want) if (!subbed.has(c)) liveWs.send(sub('subscribe', c));
+  for (const c of subbed) if (!want.has(c)) { liveWs.send(sub('unsubscribe', c)); subAt.delete(c); wsSeen.delete(c); }
+  for (const c of want) if (!subbed.has(c)) { liveWs.send(sub('subscribe', c)); subAt.set(c, Date.now()); }
   subbed = want;
 }
 setInterval(() => { if (liveWs && liveWs.readyState === WebSocket.OPEN) liveWs.send('{"method":"ping"}'); }, 30000);
 function liveCandle(r) {
-  const b = toBar(r), d = dayCache.get(dayKey(b.t)), e = d && d[r.s];
+  const b = toBar(r), d = dayCache.get(dayKey(b.t)), e = d && d[r.s], seen = wsSeen.get(r.s);
+  // a later minute of this market than the stream sent before: the one before has closed (wsClose builds it a moment later,
+  // with this candle in)
+  if (!(seen >= b.t)) { wsSeen.set(r.s, b.t); if (seen !== undefined) for (const p of panelList()) if (p.shows(r.s)) p.wsClose(b.t); }
   if (!e || e.complete) return;  // a day not loaded (the next build fetches it whole)
   const a = e.bars;
   if (a.length && a[a.length - 1].t === b.t) a[a.length - 1] = b; else if (!a.length || b.t > a[a.length - 1].t) a.push(b); else return;
   if (b.t !== thisMinute()) return;
   for (const p of panelList()) if (p.shows(r.s)) calmTick(p);
 }
-const calmTick = NsbMacd.calm(p => liveTick(p), 500);  // (a chart's trades drawn twice a second, 13/11/2026)
+// (a chart's trades drawn about 3 times a second, its lines too: 02/12/2026, real time on every chart; 500 ms since 13/11/2026)
+const calmTick = NsbMacd.calm(p => liveTick(p), 330);
+// src (the closed bars a chart's EMAs and panes read) with each timeframe's bar still forming on top, priced at the live price
+// (owner 02/12/2026: "apply real time to every chart in every page of the board"): the engine's own forming bar for its 1m to
+// 15m timeframes (Timeframe.forming: worked out by peek, never committed), and the Swing candle the live minute is in, its EMAs
+// moved on from the candle before. A copy: the closed bars are never touched, and the gate, the states, every shading and the
+// chips are never read from it (owner 02/12/2026: "Gates at candle close"). T: the live minute (ms). Each forming bar takes its
+// own bucket holding T as its time, so only the newest candle reads it; a timeframe with a whole bar of no minutes since its
+// last (a quiet stretch, a session break) starts a new bar at this price, as its close will (forming() would first close the
+// skipped bar flat)
+function liveSrc(src, sig, swing, price, T, o) {
+  const out = { ...src };
+  for (const [k, tf] of sig.tfList) {
+    const m = +k, a = src[m], last = tf.bars[tf.bars.length - 1], t = bucketStart(T, m, o);
+    if (!a || (!last && !tf.partial) || (!tf.partial && last.time >= t)) continue;  // (nothing forming: none yet, or that bar has closed)
+    const z = a[a.length - 1];
+    if (z && z.time > t) continue;
+    const f = Object.assign(tf.forming(price, !tf.partial && t > bucketEnd(last.time, m, o) ? null : T), { time: t, live: true });
+    out[m] = z && z.time === t ? a.slice(0, -1).concat([f]) : a.concat([f]);
+  }
+  const step = (e, n) => e + 2 / (n + 1) * (price - e);  // one EMA step to this price (engine.js Ema.peek)
+  for (const m of Object.keys(swing || {})) {
+    const a = src[m];
+    if (!a || a.length < 2) continue;
+    const z = a[a.length - 1], y = a[a.length - 2];
+    if (!(z.time <= T && T < z.end) || !ok(y.ema47)) continue;  // the live minute in its newest candle (still forming), with EMAs to move on from
+    out[m] = a.slice(0, -1).concat([{ ...z, close: price, ema8: step(y.ema8, 8), ema21: step(y.ema21, 21), ema47: step(y.ema47, 47), live: true }]);
+  }
+  return out;
+}
 function lastClose(c, t) {  // a market's latest close at or before minute t, from the loaded days
   for (const k of [dayKey(t), dayKey(t - DAY)]) {
     const d = dayCache.get(k), a = d && d[c] && d[c].bars;
@@ -1123,6 +1248,7 @@ function liveTick(p) {  // chart p's newest candle at the latest price, between 
   p.candles.update({ time: sec(b.time), open: b.open, high: b.high, low: b.low, close: b.close });
   const s = p.store.get(sec(b.time));
   if (s) Object.assign(s, { close: b.close, high: b.high, low: b.low }); else p.store.set(sec(b.time), { ...b, state: null });
+  p.liveLines(one);  // and every line's newest point (real time, 02/12/2026; the gate and its shading wait for the close)
   const newestHeld = hoverT !== undefined && hoverSrc === p && hoverT === sec(b.time);
   if ((!hoverHeld() || newestHeld) && Date.now() - liveTextAt > 1000) { liveTextAt = Date.now(); refreshText(); }
 }
@@ -1136,7 +1262,7 @@ NsbLive.on((kind, s) => {
     else if (kind === 'snapshot' || (kind === 'bar' && p.inst.sym === s)) p.soon(kind === 'snapshot' ? 0 : 700);  // a minute closed: once the others' bars are in too
   }
 });
-function everyMinute() {  // 2 s past each minute (its last trades in): the minute just closed joins the charts
+function everyMinute() {  // 2 s past each minute (its last trades in): the minute just closed joins the charts (Hyperliquid's: the fallback, wsClose closes it first)
   setTimeout(() => {
     for (const p of panelList()) p.minute();
     if (Date.now() - futRead >= 10 * MIN) readFut().then(() => NsbRolls.load());  // the futures' saved days, every 10 minutes

@@ -209,7 +209,7 @@
 <script>
 'use strict';
 const DAY = 86400000, MIN = 60000, IST = 19800000;  // IST = UTC + 5:30
-const { TrendSignal, SHOWN } = NdxEngine.internals;
+const { TrendSignal, SHOWN, Macd } = NdxEngine.internals;
 NdxEngine.internals.keep(Infinity);  // every loaded day keeps its gate minutes and bars (the engine trims past 5,500 bars / 7,700 minutes: older days lost their gates)
 const { MacdPane, Bands, DayLines } = NsbMacd;
 const C = { up: '#2bb68a', down: '#f0555f', grid: '#121821', text: '#7d899b', line: '#1c2430', cross: 'rgba(232, 238, 246, 0.85)', label: '#283240',
@@ -251,6 +251,7 @@ const SETUPS = {
   let saved = {}; try { saved = JSON.parse(localStorage.getItem('nsb.macd.show')) || {}; } catch (e) {}
   if (typeof SHOW.m90s !== 'boolean') SHOW.m90s = typeof saved.m90s === 'boolean' ? saved.m90s : true; }
 const ENTRY_LINES = has90 => has90 ? ['m1', 'm90s', 'm2', 'm3'] : ['m1', 'm2', 'm3'];  // the Entry pane's lines (the 1.5 m once the strip has some)
+const S90 = 90000;  // a 1.5 m bar (sub15.js: t .. t + 90 s, t % 90 s == 0)
 const utcKeys = keys => [...new Set(keys.flatMap(k => [NsbCme.prev(k), k]))].sort();  // a strip's UTC days (the 15 s files)
 // The setups whose two markets have candles (in the newest saved day, or in the live stream today); the others show
 // greyed out ("no data yet") until the VPS records them, and a remembered one without data falls back to Crude
@@ -559,8 +560,9 @@ class Panel {
   }
   draw() {
     const upto = Infinity, tf = opt.tf, o = this.origin;
-    const ones = day.price[this.market].filter(b => b.time < upto).concat(liveForming(this.market));  // today: the forming minute on top
+    const fm = liveForming(this.market), ones = day.price[this.market].filter(b => b.time < upto).concat(fm);  // today: the forming minute on top
     this.mainBars = aggregate(ones, tf, o);
+    this.liveSeen = fm.length ? fm[0].time : null;  // the forming minute these closed bars were drawn under (liveLines holds the lines once a later one begins)
     this.gateStates();
     const run = day.runs[this.market];
     // the Swing candles close at their own end: on a past day none that ends after the day; on today's strip the newest of
@@ -579,6 +581,7 @@ class Panel {
     this.main.applyOptions({ watermark: { text: `${MARKETS[this.market].name} · ${tf}m` } });
     if (this.zones.requestUpdate) this.zones.requestUpdate();
     for (const p of Object.values(this.macd)) p.sync(this.main.timeScale().getVisibleLogicalRange());
+    this.liveLines();  // today: the newest candle's lines at the live price at once, not the closed bars' until the next tick
   }
   has90() { return NsbSubF.bars90(this.market).some(b => b.time >= day.d0 && b.time < day.d1 && ok(b.macd)); }
   tips90() {  // the Entry pane's 1.5 m tip: the strip's UTC days this market traded but has no 15-second candles for
@@ -592,6 +595,48 @@ class Panel {
     this.n90 = s90.length; this.src[1.5] = s90;
     const e = this.macd.entry;
     if (e) { e.tips = this.tips90(); e.setLines(ENTRY_LINES(this.has90())); e.update(); e.showLines(); e.sync(this.main.timeScale().getVisibleLogicalRange()); }
+    this.liveLines();  // the newest candle's points back on the live price (the update above read the closed bars)
+  }
+  // The 1.5 m line's newest point (02/12/2026): it has no engine of its own (sub15.js runs its MACD on 15-second candles, which
+  // come only as each one closes, so its bar still forming is never there); the bar of this moment is priced instead at the
+  // 1-minute stream's live price, its MACD (12, 26) moved on from the closed 1.5 m bars as sub15.js runs it (worked out again
+  // only when a new one has closed). None while the line has no value yet, or its last bar is over 10 minutes old (stale: blank)
+  forming90(cur) {
+    const a = this.src[1.5], e = this.macd.entry;
+    if (!a || !a.length || !e || !e.lines.includes('m90s')) return null;
+    const t = Math.min(Math.max(Date.now(), cur.t), cur.t + MIN - 1), b0 = t - t % S90, z = a[a.length - 1];
+    if (!ok(z.macd) || z.end > b0 || b0 - z.end > NsbMacd.LINE.m90s.stale) return null;
+    if (!this.m90 || this.m90.a !== a) { const m = new Macd(); for (const b of a) m.update(b.close); this.m90 = { a, m }; }
+    return { time: b0, end: b0 + S90, close: cur.c, macd: this.m90.m.peek(cur.c)[0], live: true };
+  }
+  // ---- real time: the lines (owner 02/12/2026: "apply real time to every chart in every page of the board") ----
+  // The newest candle's point on every line moves with the price, at most about 3 times a second (calmTick): the 5m EMA 8 / 21 /
+  // 47 on the price chart and every line of the Entry (the 1.5 m too), Trend and Swing panes, read from liveSrc (the closed bars
+  // with each timeframe's bar still forming on top, at the live price). The gate, the candles' states, every shading, the steps
+  // and the header's chips are never read from it: they change only when a minute closes and the day is rebuilt, draw() reading
+  // the closed bars again (owner 02/12/2026: "Gates at candle close"; 25/10 and 28/10/2026, engine.js: "only at candle close").
+  // Once a minute later than the one drawn under has begun, the lines hold until that close's rebuild: the engine has not
+  // closed the minute between yet, and a forming bar on top of it would be a minute off.
+  liveLines() {
+    const run = day && day.runs[this.market], cur = run && day.key === TODAY_KEY() ? NsbLive.cur(this.market) : null, n = this.mainBars.length;
+    if (!cur || !ok(cur.c) || !n || this.mainBars[n - 1].time !== bucketStart(cur.t, opt.tf, this.origin)) return;
+    if (this.liveSeen != null && cur.t > this.liveSeen) return;
+    this.liveSeen = cur.t;
+    const src = liveSrc(this.src, run.sig, day.swing[this.market], cur.c, cur.t, this.origin), f90 = this.forming90(cur);
+    if (f90) src[1.5] = this.src[1.5].concat([f90]);
+    try {
+      const f5 = src[5] && src[5][src[5].length - 1];
+      if (f5 && f5.live && ok(f5.ema47)) {  // the price chart's 5m EMAs: the newest point only (as of the candle's close: now)
+        const pt = { time: sec(this.mainBars[n - 1].time), e8: f5.ema8, e21: f5.ema21, e47: f5.ema47, color: NsbMacd.stackColor(f5) }, pts = this.emaPts, z = pts[pts.length - 1];
+        for (const k of ['e8', 'e21', 'e47']) this[k].update({ time: pt.time, value: pt[k], color: pt.color });
+        if (z && z.time === pt.time) pts[pts.length - 1] = pt; else if (!z || z.time < pt.time) pts.push(pt);
+      }
+      if (this.mode === 'tile') return;  // (a tile shows its price only: its panes are drawn again when it is picked)
+      // the panes read the live bars for this one update only: this.src stays the closed bars for everything else
+      const closed = this.src, r = this.main.timeScale().getVisibleLogicalRange();
+      this.src = src;
+      try { for (const p of Object.values(this.macd)) if (p.update()) p.sync(r); } finally { this.src = closed; }
+    } catch (e) { /* the close's rebuild sets every line again */ }
   }
   onDay() { const n = this.mainBars.length; return n > 0 && this.mainBars[n - 1].time >= day.lastD0; }  // a candle on the picked day (the strip ends with it)
   fit() {  // the newest day of the strip (the older ones are to the left)
@@ -925,8 +970,9 @@ async function openDay(key, quiet = false) {
 }
 // ---- live: the VPS's stream (live.js; owner 25/10/2026: "real time", no lag) ------------------------------------
 // Today's trading day joins the calendar as soon as the stream has candles of it (its saved file is only written after
-// the day). Its newest candle moves with every tick; when a minute closes the day is rebuilt with it, so the gate, the
-// steps and the signals change only at a candle's close (owner 25/10). The dot in the top bar says if the stream is live.
+// the day). Its newest candle moves with every tick, and since 02/12/2026 every line's newest point too (liveLines); when a
+// minute closes the day is rebuilt with it, so the gate, the steps and the signals change only at a candle's close (owner
+// 25/10; 02/12/2026: "Gates at candle close"). The dot in the top bar says if the stream is live.
 let liveTextAt = 0, liveTimer = 0, liveSoon = 0;
 function liveMarkets() { const S = SETUPS[opt.setup]; return [S.index, S.gift, S.stock].filter(Boolean); }
 function liveAddToday() {  // true when today was added (and opened, if you were on the newest day)
@@ -955,8 +1001,37 @@ function liveTick(s) {  // the newest candle of the charts showing market s, at 
     p.candles.update({ time: sec(b.time), open: b.open, high: b.high, low: b.low, close: b.close });
     const s0 = p.store.get(sec(b.time));
     if (s0) Object.assign(s0, { close: b.close, high: b.high, low: b.low }); else p.store.set(sec(b.time), { ...b, state: null });
+    p.liveLines();  // and every line's newest point (real time, 02/12/2026; the gate, the steps and the shading wait for the close)
   }
   if (!hoverHeld() && Date.now() - liveTextAt > 1000) { liveTextAt = Date.now(); refreshText(); }
+}
+// src (the closed bars a chart's EMAs and panes read) with each timeframe's bar still forming on top, priced at the live price
+// (owner 02/12/2026: "apply real time to every chart in every page of the board"): the engine's own forming bar for its 1m to
+// 15m timeframes (Timeframe.forming: worked out by peek, never committed), and the Swing candle the live minute is in, its EMAs
+// moved on from the candle before. A copy: the closed bars are never touched, and the gate, the states, the steps, every
+// shading and the chips are never read from it (owner 02/12/2026: "Gates at candle close"). T: the live minute (ms). Each
+// forming bar takes its own bucket holding T as its time, so only the newest candle reads it; a timeframe with a whole bar of
+// no minutes since its last (a quiet stretch, a session break: no candle in a quiet minute here) starts a new bar at this
+// price, as its close will (forming() would first close the skipped bar flat)
+function liveSrc(src, sig, swing, price, T, o) {
+  const out = { ...src };
+  for (const [k, tf] of sig.tfList) {
+    const m = +k, a = src[m], last = tf.bars[tf.bars.length - 1], t = bucketStart(T, m, o);
+    if (!a || (!last && !tf.partial) || (!tf.partial && last.time >= t)) continue;  // (nothing forming: none yet, or that bar has closed)
+    const z = a[a.length - 1];
+    if (z && z.time > t) continue;
+    const f = Object.assign(tf.forming(price, !tf.partial && t > bucketEnd(last.time, m, o) ? null : T), { time: t, live: true });
+    out[m] = z && z.time === t ? a.slice(0, -1).concat([f]) : a.concat([f]);
+  }
+  const step = (e, n) => e + 2 / (n + 1) * (price - e);  // one EMA step to this price (engine.js Ema.peek)
+  for (const m of Object.keys(swing || {})) {
+    const a = src[m];
+    if (!a || a.length < 2) continue;
+    const z = a[a.length - 1], y = a[a.length - 2];
+    if (!(z.time <= T && T < z.end) || !ok(y.ema47)) continue;  // the live minute in its newest candle (still forming), with EMAs to move on from
+    out[m] = a.slice(0, -1).concat([{ ...z, close: price, ema8: step(y.ema8, 8), ema21: step(y.ema21, 21), ema47: step(y.ema47, 47), live: true }]);
+  }
+  return out;
 }
 async function liveRebuild() {  // today again with the minutes closed since, the view kept on the newest candles
   if (!day || olderBusy || loadingNow || day.key !== TODAY_KEY()) return;
@@ -983,7 +1058,7 @@ function everyMinute() {  // 6 s past each minute: a fallback (the bars build th
   clearTimeout(liveTimer);
   liveTimer = setTimeout(() => { liveSoonRebuild(0); everyMinute(); }, MIN - Date.now() % MIN + 6000);  // (6 s: after the bars' own build, which it then finds nothing new for; 13/11/2026)
 }
-const calmTick = NsbMacd.calm(s => liveTick(s), 500);  // (a market's ticks drawn twice a second)
+const calmTick = NsbMacd.calm(s => liveTick(s), 330);  // (a market's ticks drawn about 3 times a second, its lines too: 02/12/2026, real time on every chart)
 let booted = false;  // the first day drawn: the stream's messages before it are taken in by the first build (13/11/2026)
 function onSnapshot() { const n = HAVE.size; findMarkets().then(() => { if (HAVE.size !== n) setupTitles(); }); liveSoonRebuild(0); }  // a metal that turns up in the stream
 NsbLive.on((kind, s) => {
