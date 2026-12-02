@@ -20,7 +20,7 @@
 <script src="cme.js?v=1"></script>
 <script src="macd.js?v=34"></script>
 <script src="live.js?v=5"></script>
-<script src="convergence.js?v=2"></script>
+<script src="convergence.js?v=3"></script>
 <script src="draw.js?v=10"></script>
 <script src="install.js?v=2"></script>
 <!--
@@ -74,6 +74,9 @@
   .ph { display: flex; align-items: center; gap: 8px; padding: 3px 8px; background: var(--surface); border-top: 1px solid var(--line);
         font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ph:first-child { border-top: 0; }
+  /* the pane separator (owner 02/12/2026: "can we have indicator and price pane separator"): a firm line between the price
+     chart and each indicator pane, kept when the pane labels are folded */
+  .ph:not(:first-child) { border-top: 2px solid #3a4658; }
   .ph b { color: var(--text); font-weight: 600; }
   .chart { position: relative; min-height: 0; min-width: 0; }
   .legend { position: absolute; left: 8px; top: 4px; z-index: 3; font: 11.5px var(--font-num); color: var(--muted); pointer-events: none;
@@ -94,7 +97,8 @@
   /* the board's two top-bar buttons (labels.js), as on the other chart pages: Labels hides the values over the charts and
      the open lines' names; Pane labels folds the pane header strips so the charts get their height */
   body.no-labels .legend { display: none !important; }
-  body.no-pane-labels .ph { height: 0; padding: 0; border: 0; overflow: hidden; }
+  body.no-pane-labels .ph { height: 0; padding: 0; border-bottom: 0; overflow: hidden; }
+  body.no-pane-labels .ph:first-child { border-top: 0; }
 </style>
 </head>
 <body>
@@ -102,18 +106,18 @@
   <a class="brand" href="replay.html" title="Indra Quant Signal Board"><img class="iq-lock" src="brand/iq_lockup.svg" alt="Indra Quant" height="26"></a>
   <nav class="tabs" aria-label="Pages"><a href="replay.html" aria-current="page">Nasdaq</a><a href="india-replay.html">India</a><a href="commodities.html">Commodities</a><a href="perps.html" title="Stock and crypto perps">Perps</a><a href="weekend-gap.html" title="The weekend gap: US markets beside Hyperliquid, and the gold strategy">Weekend Gap</a><a href="compare.html" title="One chart or two, any market of the board">Compare</a><a href="paper.html">Paper</a></nav>
   <div class="grp" title="Section"><div class="seg" role="group" aria-label="Section"><button type="button" aria-pressed="false" onclick="location.href='replay.html'" title="Your stocks beside XYZ100">XYZ100</button><button type="button" aria-pressed="false" onclick="location.href='mnq.html'" title="MNQ, with two baskets of your stocks under it">MNQ</button><button type="button" aria-pressed="true" title="MNQ beside the chip composite: points of convergence">Convergence</button><button type="button" aria-pressed="false" onclick="location.href='groups.html'" title="The tech perps in supporters / neutrals / laggards, live against MNQ">Groups</button></div></div>
-  <div class="grp"><select class="tf-sel" id="night" aria-label="Globex night"></select></div>
+  <div class="grp"><select class="tf-sel" id="night" aria-label="Trading day (18:00 to 17:00 ET)"></select></div>
   <div class="spacer"></div>
   <a class="devtab" href="devices.html" title="The machines and the bus">Devices</a>
 </header>
 <div class="status" id="status" aria-live="polite">Loading…</div>
 <main class="split">
   <section class="side" aria-label="MNQ">
-    <div class="ph" title="Dashed lines: the price at each open - Globex 18:00 ET for the whole night; Tokyo 09:00 JST, London 08:00 London time and the US pre-market 04:00 ET for 3 hours each"><b>MNQ</b> 1m · 5m EMA 8/21/47 coloured by their stack · shading = convergence · <span style="color:#2bb68a">▲</span><span style="color:#f0555f">▼</span> confirmed onset · <span style="color:#2196F3">▲</span><span style="color:#FF9800">▼</span> RDX PBR · opens: <span style="color:#e8eef6">Globex</span> <span style="color:#ff80ab">Tokyo</span> <span style="color:#82b1ff">London</span> <span style="color:#ffd180">US pre</span></div>
+    <div class="ph" title="Dashed lines: the price at each open - Globex 18:00 ET for the whole day; Tokyo 09:00 JST, London 08:00 London time and the US pre-market 04:00 ET for 3 hours each"><b>MNQ</b> 1m · 5m EMA 8/21/47 coloured by their stack · shading = convergence · <span style="color:#2bb68a">▲</span><span style="color:#f0555f">▼</span> confirmed onset · <span style="color:#2196F3">▲</span><span style="color:#FF9800">▼</span> RDX PBR · opens: <span style="color:#e8eef6">Globex</span> <span style="color:#ff80ab">Tokyo</span> <span style="color:#82b1ff">London</span> <span style="color:#ffd180">US pre</span></div>
     <div class="chart" id="Lp"><div class="legend" id="Lpl"></div></div>
     <div class="ph"><b>MNQ MACD</b> (12, 26) 1m <span class="k" style="background:#089981"></span>5m <span class="k" style="background:#2962ff"></span>7m <span class="k" style="background:#ffffff"></span>9m <span class="k" style="background:#b0bec5"></span>· each line its pair above / below 0</div>
     <div class="chart" id="Lm"><div class="legend" id="Lml"></div></div>
-    <div class="ph"><b>RDX PBR</b> net change % from the prior session close · its average · pullback windows · trend zone ±16</div>
+    <div class="ph"><b>RDX PBR</b> net change % from the prior session close · its average</div>
     <div class="chart" id="Lb"><div class="legend" id="Lbl"></div></div>
   </section>
   <section class="side" aria-label="Chip composite">
@@ -121,7 +125,7 @@
     <div class="chart" id="Rp"><div class="legend" id="Rpl"></div></div>
     <div class="ph"><b>Chip composite MACD</b> (12, 26) 1m · 5m · 7m · 9m, in %</div>
     <div class="chart" id="Rm"><div class="legend" id="Rml"></div></div>
-    <div class="ph"><b>Chip composite · RDX PBR</b> net change % · its average · pullback windows · trend zone ±0.157% (your ±16, matched to the chips)</div>
+    <div class="ph"><b>Chip composite · RDX PBR</b> net change % from the prior session close · its average</div>
     <div class="chart" id="Rb"><div class="legend" id="Rbl"></div></div>
   </section>
 </main>
@@ -160,13 +164,13 @@ const Lp = mk($('Lp')), Lm = mk($('Lm')), Lb = mk($('Lb')), Rp = mk($('Rp')), Rm
   Lshade: shadeOn(Lp, 'shade'), Le: [line(Lp), line(Lp), line(Lp)],
   Lc: Lp.addCandlestickSeries({ upColor: C.up, downColor: C.down, borderVisible: false, wickUpColor: C.up, wickDownColor: C.down }),
   Lm: [1, 5, 7, 9].map(() => line(Lm, { priceFormat: pct })),
-  Bpb: shadeOn(Lb, 'pb'), Btr: shadeOn(Lb, 'tr', 0.9, 0), Bnc: line(Lb, { priceFormat: pct }), Bav: line(Lb, { priceFormat: pct }),
+  Bnc: line(Lb, { priceFormat: pct }), Bav: line(Lb, { priceFormat: pct }),   // RDX PBR: its two lines only (owner 02/12: no shading, no bars)
   Rshade: shadeOn(Rp, 'shade'), Re: [line(Rp), line(Rp), line(Rp)],
   Rc: Rp.addCandlestickSeries({ upColor: C.up, downColor: C.down, borderVisible: false, wickUpColor: C.up, wickDownColor: C.down, priceFormat: pct }),
   Rm: [1, 5, 7, 9].map(() => line(Rm, { priceFormat: pct })),
-  Cpb: shadeOn(Rb, 'pb'), Ctr: shadeOn(Rb, 'tr', 0.9, 0), Cnc: line(Rb, { priceFormat: pct }), Cav: line(Rb, { priceFormat: pct }),
+  Cnc: line(Rb, { priceFormat: pct }), Cav: line(Rb, { priceFormat: pct }),
 };
-S.Cnc.createPriceLine({ price: 0, color: 'rgba(150,150,150,.6)', lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+S.Cnc.createPriceLine({ price: 0, color: 'rgba(232,238,246,.5)', lineWidth: 1, lineStyle: 0, axisLabelVisible: false });   // solid, as the MACD panes' 0
 // the open levels (owner 02/12: "mark each days open levels on both charts ... tokyo london US premarket ... for the first 3
 // hrs only ... the globex line will be for the full chart duration"): the price at each open, a dashed line from it
 const ukSummer = t => { const y = new Date(t).getUTCFullYear(), last = m => { const d = new Date(Date.UTC(y, m + 1, 0)); return Date.UTC(y, m, d.getUTCDate() - d.getUTCDay(), 1); }; return t >= last(2) && t < last(9); };
@@ -178,9 +182,10 @@ const OPENS = [
 ];
 const openLine = ch => ch.addLineSeries({ lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
 S.Lo = OPENS.map(o => openLine(Lp)); S.Ro = OPENS.map(o => openLine(Rp));
-OPENS.forEach((o, j) => { S.Lo[j].applyOptions({ color: o.color }); S.Ro[j].applyOptions({ color: o.color }); });S.Lm[0].createPriceLine({ price: 0, color: 'rgba(232,238,246,.5)', lineWidth: 1, lineStyle: 0, axisLabelVisible: false });
+OPENS.forEach((o, j) => { S.Lo[j].applyOptions({ color: o.color }); S.Ro[j].applyOptions({ color: o.color }); });
+S.Lm[0].createPriceLine({ price: 0, color: 'rgba(232,238,246,.5)', lineWidth: 1, lineStyle: 0, axisLabelVisible: false });
 S.Rm[0].createPriceLine({ price: 0, color: 'rgba(232,238,246,.5)', lineWidth: 1, lineStyle: 0, axisLabelVisible: false });
-S.Bnc.createPriceLine({ price: 0, color: 'rgba(150,150,150,.6)', lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+S.Bnc.createPriceLine({ price: 0, color: 'rgba(232,238,246,.5)', lineWidth: 1, lineStyle: 0, axisLabelVisible: false });   // solid, as the MACD panes' 0
 for (const ch of [Lp, Lm, Rp, Rm]) ch.applyOptions({ timeScale: { visible: false } });
 
 // ---- data ----
@@ -211,9 +216,9 @@ async function futDay(key) {   // MNQ's saved 1-minute candles of a UTC day (the
     return rows;
   } catch (e) { return []; }
 }
-const liveNight = night => { const A = NsbCme.open(night), now = Date.now(); return now >= A && now < A + NsbConv.GLOBEX_MIN * MIN; };
+const liveNight = night => { const A = NsbCme.open(night), now = Date.now(); return now >= A && now < A + NsbConv.SESSION_MIN * MIN; };
 async function loadNight(night, keepView) {
-  const A = NsbCme.open(night), now = Date.now(), end = Math.min(now - now % MIN, A + NsbConv.GLOBEX_MIN * MIN);
+  const A = NsbCme.open(night), now = Date.now(), end = Math.min(now - now % MIN, A + NsbConv.SESSION_MIN * MIN);
   if (end <= A) { CUR = { night, A, end, R: null }; drawEmpty(night); return; }
   busy('Loading MNQ and the board’s perps…');
   // MNQ from the CME open two trading sessions back (RDX PBR measures from the previous session's close; checked equal)
@@ -234,14 +239,14 @@ async function loadNight(night, keepView) {
 }
 function compute() {
   const names = BOARD.members.map(m => m.tk);
-  CUR.R = NsbConv.run({ mnq: CUR.mnq, grid0: CUR.p0, perps: CUR.perps, names, weights: BOARD.weights || {} });
+  CUR.R = NsbConv.run({ mnq: CUR.mnq, grid0: CUR.p0, perps: CUR.perps, names, weights: BOARD.weights || {}, windowMin: NsbConv.SESSION_MIN });
   CUR.rows = CUR.mnq;   // the rows on screen: the closed minutes (formingStep adds the forming one between closes)
   const R = CUR.R; view = [];
-  for (let i = 0; i < R.n; i++) if (R.t[i] >= CUR.A && R.t[i] < CUR.A + NsbConv.GLOBEX_MIN * MIN) view.push(i);
+  for (let i = 0; i < R.n; i++) if (R.t[i] >= CUR.A && R.t[i] < CUR.A + NsbConv.SESSION_MIN * MIN) view.push(i);
 }
 async function liveStep() {   // the minute just closed joins: on the VPS stream's closed MNQ bar, else 1.5 s past the minute
   if (!CUR || !CUR.R || CUR.stepping || !liveNight(CUR.night)) return;
-  const now = Date.now(), end = Math.min(now - now % MIN, CUR.A + NsbConv.GLOBEX_MIN * MIN);
+  const now = Date.now(), end = Math.min(now - now % MIN, CUR.A + NsbConv.SESSION_MIN * MIN);
   if (end <= CUR.end) return;
   CUR.stepping = true;
   try {
@@ -316,7 +321,7 @@ function applyVals() {
 }
 applyVals();
 function drawEmpty(night) {
-  for (const s of [S.Lshade, ...S.Le, S.Lc, ...S.Lm, S.Bpb, S.Btr, S.Bnc, S.Bav, S.Rshade, ...S.Re, S.Rc, ...S.Rm, S.Cpb, S.Ctr, S.Cnc, S.Cav, ...S.Lo, ...S.Ro]) s.setData([]);
+  for (const s of [S.Lshade, ...S.Le, S.Lc, ...S.Lm, S.Bnc, S.Bav, S.Rshade, ...S.Re, S.Rc, ...S.Rm, S.Cnc, S.Cav, ...S.Lo, ...S.Ro]) s.setData([]);
   $('status').innerHTML = NsbCme.open(night) > Date.now()
     ? `<span class="badge">GLOBEX NOT OPEN</span><span>The ${night} night opens at <b>18:00 ET</b> (${new Date(NsbCme.open(night) + IST * 1000).toISOString().slice(11, 16)} IST).</span>`
     : `<span class="badge">NO MNQ YET</span><span>MNQ's minutes of the ${night} night are not in yet: they come from the VPS's live stream (its password in this browser) until the VPS saves the day in the evening.</span>`;
@@ -339,13 +344,9 @@ function draw(keepView) {
     S.Lm[j].setData(V.map(i => ({ time: tm(i), value: R.mmPct[tf][i], color: TP[tf][R.mmPct[tf][i] >= 0 ? 0 : 1] })));
     S.Rm[j].setData(V.map(i => ({ time: tm(i), value: R.cmPct[tf][i], color: TP[tf][R.cmPct[tf][i] >= 0 ? 0 : 1] })));
   });
-  S.Bpb.setData(V.map(i => P.pbl[i] ? { time: tm(i), value: 1, color: 'rgba(30,144,255,.28)' } : P.pbs[i] ? { time: tm(i), value: 1, color: 'rgba(255,69,0,.28)' } : { time: tm(i) }));
-  S.Btr.setData(V.map(i => P.trend[i] > 0 ? { time: tm(i), value: 1, color: 'rgba(34,139,34,.75)' } : P.trend[i] < 0 ? { time: tm(i), value: 1, color: 'rgba(220,20,60,.75)' } : { time: tm(i) }));
   S.Bnc.setData(V.map(i => ({ time: tm(i), value: P.nc[i], color: P.nc[i] >= 0 ? '#00E5FF' : '#FFEB3B' })));
   S.Bav.setData(V.map(i => ({ time: tm(i), value: P.avg[i], color: P.avg[i] > P.avg[i - 1] ? '#2962FF' : '#9C27B0' })));
   const Q = R.cpbr;   // the chips' RDX PBR
-  S.Cpb.setData(V.map(i => Q.pbl[i] ? { time: tm(i), value: 1, color: 'rgba(30,144,255,.28)' } : Q.pbs[i] ? { time: tm(i), value: 1, color: 'rgba(255,69,0,.28)' } : { time: tm(i) }));
-  S.Ctr.setData(V.map(i => Q.trend[i] > 0 ? { time: tm(i), value: 1, color: 'rgba(34,139,34,.75)' } : Q.trend[i] < 0 ? { time: tm(i), value: 1, color: 'rgba(220,20,60,.75)' } : { time: tm(i) }));
   S.Cnc.setData(V.map(i => ({ time: tm(i), value: Q.nc[i], color: Q.nc[i] >= 0 ? '#00E5FF' : '#FFEB3B' })));
   S.Cav.setData(V.map(i => ({ time: tm(i), value: Q.avg[i], color: Q.avg[i] > Q.avg[i - 1] ? '#2962FF' : '#9C27B0' })));
   const inV = new Set(V);
@@ -381,18 +382,18 @@ function show(q) {
   const mac = arr => [1, 5, 7, 9].map(tf => `<span style="color:${TP[tf][arr[tf][i] >= 0 ? 0 : 1]}">${tf}m ${sg(arr[tf][i], 3)}</span>`).join('  ');
   $('Lpl').innerHTML = `<b>MNQ</b> O ${f2(m.o)} H ${f2(m.h)} L ${f2(m.l)} C <b>${f2(m.c)}</b>  ·  5m EMA 8 ${f2(e[0])} 21 ${f2(e[1])} 47 ${f2(e[2])}  ·  stack <b style="color:${STACK[stackOf(...e)]}">${stackOf(...e)}</b>`;
   $('Lml').innerHTML = mac(R.mmPct) + ' %';
-  $('Lbl').innerHTML = `net change <b>${sg(P.nc[i], 2)}%</b>  avg ${sg(P.avg[i], 2)}% (${P.avg[i] > P.avg[i - 1] ? 'rising' : 'falling'})  ·  zone ${P.trend[si] > 0 ? 'long' : P.trend[si] < 0 ? 'short' : 'inside ±16'}${P.pbl[si] ? '  ·  bull pullback window' : P.pbs[si] ? '  ·  bear pullback window' : ''}`;
+  $('Lbl').innerHTML = `net change <b>${sg(P.nc[i], 2)}%</b>  avg ${sg(P.avg[i], 2)}% (${P.avg[i] > P.avg[i - 1] ? 'rising' : 'falling'})`;
   $('Rpl').innerHTML = `<b>Chips</b> ${f2(R.comp[i])} (${sg(R.comp[i] - 100, 2)}%)  ·  5m EMA 8 ${f2(ce[0])} 21 ${f2(ce[1])} 47 ${f2(ce[2])}  ·  stack <b style="color:${STACK[stackOf(...ce)]}">${stackOf(...ce)}</b>`;
   $('Rml').innerHTML = mac(R.cmPct) + ' %';
   const Q = R.cpbr;
-  $('Rbl').innerHTML = `net change <b>${sg(Q.nc[i], 2)}%</b>  avg ${sg(Q.avg[i], 2)}% (${Q.avg[i] > Q.avg[i - 1] ? 'rising' : 'falling'})  ·  zone ${Q.trend[si] > 0 ? 'long' : Q.trend[si] < 0 ? 'short' : 'inside ±0.157%'}${Q.pbl[si] ? '  ·  bull pullback window' : Q.pbs[si] ? '  ·  bear pullback window' : ''}`;
+  $('Rbl').innerHTML = `net change <b>${sg(Q.nc[i], 2)}%</b>  avg ${sg(Q.avg[i], 2)}% (${Q.avg[i] > Q.avg[i - 1] ? 'rising' : 'falling'})`;
   const open = CUR.rows[view[0]].o;
   const fresh = Date.now() - R.t[view[view.length - 1]] < 3 * MIN, live = liveNight(CUR.night) && q === view.length - 1 && fresh;
   const stale = liveNight(CUR.night) && !fresh ? `<span style="color:var(--warn)">MNQ's newest minute is ${wall(R.t[view[view.length - 1]], etOff)} ET: waiting for the VPS stream</span>` : '';
   $('status').innerHTML = `<span class="badge ${st[0]}">${st[1]}</span><span><b>${wall(R.t[i], etOff)} ET</b> · ${wall(R.t[i], IST)} IST${live ? ' · <b>live</b>' : ''}</span>` +
     `<span>MNQ ${m.c > open ? 'above' : m.c < open ? 'below' : 'at'} its Globex open (${f2(open)}) by <b>${sg(m.c - open, 2)}</b> pts</span>` + stale +
     `<span>board weight on MNQ's side <b>${Math.round(R.W[i] * 100)}%</b></span>` +
-    `<span>tonight: <b>${R.onsets.filter(o => o.lv === 'C' && o.i >= view[0]).length}</b> confirmed onsets · RDX PBR <b>${view.filter(j => P.arrow[j]).length}</b> MNQ / <b>${view.filter(j => Q.arrow[j]).length}</b> chip arrows</span>` +
+    `<span>today: <b>${R.onsets.filter(o => o.lv === 'C' && o.i >= view[0]).length}</b> confirmed onsets · RDX PBR <b>${view.filter(j => P.arrow[j]).length}</b> MNQ / <b>${view.filter(j => Q.arrow[j]).length}</b> chip arrows</span>` +
     `<span>weight ≥ 70%, developing = 7m + 9m, confirmed = all four: the lab's settings, not yet yours</span>` +
     `<span>a reference: no orders, no trades · <a href="https://www.tradingview.com/">Charts: TradingView Lightweight Charts™</a></span>`;
 }
@@ -414,8 +415,8 @@ for (const x of CH) {
 // ---- real time (owner 02/12/2026: "i need them to be real time like the other mnq charts") ----
 // Between closes the forming minute is worked out again at most ~3 times a second, on MNQ's forming bar from the VPS stream and
 // each chip's newest price from Hyperliquid's 1-minute candle stream: the candles, the 5m EMAs, the four MACDs, RDX PBR's lines
-// on both sides and W move with the price, as his panes read the forming bar. The state, its shading, the RDX PBR zone and
-// pullback strips and the onset / PBR arrows change only at the minute's close (owner 02/12/2026: "Gates at candle close").
+// on both sides and W move with the price, as his panes read the forming bar. The state, its shading and the onset / PBR
+// arrows change only at the minute's close (owner 02/12/2026: "Gates at candle close").
 const hlNow = {};   // coin -> { t, c }: its newest 1-minute candle from Hyperliquid's stream
 let hws = null, hwsCoins = [];
 function hlStream(coins) {
@@ -446,8 +447,8 @@ function formingStep() {
     perps[m.tk] = g;
   }
   const rows = CUR.mnq.concat([{ t: cur.t, o: cur.o, h: cur.h, l: cur.l, c: cur.c }]);
-  const R = NsbConv.run({ mnq: rows, grid0: CUR.p0, perps, names, weights: BOARD.weights || {} }), i = R.n - 1;
-  if (!(R.t[i] >= CUR.A && R.t[i] < CUR.A + NsbConv.GLOBEX_MIN * MIN)) return;
+  const R = NsbConv.run({ mnq: rows, grid0: CUR.p0, perps, names, weights: BOARD.weights || {}, windowMin: NsbConv.SESSION_MIN }), i = R.n - 1;
+  if (!(R.t[i] >= CUR.A && R.t[i] < CUR.A + NsbConv.SESSION_MIN * MIN)) return;
   CUR.R = R; CUR.rows = rows;
   if (view[view.length - 1] !== i) { view.push(i); CUR.shown = view.length; }   // the chart follows it itself (at the right edge)
   updateLast(i);
@@ -455,8 +456,8 @@ function formingStep() {
 }
 function updateLast(i) {   // the newest minute's point on every series (update(): the night is not redrawn)
   const R = CUR.R, P = R.pbr, Q = R.cpbr, t = tm(i), r = CUR.rows[i], pi = view.length > 1 ? view[view.length - 2] : null;
-  // the state, its shading and the RDX PBR zone / pullback strips change only at the candle's close (owner 02/12/2026: "Gates
-  // at candle close", as his gate rule of 25/10): the forming minute shows the last closed minute's
+  // the state and its shading change only at the candle's close (owner 02/12/2026: "Gates at candle close", as his gate rule
+  // of 25/10): the forming minute shows the last closed minute's
   const si = pi != null ? pi : i;
   const sh = SHADE[R.state[si]] ? { time: t, value: 1, color: SHADE[R.state[si]] } : { time: t };
   S.Lshade.update(sh); S.Rshade.update(sh);
@@ -469,9 +470,6 @@ function updateLast(i) {   // the newest minute's point on every series (update(
     S.Lm[j].update({ time: t, value: R.mmPct[tf][i], color: TP[tf][R.mmPct[tf][i] >= 0 ? 0 : 1] });
     S.Rm[j].update({ time: t, value: R.cmPct[tf][i], color: TP[tf][R.cmPct[tf][i] >= 0 ? 0 : 1] });
   });
-  const win = X => X.pbl[si] ? { time: t, value: 1, color: 'rgba(30,144,255,.28)' } : X.pbs[si] ? { time: t, value: 1, color: 'rgba(255,69,0,.28)' } : { time: t };
-  const zone = X => X.trend[si] > 0 ? { time: t, value: 1, color: 'rgba(34,139,34,.75)' } : X.trend[si] < 0 ? { time: t, value: 1, color: 'rgba(220,20,60,.75)' } : { time: t };
-  S.Bpb.update(win(P)); S.Btr.update(zone(P)); S.Cpb.update(win(Q)); S.Ctr.update(zone(Q));
   S.Bnc.update({ time: t, value: P.nc[i], color: P.nc[i] >= 0 ? '#00E5FF' : '#FFEB3B' });
   S.Bav.update({ time: t, value: P.avg[i], color: P.avg[i] > P.avg[i - 1] ? '#2962FF' : '#9C27B0' });
   S.Cnc.update({ time: t, value: Q.nc[i], color: Q.nc[i] >= 0 ? '#00E5FF' : '#FFEB3B' });
@@ -494,9 +492,9 @@ async function boot() {
   for (let i = 0; i < 4; i++) { if (NsbCme.open(k) - PERP_WARM >= now - HL_KEEP && new Date(Date.parse(k + 'T12:00:00Z')).getUTCDay() % 6) nights.push(k); k = NsbCme.prev(k); }
   const D = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const sel = $('night');
-  sel.innerHTML = nights.map(n => { const d = new Date(n + 'T12:00:00Z'); return `<option value="${n}">${liveNight(n) ? 'Tonight · live' : `${D[d.getUTCDay()]} ${d.getUTCDate()} ${M[d.getUTCMonth()]}`} · Globex night</option>`; }).join('');
+  sel.innerHTML = nights.map(n => { const d = new Date(n + 'T12:00:00Z'); return `<option value="${n}">${liveNight(n) ? 'Live' : `${D[d.getUTCDay()]} ${d.getUTCDate()} ${M[d.getUTCMonth()]}`} · CME day</option>`; }).join('');
   sel.onchange = () => { hlStop(); loadNight(sel.value).then(() => { if (liveNight(sel.value)) hlStream(BOARD.members.map(m => m.coin)); })
-    .catch(e => { busy(''); $('status').textContent = 'This night did not load: ' + e.message; }); };
+    .catch(e => { busy(''); $('status').textContent = 'This day did not load: ' + e.message; }); };
   await loadNight(sel.value);
   if (liveNight(sel.value)) hlStream(BOARD.members.map(m => m.coin));
   everyMinute();

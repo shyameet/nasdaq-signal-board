@@ -18,7 +18,8 @@
 */
 (() => {
 'use strict';
-const MIN = 60000, TFS = [1, 5, 7, 9], W_MIN = 0.70, GLOBEX_MIN = 930;   // 18:00 -> 09:30 ET
+const MIN = 60000, TFS = [1, 5, 7, 9], W_MIN = 0.70, GLOBEX_MIN = 930;   // 18:00 -> 09:30 ET (his study's window)
+const SESSION_MIN = 1380;   // 18:00 -> 17:00 ET, the whole CME day: the board's pages run all day (owner 02/12/2026: "Run all day")
 
 // pandas ewm(alpha = 2 / (n + 1), adjust = False): seeded with the first value; leading NaNs stay NaN
 function ema(x, n) {
@@ -105,14 +106,14 @@ function pbrCore(t, c, o, zoneAt, P) {
 }
 
 function run(input) {
-  const m = input.mnq, n = m.length, names = input.names, w = input.weights || {};
+  const m = input.mnq, n = m.length, names = input.names, w = input.weights || {}, WIN = input.windowMin || GLOBEX_MIN;   // the minutes a state is worked out for
   const t = new Float64Array(n), c = new Float64Array(n);
   for (let i = 0; i < n; i++) { t[i] = m[i].t; c[i] = m[i].c; }
   // MNQ: session, side of the Globex open, Globex minutes, its MACDs and 5m stack
   const day = new Int32Array(n), first = new Int32Array(n), mos = new Int32Array(n);
   for (let i = 0; i < n; i++) { day[i] = NsbCme.dayNo(t[i]); first[i] = i && day[i] === day[i - 1] ? first[i - 1] : i; mos[i] = Math.round((t[i] - NsbCme.day0(t[i])) / MIN); }
   const side = new Int8Array(n), glob = new Uint8Array(n);
-  for (let i = 0; i < n; i++) { side[i] = sgn(c[i] - m[first[i]].o); glob[i] = mos[i] < GLOBEX_MIN ? 1 : 0; }
+  for (let i = 0; i < n; i++) { side[i] = sgn(c[i] - m[first[i]].o); glob[i] = mos[i] < WIN ? 1 : 0; }
   const mm = {}, mmPct = {};
   for (const tf of TFS) { const v = macd(t, c, tf); mm[tf] = Int8Array.from(v, sgn); mmPct[tf] = Float64Array.from(v, (x, i) => x / c[i] * 100); }
   const me = [8, 21, 47].map(k => forming(t, c, 5, k)), st = new Int8Array(n); for (let i = 0; i < n; i++) st[i] = stack(me[0], me[1], me[2], i);
@@ -149,7 +150,7 @@ function run(input) {
   }
   const onsets = (s, lv) => { const out = [];
     for (let i = 0; i < n; i++) {
-      if (!s[i] || !glob[i] || mos[i] === GLOBEX_MIN - 1) continue;
+      if (!s[i] || !glob[i] || mos[i] === WIN - 1) continue;
       const fresh = i === 0 || s[i] !== s[i - 1] || day[i] !== day[i - 1] || t[i] - t[i - 1] !== MIN;
       if (fresh) out.push({ i, t: t[i], d: s[i], lv });
     }
@@ -163,5 +164,5 @@ function run(input) {
            onsets: onsets(conf, 'C').concat(onsets(dev, 'D')).sort((x, y) => x.i - y.i), c0onsets: onsets(c0, 'G'), pbr: pbr(m), cpbr };
 }
 
-window.NsbConv = { run, ema, forming, macd, composite, linregEnd, pbr, pbrChip, TFS, W_MIN, GLOBEX_MIN, CHIP_ZONE_PCT };
+window.NsbConv = { run, ema, forming, macd, composite, linregEnd, pbr, pbrChip, TFS, W_MIN, GLOBEX_MIN, SESSION_MIN, CHIP_ZONE_PCT };
 })();

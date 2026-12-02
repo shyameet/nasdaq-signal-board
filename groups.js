@@ -16,6 +16,7 @@
 (() => {
 'use strict';
 const MIN = 60000, GLOBEX_MIN = 930, TFS = [1, 5, 7, 9];
+const SESSION_MIN = 1380;   // 18:00 -> 17:00 ET, the whole CME day (owner 02/12/2026: "Run all day"); the review's reading stays Globex-only
 const T = { gapOn: 0.10, gapOff: 0.05, brOn: [0.80, 0.20], brOff: [0.60, 0.40], horizons: [15, 30] };
 const KINDS = ['gap_up', 'gap_dn', 'br80', 'br20'];
 const sgn = v => (v > 0 ? 1 : v < 0 ? -1 : 0);
@@ -114,5 +115,5 @@ function summarise(rows) {   // review_daily.summarise
   return out;
 }
 
-window.NsbGroups = { night, findEvents, outcomes, summarise, T, KINDS, TFS, GLOBEX_MIN };
+window.NsbGroups = { night, findEvents, outcomes, summarise, T, KINDS, TFS, GLOBEX_MIN, SESSION_MIN };
 })();

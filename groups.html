@@ -20,8 +20,8 @@
 <script src="cme.js?v=1"></script>
 <script src="macd.js?v=34"></script>
 <script src="live.js?v=5"></script>
-<script src="convergence.js?v=2"></script>
-<script src="groups.js?v=1"></script>
+<script src="convergence.js?v=3"></script>
+<script src="groups.js?v=2"></script>
 <script src="draw.js?v=10"></script>
 <script src="install.js?v=2"></script>
 <!--
@@ -87,7 +87,8 @@
   .legend { position: absolute; left: 8px; top: 4px; z-index: 3; font: 11.5px var(--font-num); color: var(--muted); pointer-events: none;
             white-space: nowrap; text-shadow: 0 0 3px var(--bg); }
   .legend b { color: var(--text); font-weight: 500; }
-  .sub { border-top: 1px solid var(--line); border-radius: 0; }
+  /* the pane separator (owner 02/12/2026: "can we have indicator and price pane separator"), kept when the labels are folded */
+  .sub { border-top: 2px solid #3a4658; border-radius: 0; }
   .reading { display: flex; flex-direction: column; }
   .rd-body { padding: 8px 10px; display: flex; flex-direction: column; gap: 10px; }
   .rd-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
@@ -133,7 +134,7 @@
   .loading { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 50; padding: 6px 12px; border-radius: 8px;
              background: var(--tile-2); border: 1px solid var(--line-strong); color: var(--muted); font-size: 12px; }
   body.no-labels .legend { display: none !important; }
-  body.no-pane-labels .sub.ph { height: 0; padding: 0; border: 0; overflow: hidden; }
+  body.no-pane-labels .sub.ph { height: 0; padding: 0; border-bottom: 0; overflow: hidden; }
   @media (max-width: 1100px) { .row2 { grid-template-columns: 1fr; } .cols { grid-template-columns: 1fr; } }
   @media (max-width: 600px) { main { padding: 6px 4px; } .rd-grid { grid-template-columns: 1fr; } .cards { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); } }
 </style>
@@ -143,7 +144,7 @@
   <a class="brand" href="replay.html" title="Indra Quant Signal Board"><img class="iq-lock" src="brand/iq_lockup.svg" alt="Indra Quant" height="26"></a>
   <nav class="tabs" aria-label="Pages"><a href="replay.html" aria-current="page">Nasdaq</a><a href="india-replay.html">India</a><a href="commodities.html">Commodities</a><a href="perps.html" title="Stock and crypto perps">Perps</a><a href="weekend-gap.html" title="The weekend gap: US markets beside Hyperliquid, and the gold strategy">Weekend Gap</a><a href="compare.html" title="One chart or two, any market of the board">Compare</a><a href="paper.html">Paper</a></nav>
   <div class="grp" title="Section"><div class="seg" role="group" aria-label="Section"><button type="button" aria-pressed="false" data-href="replay.html" title="Your stocks beside XYZ100">XYZ100</button><button type="button" aria-pressed="false" data-href="mnq.html" title="MNQ, with two baskets of your stocks under it">MNQ</button><button type="button" aria-pressed="false" data-href="convergence.html" title="MNQ beside the chip composite: points of convergence">Convergence</button><button type="button" aria-pressed="true" title="The tech perps in supporters / neutrals / laggards, live against MNQ">Groups</button></div></div>
-  <div class="grp"><select class="tf-sel" id="night" aria-label="Globex night"></select></div>
+  <div class="grp"><select class="tf-sel" id="night" aria-label="Trading day (18:00 to 17:00 ET)"></select></div>
   <div class="spacer"></div>
   <a class="devtab" href="devices.html" title="The machines and the bus">Devices</a>
 </header>
@@ -177,7 +178,7 @@
       <div class="ph"><b>Does it add anything?</b> MNQ's move after each event, in points in the event's direction</div>
       <div class="rd-body">
         <div><h4 id="rdRevH">The last 10 nights</h4><div class="rd-grid" id="rdRev"></div></div>
-        <div><h4 id="rdNowH">This night</h4><div class="rd-grid" id="rdNow"></div></div>
+        <div><h4 id="rdNowH">This day</h4><div class="rd-grid" id="rdNow"></div></div>
         <div class="fine" id="rdNote"></div>
       </div>
     </section>
@@ -281,7 +282,7 @@ async function futDay(key) {
     return rows;
   } catch (e) { return []; }
 }
-const liveNight = night => { if (PREVIEW) return false; const A = NsbCme.open(night), now = Date.now(); return now >= A && now < A + NsbGroups.GLOBEX_MIN * MIN; };
+const liveNight = night => { if (PREVIEW) return false; const A = NsbCme.open(night), now = Date.now(); return now >= A && now < A + NsbGroups.SESSION_MIN * MIN; };
 async function loadMnq(night, end) {   // MNQ from the session before (its MACDs' warm-up) to `end`
   const A = NsbCme.open(night); let k = night, m0 = A;
   for (let i = 0; i < 6; i++) { k = NsbCme.prev(k); const o = NsbCme.open(k); if (futDays.has(utcKey(o + 6 * H))) { m0 = o; break; } }
@@ -303,7 +304,7 @@ async function loadNight(night) {
     end = j.end; p0 = j.grid0;
     for (const tk of order) if (j.perps[tk]) perps[tk] = Float64Array.from(j.perps[tk], v => (v == null ? NaN : v));
   } else {
-    const now = Date.now(); end = Math.min(now - now % MIN, A + NsbGroups.GLOBEX_MIN * MIN);
+    const now = Date.now(); end = Math.min(now - now % MIN, A + NsbGroups.SESSION_MIN * MIN);
     if (end <= A) { CUR = { night, A, end, R: null }; drawEmpty(night); return; }
     if (liveNight(night)) wsStart(order.map(coinOf).filter(Boolean));   // from the start: no minute is missed while loading
     // the supporters first (one burst of the request budget), drawn at once; then the neutrals and laggards (about a minute
@@ -353,7 +354,7 @@ async function resync() {   // after a reconnect: the last 30 minutes again from
 }
 function liveStep() {   // the minute just closed joins: on the VPS stream's closed MNQ bar, else 1.5 s past the minute
   if (!CUR || !CUR.R || CUR.loading || !liveNight(CUR.night)) return;   // (while loading, the stream's minutes wait in `tick`)
-  const now = Date.now(), end = Math.min(now - now % MIN, CUR.A + NsbGroups.GLOBEX_MIN * MIN);
+  const now = Date.now(), end = Math.min(now - now % MIN, CUR.A + NsbGroups.SESSION_MIN * MIN);
   if (end <= CUR.end) return;
   const len = Math.round((end - CUR.p0) / MIN);   // every name up to the same minute
   for (const tk of Object.keys(CUR.perps)) {
@@ -388,7 +389,7 @@ function queueTick() {
 function formingStep() {
   if (!CUR || !CUR.R || CUR.loading || !liveNight(CUR.night)) return;
   const n = Math.round((CUR.end - CUR.A) / MIN);
-  if (n >= NsbGroups.GLOBEX_MIN) return;
+  if (n >= NsbGroups.SESSION_MIN) return;
   const perps = {};
   for (const tk of Object.keys(CUR.perps)) {
     const a = CUR.perps[tk], g = new Float64Array(a.length + 1), mp = tick[coinOf(tk)], v = mp && mp.get(CUR.end); g.set(a);
@@ -450,7 +451,7 @@ function reading() {
   $('rdRevH').textContent = `The last ${(rv.nights || []).length} nights · the review of ${G.asof} · each night's supporters picked on the 10 nights before it`;
   $('rdRev').innerHTML = NsbGroups.KINDS.map(k => tile(k, (rv.kinds || {})[k])).join('');
   const hind = (G.nights || []).includes(CUR.night);
-  $('rdNowH').textContent = `This night · ${hind ? 'the latest review’s supporters, picked on nights that include this one (hindsight)' : 'its supporters picked on the 10 nights before it'}` +
+  $('rdNowH').textContent = `This day (18:00 ET on, the US session included) · ${hind ? 'the latest review’s supporters, picked on nights that include this one (hindsight)' : 'its supporters picked on the 10 nights before it'}` +
     `${liveNight(CUR.night) ? ` · ${R.pending} event${R.pending === 1 ? '' : 's'} still under 30 min old` : ''}`;
   $('rdNow').innerHTML = NsbGroups.KINDS.map(k => tile(k, R.summary[k])).join('');
   $('rdNote').innerHTML = `A reading, not a test: ${(rv.nights || []).length} nights is small and one night can carry a tile (15 of the gap-down events can come from one thin holiday night). ` +
@@ -618,8 +619,8 @@ async function boot() {
   }
   const D = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const sel = $('night');
-  sel.innerHTML = nights.map(n => { const d = new Date(n + 'T12:00:00Z'); return `<option value="${n}">${liveNight(n) ? 'Tonight · live' : `${D[d.getUTCDay()]} ${d.getUTCDate()} ${M[d.getUTCMonth()]}`} · Globex night</option>`; }).join('');
-  sel.onchange = () => { if (ws) { const s = ws; ws = null; s.onclose = null; s.close(); } loadNight(sel.value).catch(e => { busy(''); $('status').textContent = 'This night did not load: ' + e.message; }); };
+  sel.innerHTML = nights.map(n => { const d = new Date(n + 'T12:00:00Z'); return `<option value="${n}">${liveNight(n) ? 'Live' : `${D[d.getUTCDay()]} ${d.getUTCDate()} ${M[d.getUTCMonth()]}`} · CME day</option>`; }).join('');
+  sel.onchange = () => { if (ws) { const s = ws; ws = null; s.onclose = null; s.close(); } loadNight(sel.value).catch(e => { busy(''); $('status').textContent = 'This day did not load: ' + e.message; }); };
   await loadNight(sel.value);
   if (!PREVIEW) everyMinute();
 }
