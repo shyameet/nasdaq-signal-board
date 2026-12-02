@@ -130,7 +130,7 @@
 (function () {
 'use strict';
 const $ = id => document.getElementById(id);
-const MIN = 60000, H = 3600000, DAY = 86400000, IST = 19800, API = 'https://api.hyperliquid.xyz/info';
+const MIN = 60000, H = 3600000, DAY = 86400000, IST = 19800, API = 'https://api.hyperliquid.xyz/info', WS = 'wss://api.hyperliquid.xyz/ws';
 const PERP_WARM = 30 * H;          // the perps' warm-up before the Globex open (checked: states and chip PBR equal the lab's)
 const HL_KEEP = 4990 * MIN;        // Hyperliquid keeps the last 5000 one-minute candles of a market
 const C = { up: '#2bb68a', down: '#f0555f', grid: '#121821', text: '#7d899b', line: '#1c2430', bg: '#0a0d12' };
@@ -235,13 +235,15 @@ async function loadNight(night, keepView) {
 function compute() {
   const names = BOARD.members.map(m => m.tk);
   CUR.R = NsbConv.run({ mnq: CUR.mnq, grid0: CUR.p0, perps: CUR.perps, names, weights: BOARD.weights || {} });
+  CUR.rows = CUR.mnq;   // the rows on screen: the closed minutes (formingStep adds the forming one between closes)
   const R = CUR.R; view = [];
   for (let i = 0; i < R.n; i++) if (R.t[i] >= CUR.A && R.t[i] < CUR.A + NsbConv.GLOBEX_MIN * MIN) view.push(i);
 }
-async function liveStep() {   // 1.5 s past each minute: the minute just closed joins (tonight only)
-  if (!CUR || !CUR.R || !liveNight(CUR.night)) return;
+async function liveStep() {   // the minute just closed joins: on the VPS stream's closed MNQ bar, else 1.5 s past the minute
+  if (!CUR || !CUR.R || CUR.stepping || !liveNight(CUR.night)) return;
   const now = Date.now(), end = Math.min(now - now % MIN, CUR.A + NsbConv.GLOBEX_MIN * MIN);
   if (end <= CUR.end) return;
+  CUR.stepping = true;
   try {
     const add = Math.round((end - CUR.end) / MIN), from = CUR.end - 3 * MIN;
     await Promise.all(BOARD.members.map(async m => {
@@ -253,7 +255,8 @@ async function liveStep() {   // 1.5 s past each minute: the minute just closed 
     }));
     const got = mergeStream(end); CUR.end = end;
     compute(); draw(got <= 5);   // a minute or two joins: keep the view; many at once (a late snapshot): the whole night
-  } catch (e) { /* the next minute tries again */ }
+  } catch (e) { /* the next minute tries again */ } finally { CUR.stepping = false; }
+  queueTick();   // the new forming minute at once
 }
 function mergeStream(end) {   // the VPS stream's CLOSED MNQ minutes of tonight that the saved files do not have yet
   if (!window.NsbLive) return 0;
@@ -325,8 +328,8 @@ function draw(keepView) {
   CUR.shown = V.length;
   const shade = V.map(i => SHADE[R.state[i]] ? { time: tm(i), value: 1, color: SHADE[R.state[i]] } : { time: tm(i) });
   S.Lshade.setData(shade); S.Rshade.setData(shade);
-  S.Lc.setData(V.map(i => ({ time: tm(i), open: CUR.mnq[i].o, high: CUR.mnq[i].h, low: CUR.mnq[i].l, close: CUR.mnq[i].c })));
-  DRAW_BARS.L = V.map(i => ({ time: R.t[i], open: CUR.mnq[i].o, high: CUR.mnq[i].h, low: CUR.mnq[i].l, close: CUR.mnq[i].c }));
+  S.Lc.setData(V.map(i => ({ time: tm(i), open: CUR.rows[i].o, high: CUR.rows[i].h, low: CUR.rows[i].l, close: CUR.rows[i].c })));
+  DRAW_BARS.L = V.map(i => ({ time: R.t[i], open: CUR.rows[i].o, high: CUR.rows[i].h, low: CUR.rows[i].l, close: CUR.rows[i].c }));
   DRAW_BARS.R = V.map((i, q) => { const c = R.comp[i], o = q ? R.comp[V[q - 1]] : 100; return { time: R.t[i], open: o, high: Math.max(o, c), low: Math.min(o, c), close: c }; });
   const col = (e, i) => STACK[stackOf(e[0][i], e[1][i], e[2][i])];
   [0, 1, 2].forEach(j => S.Le[j].setData(V.map(i => ({ time: tm(i), value: R.me[j][i], color: col(R.me, i) }))));
@@ -355,7 +358,7 @@ function draw(keepView) {
     if (q < 0 || t0 > lastT) { S.Lo[j].setData([]); S.Ro[j].setData([]); S.Lo[j].setMarkers([]); S.Ro[j].setMarkers([]); return; }
     const t1 = Math.min(o.hours ? t0 + o.hours * H : Infinity, lastT), i0 = V[q];
     const q1 = V.findIndex(i => R.t[i] >= t1), i1 = q1 < 0 ? V[V.length - 1] : V[q1];
-    const mv = CUR.mnq[i0].o, cv = q ? R.comp[V[q - 1]] : 100;            // the price at the open: the minute's open
+    const mv = CUR.rows[i0].o, cv = q ? R.comp[V[q - 1]] : 100;            // the price at the open: the minute's open
     const seg = v => i1 > i0 ? [{ time: tm(i0), value: v }, { time: tm(i1), value: v }] : [{ time: tm(i0), value: v }];
     S.Lo[j].setData(seg(mv)); S.Ro[j].setData(seg(cv));
     const mk = { time: tm(i0), position: 'inBar', color: o.color, shape: 'circle', size: 0.4, text: noLabels() ? '' : o.name };
@@ -372,7 +375,7 @@ const word = { A: ['long', 'CONFIRMED ▲'], a: ['dev-l', 'DEVELOPING ▲'], B: 
 function wall(t, off) { const d = new Date(t + MIN + off * 1000); return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); }
 function show(q) {
   const R = CUR.R, i = view[q], P = R.pbr; if (i == null) return;
-  const e = R.me.map(a => a[i]), ce = R.ce.map(a => a[i]), st = word[R.state[i]] || ['', '–'], m = CUR.mnq[i];
+  const e = R.me.map(a => a[i]), ce = R.ce.map(a => a[i]), st = word[R.state[i]] || ['', '–'], m = CUR.rows[i];
   const etOff = (NsbCme.open(CUR.night) % DAY === 23 * H ? -5 : -4) * 3600;
   const mac = arr => [1, 5, 7, 9].map(tf => `<span style="color:${TP[tf][arr[tf][i] >= 0 ? 0 : 1]}">${tf}m ${sg(arr[tf][i], 3)}</span>`).join('  ');
   $('Lpl').innerHTML = `<b>MNQ</b> O ${f2(m.o)} H ${f2(m.h)} L ${f2(m.l)} C <b>${f2(m.c)}</b>  ·  5m EMA 8 ${f2(e[0])} 21 ${f2(e[1])} 47 ${f2(e[2])}  ·  stack <b style="color:${STACK[stackOf(...e)]}">${stackOf(...e)}</b>`;
@@ -382,7 +385,7 @@ function show(q) {
   $('Rml').innerHTML = mac(R.cmPct) + ' %';
   const Q = R.cpbr;
   $('Rbl').innerHTML = `net change <b>${sg(Q.nc[i], 2)}%</b>  avg ${sg(Q.avg[i], 2)}% (${Q.avg[i] > Q.avg[i - 1] ? 'rising' : 'falling'})  ·  zone ${Q.trend[i] > 0 ? 'long' : Q.trend[i] < 0 ? 'short' : 'inside ±0.157%'}${Q.pbl[i] ? '  ·  bull pullback window' : Q.pbs[i] ? '  ·  bear pullback window' : ''}`;
-  const open = CUR.mnq[view[0]].o;
+  const open = CUR.rows[view[0]].o;
   const fresh = Date.now() - R.t[view[view.length - 1]] < 3 * MIN, live = liveNight(CUR.night) && q === view.length - 1 && fresh;
   const stale = liveNight(CUR.night) && !fresh ? `<span style="color:var(--warn)">MNQ's newest minute is ${wall(R.t[view[view.length - 1]], etOff)} ET: waiting for the VPS stream</span>` : '';
   $('status').innerHTML = `<span class="badge ${st[0]}">${st[1]}</span><span><b>${wall(R.t[i], etOff)} ET</b> · ${wall(R.t[i], IST)} IST${live ? ' · <b>live</b>' : ''}</span>` +
@@ -393,7 +396,7 @@ function show(q) {
     `<span>a reference: no orders, no trades · <a href="https://www.tradingview.com/">Charts: TradingView Lightweight Charts™</a></span>`;
 }
 // all five charts move together and share one crosshair
-const CH = [{ c: Lp, s: () => S.Lc, v: i => CUR.mnq[i].c }, { c: Lm, s: () => S.Lm[0], v: i => CUR.R.mmPct[1][i] }, { c: Lb, s: () => S.Bnc, v: i => CUR.R.pbr.nc[i] },
+const CH = [{ c: Lp, s: () => S.Lc, v: i => CUR.rows[i].c }, { c: Lm, s: () => S.Lm[0], v: i => CUR.R.mmPct[1][i] }, { c: Lb, s: () => S.Bnc, v: i => CUR.R.pbr.nc[i] },
             { c: Rp, s: () => S.Rc, v: i => CUR.R.comp[i] }, { c: Rm, s: () => S.Rm[0], v: i => CUR.R.cmPct[1][i] },
             { c: Rb, s: () => S.Cnc, v: i => CUR.R.cpbr.nc[i] }];
 let lock = false, lockX = false;
@@ -405,13 +408,70 @@ for (const x of CH) {
     if (lockX || !CUR || !CUR.R || !view.length) return; lockX = true;
     let q = null; if (p.time != null) { const t = (p.time - IST) * 1000; q = view.findIndex(i => CUR.R.t[i] === t); if (q < 0) q = null; }
     for (const y of CH) if (y !== x) { if (q != null) y.c.setCrosshairPosition(y.v(view[q]), p.time, y.s()); else y.c.clearCrosshairPosition(); }
-    show(q != null ? q : view.length - 1); lockX = false; });
+    CUR.hoverQ = q; show(q != null ? q : view.length - 1); lockX = false; });
 }
-// the forming MNQ minute moves the last candle (the numbers wait for the minute's close)
-function liveTick() {
-  if (!CUR || !CUR.R || !liveNight(CUR.night) || !window.NsbLive) return;
-  const cur = NsbLive.cur('MNQ'); if (!cur || cur.t < CUR.end) return;
-  try { S.Lc.update({ time: cur.t / 1000 + IST, open: cur.o, high: cur.h, low: cur.l, close: cur.c }); } catch (e) { /* an older minute */ }
+// ---- real time (owner 02/12/2026: "i need them to be real time like the other mnq charts") ----
+// Between closes the forming minute is worked out again at most ~3 times a second (as the MNQ page's calm()), on MNQ's forming
+// bar from the VPS stream and each chip's newest price from Hyperliquid's 1-minute candle stream: the candles, the 5m EMAs,
+// the four MACDs, RDX PBR on both sides, W and the state all move with the price, as his panes read the forming bar. Onset and
+// PBR arrows are still marked only at the minute's close.
+const hlNow = {};   // coin -> { t, c }: its newest 1-minute candle from Hyperliquid's stream
+let hws = null, hwsCoins = [];
+function hlStream(coins) {
+  hwsCoins = coins; if (hws) return;
+  const s = hws = new WebSocket(WS);
+  s.onopen = () => { for (const coin of hwsCoins) s.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'candle', coin, interval: '1m' } })); };
+  s.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+    if (m.channel !== 'candle' || !m.data) return; hlLast = Date.now();
+    const d = m.data, c = +d.c, o = hlNow[d.s]; if (c > 0 && (!o || d.t >= o.t)) hlNow[d.s] = { t: d.t, c }; queueTick(); };
+  s.onclose = () => { if (hws === s) { hws = null; setTimeout(() => { if (CUR && liveNight(CUR.night)) hlStream(hwsCoins); }, 3000); } };
+  s.onerror = () => s.close();
+}
+function hlStop() { const s = hws; hws = null; if (s) { s.onclose = null; try { s.close(); } catch (e) { /* closed already */ } } }
+let tickTimer = 0, tickLast = 0;
+function queueTick() {
+  if (tickTimer) return;
+  tickTimer = setTimeout(() => { tickTimer = 0; tickLast = Date.now(); try { formingStep(); } catch (e) { /* the next tick tries again */ } },
+                         Math.max(0, tickLast + 330 - Date.now()));
+}
+function formingStep() {
+  if (!CUR || !CUR.R || CUR.stepping || !liveNight(CUR.night) || !window.NsbLive) return;
+  const cur = NsbLive.cur('MNQ'); if (!cur || cur.t !== CUR.end) return;   // the minute after the last closed one
+  const names = BOARD.members.map(m => m.tk), perps = {};
+  for (const m of BOARD.members) {
+    const a = CUR.perps[m.tk]; if (!a || !a.length) continue;
+    const g = new Float64Array(a.length + 1), x = hlNow[m.coin]; g.set(a);
+    g[a.length] = x && x.t === cur.t ? x.c : a[a.length - 1];   // no trade yet this minute: its last close
+    perps[m.tk] = g;
+  }
+  const rows = CUR.mnq.concat([{ t: cur.t, o: cur.o, h: cur.h, l: cur.l, c: cur.c }]);
+  const R = NsbConv.run({ mnq: rows, grid0: CUR.p0, perps, names, weights: BOARD.weights || {} }), i = R.n - 1;
+  if (!(R.t[i] >= CUR.A && R.t[i] < CUR.A + NsbConv.GLOBEX_MIN * MIN)) return;
+  CUR.R = R; CUR.rows = rows;
+  if (view[view.length - 1] !== i) { view.push(i); CUR.shown = view.length; }   // the chart follows it itself (at the right edge)
+  updateLast(i);
+  if (CUR.hoverQ == null) show(view.length - 1);
+}
+function updateLast(i) {   // the newest minute's point on every series (update(): the night is not redrawn)
+  const R = CUR.R, P = R.pbr, Q = R.cpbr, t = tm(i), r = CUR.rows[i], pi = view.length > 1 ? view[view.length - 2] : null;
+  const sh = SHADE[R.state[i]] ? { time: t, value: 1, color: SHADE[R.state[i]] } : { time: t };
+  S.Lshade.update(sh); S.Rshade.update(sh);
+  S.Lc.update({ time: t, open: r.o, high: r.h, low: r.l, close: r.c });
+  const col = e => STACK[stackOf(e[0][i], e[1][i], e[2][i])];
+  [0, 1, 2].forEach(j => { S.Le[j].update({ time: t, value: R.me[j][i], color: col(R.me) }); S.Re[j].update({ time: t, value: R.ce[j][i], color: col(R.ce) }); });
+  const c = R.comp[i], o = pi != null ? R.comp[pi] : 100;
+  S.Rc.update({ time: t, open: o, close: c, high: Math.max(o, c), low: Math.min(o, c) });
+  [1, 5, 7, 9].forEach((tf, j) => {
+    S.Lm[j].update({ time: t, value: R.mmPct[tf][i], color: TP[tf][R.mmPct[tf][i] >= 0 ? 0 : 1] });
+    S.Rm[j].update({ time: t, value: R.cmPct[tf][i], color: TP[tf][R.cmPct[tf][i] >= 0 ? 0 : 1] });
+  });
+  const win = X => X.pbl[i] ? { time: t, value: 1, color: 'rgba(30,144,255,.28)' } : X.pbs[i] ? { time: t, value: 1, color: 'rgba(255,69,0,.28)' } : { time: t };
+  const zone = X => X.trend[i] > 0 ? { time: t, value: 1, color: 'rgba(34,139,34,.75)' } : X.trend[i] < 0 ? { time: t, value: 1, color: 'rgba(220,20,60,.75)' } : { time: t };
+  S.Bpb.update(win(P)); S.Btr.update(zone(P)); S.Cpb.update(win(Q)); S.Ctr.update(zone(Q));
+  S.Bnc.update({ time: t, value: P.nc[i], color: P.nc[i] >= 0 ? '#00E5FF' : '#FFEB3B' });
+  S.Bav.update({ time: t, value: P.avg[i], color: P.avg[i] > P.avg[i - 1] ? '#2962FF' : '#9C27B0' });
+  S.Cnc.update({ time: t, value: Q.nc[i], color: Q.nc[i] >= 0 ? '#00E5FF' : '#FFEB3B' });
+  S.Cav.update({ time: t, value: Q.avg[i], color: Q.avg[i] > Q.avg[i - 1] ? '#2962FF' : '#9C27B0' });
 }
 function card() {   // tonight's board: the full card moves to the Groups page; here, its ten names
   $('boardList').textContent = BOARD.members.map(r => r.tk).join(' ');
@@ -421,7 +481,8 @@ async function boot() {
   BOARD = await getJSON('data/convergence/board.json'); card();
   try { futDays = new Set(((await getJSON('data/futures/1m/index.json')).dates || []).map(String)); } catch (e) { futDays = new Set(); }
   if (window.NsbLive) { NsbLive.start('VPS live stream (MNQ)', () => ['MNQ'], () => ({ want: ['MNQ'] }));
-    NsbLive.on((kind, s) => { if (kind === 'snapshot') onSnapshot(); else if (s === 'MNQ') liveTick(); }); await NsbLive.ready(5000); }
+    NsbLive.on((kind, s) => { if (kind === 'snapshot') onSnapshot(); else if (s === 'MNQ') { if (kind === 'bar') setTimeout(() => liveStep(), 400); else queueTick(); } });
+    await NsbLive.ready(5000); }
   NsbStatus.add('Hyperliquid (the board’s perps)', () => ({ state: Date.now() - hlLast < 3 * MIN ? 'live' : hlLast ? 'quiet' : 'reconnecting', last: hlLast }));
   // tonight (or the night that ended at 09:30), and the ones before it that Hyperliquid still serves at 1 minute
   const now = Date.now(), nights = []; let k = NsbCme.key(now);
@@ -430,8 +491,10 @@ async function boot() {
   const D = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const sel = $('night');
   sel.innerHTML = nights.map(n => { const d = new Date(n + 'T12:00:00Z'); return `<option value="${n}">${liveNight(n) ? 'Tonight · live' : `${D[d.getUTCDay()]} ${d.getUTCDate()} ${M[d.getUTCMonth()]}`} · Globex night</option>`; }).join('');
-  sel.onchange = () => loadNight(sel.value).catch(e => { busy(''); $('status').textContent = 'This night did not load: ' + e.message; });
+  sel.onchange = () => { hlStop(); loadNight(sel.value).then(() => { if (liveNight(sel.value)) hlStream(BOARD.members.map(m => m.coin)); })
+    .catch(e => { busy(''); $('status').textContent = 'This night did not load: ' + e.message; }); };
   await loadNight(sel.value);
+  if (liveNight(sel.value)) hlStream(BOARD.members.map(m => m.coin));
   everyMinute();
 }
 boot().catch(e => { busy(''); $('status').textContent = 'The page did not load: ' + e.message; });
