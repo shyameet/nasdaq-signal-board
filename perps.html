@@ -156,7 +156,7 @@
 <script>
 'use strict';
 const DAY = 86400000, MIN = 60000, HOUR = 3600000, IST = 19800000;  // India: UTC+5:30 all year
-const { Ema, TrendSignal, SHOWN, contiguous, toBar, flat, candleRows } = NdxEngine.internals;
+const { Ema, Macd, TrendSignal, SHOWN, contiguous, toBar, flat, candleRows } = NdxEngine.internals;
 NdxEngine.internals.keep(Infinity);  // every loaded day runs through one TrendSignal: keep all of it
 const { MacdPane, DayLines, LINE, PANES } = NsbMacd;
 const C = { up: '#2bb68a', down: '#f0555f', grid: '#121821', text: '#7d899b', line: '#1c2430', cross: 'rgba(232, 238, 246, 0.85)', label: '#283240',
@@ -399,7 +399,7 @@ function options(showTime, isMain, name) {
 const PANE_KINDS = ['entry', 'trend', 'swing'];
 class Panel {
   constructor(key) {
-    this.key = key; this.mainBars = []; this.mainStates = []; this.src = {}; this.store = new Map(); this.emaPts = [];
+    this.key = key; this.mainBars = []; this.mainStates = []; this.src = {}; this.liveSrc = null; this.store = new Map(); this.emaPts = [];
     $('board').insertAdjacentHTML('beforeend', `
       <section class="panel" id="${key}">
         <div class="phead">
@@ -432,7 +432,8 @@ class Panel {
     this.macd = {};
     for (const k of PANE_KINDS) this.macd[k] = new MacdPane({
       el: $(`${key}-p${k}`), tagEl: $(`${key}-t${k}`), kind: k, name: '', digits: 2, options: options(false, false, ''), days: t => (usOn() ? Us.dayNo(t) : Ist.dayNo(t)),  // as the chart's day lines
-      bars: () => this.mainBars, tf: () => opt.tf, src: () => this.src,
+      // src: the closed bars (draw), or for one update between closes the same with each timeframe's forming bar on top (liveLines)
+      bars: () => this.mainBars, tf: () => opt.tf, src: () => this.liveSrc || this.src,
       shade: i => this.waveAt(i),  // every pane shaded by the gate, the Swing pane too (2/11/2026)
     });
     for (const p of Object.values(this.macd)) this.drawing.pane(p.chart, p.zero);
@@ -860,7 +861,8 @@ function liveCandle(r) {
   if (r.s !== COIN || !day || day.key !== Ist.key(Date.now())) return;  // looking at an older day: nothing on screen moves
   if (b.t === thisMinute()) calmTick();
 }
-const calmTick = NsbMacd.calm(() => liveTick(), 500);  // (trades drawn twice a second, 13/11/2026)
+// (trades drawn twice a second, 13/11/2026; about three times a second since 02/12/2026, the lines with them: liveLines)
+const calmTick = NsbMacd.calm(() => liveTick(), 330);
 function everyMinute() {  // 1.5 s past each minute: the minute just closed joins the chart
   clearTimeout(liveTimer);
   liveTimer = setTimeout(() => { liveRebuild(); everyMinute(); }, MIN - Date.now() % MIN + 1500);
@@ -878,8 +880,64 @@ function liveTick() {  // the newest candle at the latest price, between rebuild
     const s = p.store.get(sec(last.time));  // first: the chart's re-check in update() writes the label from it
     if (s) Object.assign(s, { close: last.close, high: last.high, low: last.low });
     p.candles.update({ time: sec(last.time), open: last.open, high: last.high, low: last.low, close: last.close });
+    try { liveLines(p, last.close, T); } catch (e) { /* the candle still moves; the next tick tries again */ }  // and its lines, at the same price (below)
   }
   if ((!hoverHeld() || newestHeld) && Date.now() - liveTextAt > 1000) { liveTextAt = Date.now(); refreshText(); }  // (31/10/2026: under the crosshair it flipped to the newest candle and back; the newest one held moves with the price)
+}
+// ---- the lines in real time (owner 02/12/2026: "apply real time to every chart in every page of the board") -------------
+// Between closes the newest candle's lines move with the price too, with the candle (calmTick, about three times a second):
+// the price chart's 5m EMA 8 / 21 / 47 and every line of the Entry, Trend and Swing panes, each read on its timeframe's bar
+// forming at the latest price (the engine's peek: nothing is committed, so each minute's rebuild starts from the closed
+// minutes alone, as before).
+// The gate, every trend state and the shading drawn from them do NOT move between closes (owner 25/10 and 28/10/2026, engine.js:
+// the gate changes "only at candle close"; asked about the gates, 02/12/2026: "Gates at candle close"): the price chart's bands,
+// every pane's shading (shade(i): the gate's states, never the lines' own points), the header's gate word and chips and the
+// readout's GATE all come from gate(), on the closed minutes, at the minute's rebuild and at a switch; this never calls it.
+// The build takes this minute as closed at the prices it had then (minutesOf runs up to it), so a bar this minute ends (every
+// 1m bar; the 5m one in its fifth minute ...) is among the engine's closed bars already, and evaluate()'s forming bar for it
+// would be the NEXT one: that bar is priced again instead (reprice).
+function reprice(bar, prev, price) {  // bar closing at `price` instead: its EMAs and MACD moved on from prev's (the bar before it), as the engine's peek
+  const out = { ...bar, close: price, high: Math.max(bar.high, price), low: Math.min(bar.low, price) };
+  if (!prev) return out;
+  const peek = (n, v) => { const e = new Ema(n); e.value = v; return e.peek(price); };
+  if (ok(prev.ema8) && ok(prev.ema21) && ok(prev.ema47)) Object.assign(out, { ema8: peek(8, prev.ema8), ema21: peek(21, prev.ema21), ema47: peek(47, prev.ema47) });
+  if (ok(prev.f12) && ok(prev.s26) && ok(prev.signal)) {  // (the 1m, 2m and 3m MACD: a closed bar keeps its EMA 12 and 26 and its signal)
+    const k = new Macd();
+    k.fast.value = prev.f12; k.slow.value = prev.s26; k.signal.value = prev.signal;
+    const [line, signal] = k.peek(price);
+    Object.assign(out, { macd: line, signal, hist: line - signal, f12: k.fast.peek(price), s26: k.slow.peek(price) });
+  }
+  return out;
+}
+// the panes' bars with the bar of each timeframe that holds minute T on top, at `price`: a copy (p.src stays the closed bars)
+function liveSrc(p, price, T) {
+  const run = p.side.run, src = p.src, out = { ...src }, f = run.sig.evaluate(price, Date.now()).forming;
+  for (const m of Object.keys(run.bars)) {
+    const a = src[m], last = a && a[a.length - 1], b = f[m];
+    if (!last) continue;
+    if (b && b.time > last.time && b.time <= T) { if (bucketEnd(b.time, +m) <= day.d1) out[m] = a.concat([b]); }  // still forming in the engine: its own forming bar (by the strip's end, as draw)
+    else if (a.length > 1 && last.time <= T && T < bucketEnd(last.time, +m)) out[m] = a.slice(0, -1).concat([reprice(last, a[a.length - 2], price)]);  // ended by this minute: priced again
+  }
+  // the Swing pane's hours, days (a stock's weeks and months): their newest candle, still forming from the closed minutes, at the price
+  for (const m of Object.keys(p.side.swing || {})) {
+    const a = src[m], last = a && a[a.length - 1];
+    if (last && a.length > 1 && last.time <= T && T < last.end) out[m] = a.slice(0, -1).concat([reprice(last, a[a.length - 2], price)]);
+  }
+  return out;
+}
+function liveLines(p, price, T) {  // the chart's lines at the newest price (liveTick, after its candle)
+  // its build is a minute behind (the rebuild is due in a moment), or another market's is loading (COIN is already the new one): they wait for it
+  if (!p.mainBars.length || p.side.coin !== COIN || p.side.run.sig.lastMinute !== T) return;
+  const src = liveSrc(p, price, T), range = p.main.timeScale().getVisibleLogicalRange();
+  p.liveSrc = src;  // what the panes read for this update only: the minute's rebuild (draw) reads p.src, the closed bars
+  try { for (const pane of Object.values(p.macd)) if (pane.update()) pane.sync(range); }  // (only the newest point moves; a whole redraw lines the pane up again)
+  finally { p.liveSrc = null; }
+  // the 5m EMAs' newest point (and the readout's), from the 5m bar forming; the rebuild's setEmas() puts the closed ones back
+  const e = src[5] !== p.src[5] ? src[5][src[5].length - 1] : null, pts = p.emaPts, q = pts[pts.length - 1], t = sec(p.mainBars[p.mainBars.length - 1].time);
+  if (e && q && q.time === t && ok(e.ema8) && ok(e.ema21) && ok(e.ema47)) {
+    const now = pts[pts.length - 1] = { time: t, e8: e.ema8, e21: e.ema21, e47: e.ema47, color: NsbMacd.stackColor(e) };
+    for (const k of ['e8', 'e21', 'e47']) p[k].update({ time: t, value: now[k], color: now.color });
+  }
 }
 async function liveRebuild() {  // a minute closed: today again with it
   if (refreshing || olderBusy || opening || !day) return;
