@@ -289,6 +289,9 @@ if (window.NsbDraw) {
 const VALS = [...S.Lm, ...S.Rm, S.Bnc, S.Bav, S.Cnc, S.Cav];
 [1, 5, 7, 9].forEach((tf, j) => { S.Lm[j].applyOptions({ color: TP[tf][0] }); S.Rm[j].applyOptions({ color: TP[tf][0] }); });
 S.Bnc.applyOptions({ color: '#00E5FF' }); S.Cnc.applyOptions({ color: '#00E5FF' }); S.Bav.applyOptions({ color: '#2962FF' }); S.Cav.applyOptions({ color: '#2962FF' });
+// Labels / Pane labels sit before Devices, as on the MNQ page (labels.js adds them at the end of the top bar)
+const placeLabels = () => { const d = document.querySelector('.topbar .devtab'); if (d) for (const b of document.querySelectorAll('.topbar .lb-btn')) d.before(b); };
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', placeLabels); else placeLabels();
 let valsBtns = [];
 if (window.NsbMacd) {
   const resetView = () => { for (const y of CH) y.c.priceScale('right').applyOptions({ autoScale: true }); fitAll(); };
