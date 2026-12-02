@@ -341,7 +341,7 @@ function wsStart(coins) {
   s.onopen = () => { for (const coin of wsCoins) s.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'candle', coin, interval: '1m' } })); };
   s.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (x) { return; }
     if (m.channel !== 'candle' || !m.data) return; wsHeard = hlLast = Date.now();
-    const d = m.data; (tick[d.s] || (tick[d.s] = new Map())).set(d.t, +d.c); };
+    const d = m.data; (tick[d.s] || (tick[d.s] = new Map())).set(d.t, +d.c); queueTick(); };
   s.onclose = () => { if (ws === s) { ws = null; setTimeout(() => { if (CUR && liveNight(CUR.night)) { wsStart(wsCoins); resync(); } }, 3000); } };
   s.onerror = () => s.close();
 }
@@ -351,7 +351,7 @@ async function resync() {   // after a reconnect: the last 30 minutes again from
   await pool(Object.keys(CUR.perps), 3, async tk => { const fresh = await perpCloses(coinOf(tk), from, CUR.end), off = Math.round((from - CUR.p0) / MIN), a = CUR.perps[tk];
     for (let j = 0; j < fresh.length; j++) if (!isNaN(fresh[j]) && off + j >= 0 && off + j < a.length) a[off + j] = fresh[j]; });
 }
-function liveStep() {   // 1.5 s past each minute: the minute just closed joins
+function liveStep() {   // the minute just closed joins: on the VPS stream's closed MNQ bar, else 1.5 s past the minute
   if (!CUR || !CUR.R || CUR.loading || !liveNight(CUR.night)) return;   // (while loading, the stream's minutes wait in `tick`)
   const now = Date.now(), end = Math.min(now - now % MIN, CUR.A + NsbGroups.GLOBEX_MIN * MIN);
   if (end <= CUR.end) return;
@@ -367,13 +367,46 @@ function liveStep() {   // 1.5 s past each minute: the minute just closed joins
   if (window.NsbLive) { const cur = NsbLive.cur('MNQ'), seen = new Set(CUR.mnq.map(r => r.t));
     for (const b of NsbLive.bars('MNQ')) if (b !== cur && b.t < end && !seen.has(b.t)) CUR.mnq.push({ t: b.t, o: b.o, h: b.h, l: b.l, c: b.c });
     CUR.mnq.sort((a, b) => a.t - b.t); }
-  CUR.end = end; compute(); draw(true);
+  CUR.end = end; compute(); draw(true); queueTick();
 }
 function onSnapshot() {   // the stream's snapshot came after the night was built: its MNQ minutes (today's UTC day) join at once
   if (!CUR || !CUR.R || CUR.loading || !window.NsbLive) return;
   const cur = NsbLive.cur('MNQ'), seen = new Set(CUR.mnq.map(r => r.t)); let n = 0;
   for (const b of NsbLive.bars('MNQ')) if (b !== cur && b.t >= CUR.A - DAY && b.t < CUR.end && !seen.has(b.t)) { CUR.mnq.push({ t: b.t, o: b.o, h: b.h, l: b.l, c: b.c }); n++; }
   if (n) { CUR.mnq.sort((a, b) => a.t - b.t); compute(); draw(true); }
+}
+// ---- real time (owner 02/12/2026: "apply real time to every chart in every page of the board") ----
+// Between closes the forming minute is worked out again at most ~3 times a second, on MNQ's forming bar (VPS stream) and each
+// name's newest price (Hyperliquid's stream): the lines, the gap, breadth, the cards' moves and MACD dots and the tape move
+// with the price. Events (and the reading) are still counted only at the minute's close.
+let tickTimer = 0, tickLast = 0;
+function queueTick() {
+  if (tickTimer) return;
+  tickTimer = setTimeout(() => { tickTimer = 0; tickLast = Date.now(); try { formingStep(); } catch (e) { /* the next tick tries again */ } },
+                         Math.max(0, tickLast + 330 - Date.now()));
+}
+function formingStep() {
+  if (!CUR || !CUR.R || CUR.loading || !liveNight(CUR.night)) return;
+  const n = Math.round((CUR.end - CUR.A) / MIN);
+  if (n >= NsbGroups.GLOBEX_MIN) return;
+  const perps = {};
+  for (const tk of Object.keys(CUR.perps)) {
+    const a = CUR.perps[tk], g = new Float64Array(a.length + 1), mp = tick[coinOf(tk)], v = mp && mp.get(CUR.end); g.set(a);
+    g[a.length] = v > 0 ? v : a[a.length - 1];   // no trade yet this minute: its last close
+    perps[tk] = g;
+  }
+  const cur = window.NsbLive && NsbLive.cur('MNQ');
+  const mnq = cur && cur.t === CUR.end ? CUR.mnq.concat([{ t: cur.t, o: cur.o, h: cur.h, l: cur.l, c: cur.c }]) : CUR.mnq;
+  const R = NsbGroups.night({ A: CUR.A, n: n + 1, mnq, grid0: CUR.p0, perps, groups: CUR.groups, beta: G.group_beta }), i = n;
+  CUR.R = R; CUR.shown = R.n;
+  const t = tm(i), pt = v => (v === v && v != null ? { time: t, value: v } : { time: t });
+  S.mnq.update(pt(R.mpct[i]));
+  for (const g of ['S', 'N', 'L']) S[g].update(pt(MODE === 'beta' ? R.adj[g][i] : R.comp[g][i]));
+  const gp = pt(R.gap[i]);
+  S.gap.update(gp.value == null ? gp : { ...gp, color: R.gap[i] * sgn(R.mpct[i]) > 0 ? 'rgba(43,182,138,.75)' : R.gap[i] * sgn(R.mpct[i]) < 0 ? 'rgba(240,85,95,.75)' : 'rgba(141,153,171,.5)' });
+  S.br.update(pt(R.br[i] * 100)); S.brSide.update(pt(R.brSide[i] * 100));
+  tapeDraw();
+  if (CUR.hoverQ == null) show(i); else tapeCursor(CUR.hoverQ);
 }
 function everyMinute() { setTimeout(() => { try { liveStep(); } finally { everyMinute(); } }, MIN - Date.now() % MIN + 1500); }
 
@@ -529,7 +562,7 @@ for (const x of CH) {
     let q = null; if (p.time != null) { q = Math.round(((p.time - IST) * 1000 - CUR.A) / MIN); if (q < 0 || q >= CUR.R.n) q = null; }
     for (const y of CH) if (y !== x) { if (q != null) y.c.setCrosshairPosition(y.v(q), p.time, y.s()); else y.c.clearCrosshairPosition(); }
     lockX = false;
-    cancelAnimationFrame(raf); const qq = q != null ? q : CUR.R.n - 1; raf = requestAnimationFrame(() => show(qq));
+    CUR.hoverQ = q; cancelAnimationFrame(raf); const qq = q != null ? q : CUR.R.n - 1; raf = requestAnimationFrame(() => show(qq));
   });
 }
 // the board's controls, as on the other chart pages: Labels / Pane labels (labels.js, before Devices), the drawing tools on the
@@ -577,7 +610,8 @@ async function boot() {
   if (PREVIEW) nights = (await getJSON(DATA + 'groups/nights.json')).nights.slice().reverse();
   else {
     if (window.NsbLive) { NsbLive.start('VPS live stream (MNQ)', () => ['MNQ'], () => ({ want: ['MNQ'] }));
-      NsbLive.on(kind => { if (kind === 'snapshot') onSnapshot(); }); await NsbLive.ready(5000); }
+      NsbLive.on((kind, s) => { if (kind === 'snapshot') onSnapshot(); else if (s === 'MNQ') { if (kind === 'bar') setTimeout(() => liveStep(), 400); else queueTick(); } });
+      await NsbLive.ready(5000); }
     if (window.NsbStatus) NsbStatus.add('Hyperliquid (the groups’ perps)', () => ({ state: Date.now() - hlLast < 3 * MIN ? 'live' : hlLast ? 'quiet' : 'reconnecting', last: hlLast }));
     const now = Date.now(); let k = NsbCme.key(now); if (NsbCme.open(k) > now) k = NsbCme.prev(k);
     for (let i = 0; i < 4; i++) { if (NsbCme.open(k) - WARM >= now - HL_KEEP && new Date(Date.parse(k + 'T12:00:00Z')).getUTCDay() % 6) nights.push(k); k = NsbCme.prev(k); }
