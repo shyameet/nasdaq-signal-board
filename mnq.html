@@ -154,7 +154,6 @@
   .cell > .pane { flex: 1; }
   /* the panes' two views (owner 2/12/2026): Indicators - each section's own MACD 1m/5m/7m, MACD 9m and RDX PBR - or the Waves */
   .panel.mode-ind .stack > .wv, .panel:not(.mode-ind) .stack > .iv { display: none; }
-  .panel.mode-ind.ind2 .stack { grid-template-rows: 43fr 38fr 19fr; }   /* a basket's Indicators view (2/12/2026): its MACD 1m/5m/7m/9m two rows tall, its RDX PBR level with MNQ's */
   /* a basket's row: its stock picker and its stocks (the leader / follower words came off: owner 4/11/2026) */
   .bkrow { flex: none; display: flex; align-items: center; gap: 4px 10px; min-width: 0; min-height: 27px; padding: 2px 10px;
            border-bottom: 1px solid var(--line); background: var(--surface); overflow: hidden; white-space: nowrap; }
@@ -226,7 +225,6 @@
     .board > .split { display: none; }
     .panel + .panel { border-left: 0; border-top: 2px solid var(--line-strong); }
     .stack { flex: none; grid-template-rows: max(320px, 46vh) repeat(3, max(230px, 31vh)); }
-    .panel.mode-ind.ind2 .stack { grid-template-rows: max(320px, 46vh) repeat(2, max(230px, 31vh)); }
   }
   @media (max-width: 640px) {
     .phead { flex-wrap: wrap; white-space: normal; row-gap: 4px; }
@@ -607,7 +605,7 @@ const scalesOf = side => SCALES_OF[side];
 // something like the tape or the supporter laggard info"; asked what goes there: "Lead/lag line"): one MACD pane, 1m/5m/7m/9m,
 // then MNQ's lead / lag with its supporters (MNQ's section only), then the RDX PBR
 const IND = { i157: ['m1', 'm5', 'm7', 'm9'] };
-const indKeysOf = chartKey => chartKey === 'mnq' ? ['i157', 'ill', 'ipbr'] : ['i157', 'ipbr'];   // the Indicators view's panes, top to bottom
+const indKeysOf = () => ['i157', 'ill', 'ipbr'];   // the Indicators view's panes, top to bottom, the same in all three sections (owner 2/12/2026: "so that the panels look symetrical")
 // his MACD MTF Cross pairs, each line coloured by its 0 cross (as on the Convergence page; owner 2/12/2026: "Your MTF Cross pairs")
 const MTF = { m1: ['#089981', '#f23645'], m5: ['#2962ff', '#ffeb3b'], m7: ['#ffffff', '#ab47bc'], m9: ['#b0bec5', '#ff9800'] };
 const NAMES = { b1: 'Basket 1', b2: 'Basket 2', mnq: 'MNQ' };
@@ -697,11 +695,29 @@ class PbrPane {
 // (data/convergence/groups.json, the 10 nights before). The CME day the strip ends on, all of it (18:00 -> 17:00 ET, as the Groups
 // page), while Hyperliquid still has its minutes (about 3 days). It moves with every price, MNQ's and the supporters'. A reading
 // aid, not a signal: no gate, no marks (the Groups page's 10-night reading of the same gap was one-sided).
-const LL = { S: [], coins: [], beta: NaN, asof: '', window: 10, key: null, A: 0, G0: 0, px: {}, ok: {}, loaded: 0, busy: false, tok: 0, err: '' };   // ok: the names whose minutes Hyperliquid gave from the start
-const LL_SPAN = 1380, LL_PRE = 60;   // the CME day's minutes; an hour before the open, so a quiet name still has its open
+// (owner 2/12/2026, later: "use the lead lag and group v mnq in a creative way and make an oscilator"; asked which candles: "we
+// should ideally have a mtf build as the 1m will be quite choppy"; picked "Option 1 MTF"; then "put it on all three - mnq basket 1
+// and 2 replacing the lead lag so that the panels look symetrical", asked: "Each basket vs MNQ", "Momentum only") every section's
+// middle pane is its LEAD / LAG MOMENTUM: MACD 12/26 of (its group / their beta - MNQ) on 5m, 15m and 30m candles of the CME clock
+// (5m for timing, 15m the regime, 30m the backdrop), each minute with its forming candle closing there, so the lines move with every
+// price as the MACD panes do. MNQ's section: its supporters (the nightly review's); Basket 1's and Basket 2's: the basket's own
+// stocks, their beta the mean of their betas to MNQ (the review's; an equal-weight basket's beta is the mean of its members').
+// Each is taken on one continuous series (the group's log composite / beta minus MNQ's log move, in MNQ points), never reset at
+// 18:00: the lines warm up on the 30 hours before the open and don't jump at the open (a MACD doesn't see the level). The level
+// line itself came off (it stays on the Groups page as the Gap chart).
+const LL = { S: [], coins: [], beta: NaN, betaOf: {}, asof: '', window: 10, key: null, A: 0, G0: 0, H0: 0, px: {}, ok: {}, hist: {}, histOk: {},
+             loaded: 0, warmed: 0, busy: false, warming: false, pre: null, tok: 0, err: '' };
+// ok: the names whose minutes Hyperliquid gave from the start; hist: each name's 5-minute closes over the 30 hours before the open
+// (the momentum's warm-up), histOk: the names whose came; pre: the warm-up worked out once (llPre)
+const LL_SPAN = 1380, LL_PRE = 60, LL_WARM = 30 * 60;   // the CME day's minutes; an hour before the open, so a quiet name still has its open; the warm-up's minutes
 const LL_BUDGET = 600, llSpent = [];   // of the 1200 request weight Hyperliquid allows an IP a minute (the rest: the page's own)
-const LL_CACHE = 'nsb.mnq.leadlag.v1';   // today's supporters' minutes in this browser: a reload asks Hyperliquid only for the newest
-const LL_UP = '#C6FF00', LL_DN = '#FF4081';   // its own colour pair, by its 0 cross
+const LL_CACHE = 'nsb.mnq.leadlag.v2';   // today's supporters' minutes and warm-up in this browser: a reload asks Hyperliquid only for the newest
+try { localStorage.removeItem('nsb.mnq.leadlag.v1'); } catch (e) { /* (the first version's, without the warm-up) */ }
+const LL_UP = '#C6FF00', LL_DN = '#FF4081';   // the 15m line's colour pair, by its 0 cross
+const LL_TFS = [5, 15, 30];
+// the momentum lines' pairs, each by its own 0 cross: 5m your MTF Cross 5m pair, 15m lime / pink, 30m its own (your 7m and 9m
+// pairs are in the MACD pane just above, so not reused here)
+const LL_MTF = { 5: ['#2962ff', '#ffeb3b'], 15: [LL_UP, LL_DN], 30: ['#90caf9', '#ffab91'] }, LL_W = { 5: 1, 15: 2, 30: 3 };
 async function llBudget(w) {
   for (;;) { const now = Date.now(); while (llSpent.length && now - llSpent[0][0] > 60000) llSpent.shift();
     if (llSpent.reduce((a, x) => a + x[1], 0) + w <= LL_BUDGET) { llSpent.push([now, w]); return; } await new Promise(r => setTimeout(r, 1000)); }   // (this page has no sleep())
@@ -712,7 +728,8 @@ async function llGroups() {  // the supporters and their beta, the nightly revie
     const g = await (await fetch('data/convergence/groups.json', { cache: 'no-cache' })).json();
     const S = (g.names || []).filter(x => x.group === 'S' && x.coin), beta = g.group_beta ? +g.group_beta.S : NaN;
     if (!S.length || !(beta > 0)) return !!LL.S.length;
-    Object.assign(LL, { S, coins: S.map(x => x.coin), beta, asof: g.asof || '', window: g.window_nights || 10 });
+    Object.assign(LL, { S, coins: S.map(x => x.coin), beta, asof: g.asof || '', window: g.window_nights || 10,
+                        betaOf: Object.fromEntries((g.names || []).filter(x => x.coin && x.beta > 0).map(x => [x.coin, +x.beta])) });  // (the baskets' betas)
     if (liveWs && liveWs.readyState === WebSocket.OPEN)  // the stream: their trades too (LIVE_COINS has them from the next connect)
       for (const coin of LL.coins) if (!ALL.includes(coin)) liveWs.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'candle', coin, interval: '1m' } }));
     return true;
@@ -721,8 +738,8 @@ async function llGroups() {  // the supporters and their beta, the nightly revie
 function llFollow() { if (day && day.key !== LL.key) llStart(day.key); }  // (render: the strip's newest day changed)
 async function llStart(key) {
   const tok = ++LL.tok;
-  Object.assign(LL, { key, A: NsbCme.open(key), px: {}, ok: {}, loaded: 0, busy: true, err: '' });
-  LL.G0 = LL.A - LL_PRE * MIN;
+  Object.assign(LL, { key, A: NsbCme.open(key), px: {}, ok: {}, hist: {}, histOk: {}, loaded: 0, warmed: 0, busy: true, warming: false, pre: null, err: '' });
+  LL.G0 = LL.A - LL_PRE * MIN; LL.H0 = LL.A - LL_WARM * MIN;
   llDraw();
   if (!await llGroups()) { if (tok === LL.tok) Object.assign(LL, { busy: false, err: "the supporters' list (data/convergence/groups.json) could not be read" }); llDraw(); return; }
   if (tok !== LL.tok) return;
@@ -744,22 +761,47 @@ async function llStart(key) {
     } catch (e) { /* that name waits for the next resync, which asks for its whole day */ }
     if (tok !== LL.tok) return;
     LL.px[c] = a; LL.loaded = ++done;
-    llDraw();  // (the tag's count; the line waits for all of them)
+    llDraw(true, 'mnq');  // (the tag's count; the lines wait for all of them)
   });
   if (tok !== LL.tok) return;
   LL.busy = false;
   llDraw();
+  await llWarm(tok, saved);  // then the momentum's warm-up (the Level line shows meanwhile)
+}
+async function llWarm(tok, saved) {  // each supporter's 5-minute candles over the 30 hours before the open (Hyperliquid keeps 5000 of them, ~17 days)
+  const K = LL_WARM / 5;
+  LL.warming = true; LL.warmed = 0; llDraw();
+  let done = 0;
+  await llPool(LL.coins, 4, async c => {
+    let h = saved && saved.histOk && saved.histOk[c] && saved.hist && Array.isArray(saved.hist[c]) && saved.hist[c].length === K
+      ? Float64Array.from(saved.hist[c], v => (v > 0 ? v : NaN)) : null;
+    if (!h) {
+      h = new Float64Array(K).fill(NaN);
+      try {
+        await llBudget(20 + Math.ceil(K / 60));
+        for (const r of (await candleRows(c, '5m', LL.H0, LL.A - 1)) || []) { const j = Math.round((r.t - LL.H0) / (5 * MIN)); if (j >= 0 && j < K) h[j] = +r.c; }
+        if (tok === LL.tok) LL.histOk[c] = true;
+      } catch (e) { /* that name stays out of the warm-up */ }
+    } else LL.histOk[c] = true;
+    if (tok !== LL.tok) return;
+    LL.hist[c] = h; LL.warmed = ++done;
+    llDraw(true, 'mnq');
+  });
+  if (tok !== LL.tok) return;
+  LL.warming = false; LL.pre = null;
+  llDraw();
 }
 function llSaved(key, G0) { try { const j = JSON.parse(localStorage.getItem(LL_CACHE)); if (j && j.key === key && j.G0 === G0 && j.px) return j; } catch (e) { /* none */ } return null; }
 function llSave() {
-  if (!LL.key || LL.busy || !LL.loaded || LL.key !== NsbCme.key(Date.now())) return;
-  try { localStorage.setItem(LL_CACHE, JSON.stringify({ key: LL.key, G0: LL.G0, px: Object.fromEntries(Object.entries(LL.px).filter(([c]) => LL.ok[c]).map(([c, a]) => [c, Array.from(a, v => (v > 0 ? v : 0))])) })); }
+  if (!LL.key || LL.busy || LL.warming || !LL.loaded || LL.key !== NsbCme.key(Date.now())) return;
+  const keep = (src, okMap) => Object.fromEntries(Object.entries(src).filter(([c]) => okMap[c]).map(([c, a]) => [c, Array.from(a, v => (v > 0 ? v : 0))]));
+  try { localStorage.setItem(LL_CACHE, JSON.stringify({ key: LL.key, G0: LL.G0, px: keep(LL.px, LL.ok), hist: keep(LL.hist, LL.histOk), histOk: LL.histOk })); }
   catch (e) { /* full: Hyperliquid next time */ }
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') llSave(); });
 window.addEventListener('pagehide', llSave);
 setInterval(llSave, 5 * MIN);
-function llCandle(r) {  // a supporter's trade (the page's Hyperliquid stream): its minute's close, the line at once (calm)
+function llCandle(r) {  // a supporter's trade (the page's Hyperliquid stream): its minute's close, the lines at once (calm)
   const a = LL.px[r.s];
   if (!a) return;
   const j = Math.round((r.t - LL.G0) / MIN);
@@ -768,7 +810,7 @@ function llCandle(r) {  // a supporter's trade (the page's Hyperliquid stream): 
   calmLL();
 }
 const calmLL = NsbMacd.calm(() => {
-  llDraw(false);
+  llDraw(false, 'mnq');
   if (!hoverHeld() && Date.now() - liveTextAt > 1000) { liveTextAt = Date.now(); refreshText(); }
 }, 330);
 setInterval(async () => {  // every 10 minutes on today: the last 15 minutes again from Hyperliquid (any the stream missed)
@@ -786,14 +828,17 @@ setInterval(async () => {  // every 10 minutes on today: the last 15 minutes aga
   });
   if (tok === LL.tok) calmLL();
 }, 10 * MIN);
-function llDraw(text = true) {  // MNQ's lead / lag pane again (the Indicators view only) and, text: its label
-  const p = panels.left, pane = p && p.macd.ill;
-  if (!pane || !day) return;
-  if (paneMode === 'ind') { if (pane.update()) pane.sync(p.main.timeScale().getVisibleLogicalRange()); }
-  if (text && !hoverHeld()) pane.tag(undefined);
+function llDraw(text = true, which = null) {  // the lead / lag momentum panes again (the Indicators view only) and, text: their labels
+  if (!day) return;  // which: 'mnq' (the supporters' came in), 'baskets' (MNQ's price moved: theirs too), or all
+  for (const p of Object.values(panels)) {
+    const pane = p.macd.ill;
+    if (!pane || (which === 'mnq' && p.chartKey !== 'mnq') || (which === 'baskets' && p.chartKey === 'mnq')) continue;
+    if (paneMode === 'ind') { if (pane.update()) pane.sync(p.main.timeScale().getVisibleLogicalRange()); }
+    if (text && !hoverHeld()) pane.tag(undefined);
+  }
 }
 // the line, minute by minute from the CME open up to now (the forming minute's latest prices): null while loading, or for a day
-// it has none of
+// it has none of. pts: the Level line (the Groups page's gap, exactly); lr: the same in logs (the momentum's series), 0 at the open
 function llSeries() {
   if (!day || LL.busy || !LL.loaded || LL.key !== day.key || !(LL.beta > 0)) return null;
   const A = LL.A, last = Math.min(thisMinute(), A + (LL_SPAN - 1) * MIN), n = Math.round((last - A) / MIN) + 1;
@@ -829,76 +874,198 @@ function llSeries() {
       if (v > 0) prev = v;
     }
   }
-  const pts = new Float64Array(n).fill(NaN);
+  const pts = new Float64Array(n).fill(NaN), lr = new Float64Array(n).fill(NaN);
   let lvl = 0;
   for (let i = 0; i < n; i++) {
     if (cnt[i]) lvl += sum[i] / cnt[i];
-    if (!ok(m[i]) || !valN[i]) continue;
+    if (!ok(m[i])) continue;
+    lr[i] = (lvl / LL.beta - Math.log(m[i] / ref)) * ref;
+    if (!valN[i]) continue;
     const gap = (Math.exp(lvl) - 1) * 100 / LL.beta - (m[i] / ref - 1) * 100;  // % of MNQ's open
     pts[i] = gap * ref / 100;
   }
-  return { A, n, pts, upN, valN };
+  return { A, n, ref, pts, lr, upN, valN };
 }
-// the pane: one point per candle of the chart (the candle's last minute so far), the same face as PbrPane for the panel
-class LeadLagPane {
+// ---- the momentum: MACD 12/26 of the series on 5m / 15m / 30m candles (buckets from the CME open: 1380 minutes a day is a whole
+// number of each, so the days before line up too), each minute with its forming candle closing at that minute's value ----
+function llFeed(s, tf, t, v, A = LL.A) {  // one point into a line's state: a point in a new candle closes the last one into the EMAs
+  const b = Math.floor((t - A) / (tf * MIN));
+  if (s.b !== null && b !== s.b && ok(s.last)) {
+    s.e12 = ok(s.e12) ? s.e12 + (2 / 13) * (s.last - s.e12) : s.last;
+    s.e26 = ok(s.e26) ? s.e26 + (2 / 27) * (s.last - s.e26) : s.last;
+  }
+  s.b = b; s.last = v;
+}
+const llForm = (s, v) => (ok(s.e12) && ok(s.e26) ? (2 / 13 * v + 11 / 13 * s.e12) - (2 / 27 * v + 25 / 27 * s.e26) : NaN);
+function llPre(ref) {  // the warm-up, once a day: each line's EMAs after the 30 hours before the open
+  if (LL.pre && LL.pre.ref === ref) return LL.pre;
+  const K = LL_WARM / 5, coins = LL.coins.filter(c => LL.hist[c]);
+  if (!coins.length) return null;
+  const L = new Float64Array(K), prev = {};  // the supporters' log composite on the 5-minute candles, carried over quiet ones
+  let lvl = 0;
+  for (let k = 0; k < K; k++) {
+    let s = 0, c2 = 0;
+    for (const c of coins) { const x = LL.hist[c][k], v = x > 0 ? x : prev[c]; if (v > 0 && prev[c] > 0) { s += Math.log(v) - Math.log(prev[c]); c2++; } if (v > 0) prev[c] = v; }
+    if (c2) lvl += s / c2;
+    L[k] = lvl;
+  }
+  const Lend = L[K - 1], rows = day.price, st = {};  // (the last candle's close is the open's anchor: 0 there, as the day's series)
+  for (const tf of LL_TFS) st[tf] = { b: null, last: NaN, e12: NaN, e26: NaN };
+  let q = 0, mc = NaN;
+  for (let k = 0; k < K; k++) {
+    const t = LL.H0 + k * 5 * MIN + 4 * MIN;  // the candle's last minute; MNQ's close then (carried over its break and the weekend)
+    while (q < rows.length && rows[q].time <= t) { mc = rows[q].close; q++; }
+    if (!(mc > 0)) continue;
+    const v = ((L[k] - Lend) / LL.beta - Math.log(mc / ref)) * ref;
+    for (const tf of LL_TFS) llFeed(st[tf], tf, t, v);
+  }
+  return (LL.pre = { ref, st });
+}
+function llMom(S) {  // { 5, 15, 30: each minute's value } or null (loading, or warming up)
+  if (!S || LL.warming || !LL.coins.some(c => LL.histOk[c])) return null;
+  const pre = llPre(S.ref);
+  if (!pre) return null;
+  const out = {};
+  for (const tf of LL_TFS) {
+    const s = { ...pre.st[tf] }, a = new Float64Array(S.n).fill(NaN);
+    for (let i = 0; i < S.n; i++) { if (!ok(S.lr[i])) continue; llFeed(s, tf, S.A + i * MIN, S.lr[i]); a[i] = llForm(s, S.lr[i]); }
+    out[tf] = a;
+  }
+  return out;
+}
+// ---- the baskets' (owner 2/12/2026: "Each basket vs MNQ") ----------------------------------------------------------------------
+// the same series for a basket: its stocks' 1-minute log returns (carried over quiet minutes) averaged over the names with both
+// closes, / their beta, minus MNQ's log move, in MNQ points; minute by minute from 30 hours before the open (the page's own days
+// hold them: no extra loading) to now, the newest minute at the stocks' latest trades and MNQ's stream
+function llBars(c, t0, t1) {  // one stock's 1-minute bars over [t0, t1] from the page's loaded UTC days, in time order
+  const out = [];
+  for (let t = t0 - DAY; t <= t1 + DAY; t += DAY) { const d = dayCache.get(dayKey(t)), a = d && d.coins[c]; if (a) for (const b of a) if (b.t >= t0 - 60 * MIN && b.t <= t1) out.push(b); }
+  out.sort((x, y) => x.t - y.t);
+  return out;
+}
+function llMnqGrid(t0, N, A) {  // MNQ's close each minute from t0 (closed candles, the stream's forming one on top), carried; its open at A
+  const rows = day.price, cur = NsbLive.cur('MNQ'), m = new Float64Array(N).fill(NaN);
+  const top = rows.length ? rows[rows.length - 1].time : -Infinity, fm = cur && ok(cur.c) && cur.t > top ? cur : null;
+  let k = 0, lastC = NaN, ref = NaN;
+  for (let i = 0; i < N; i++) {
+    const t = t0 + i * MIN;
+    while (k < rows.length && rows[k].time <= t) { if (!(ref > 0) && rows[k].time >= A) ref = rows[k].open; lastC = rows[k].close; k++; }
+    if (fm && fm.t <= t) { if (!(ref > 0) && fm.t >= A) ref = fm.o; lastC = fm.c; }
+    m[i] = lastC;
+  }
+  if (!(ref > 0)) ref = lastC;  // (before MNQ's first candle of the day: its last price, for the scale only)
+  return ref > 0 ? { m, ref } : null;
+}
+function bkMom(list) {  // -> { A, n, M: { 5, 15, 30 }, beta } or null
+  if (!day || !list || !list.length) return null;
+  const betas = list.map(c => LL.betaOf[c]).filter(v => v > 0);
+  if (!betas.length) return null;  // (the review's betas not read yet)
+  const beta = betas.reduce((a, v) => a + v, 0) / betas.length;
+  const A = NsbCme.open(day.key), H0 = A - LL_WARM * MIN, last = Math.min(thisMinute(), A + (LL_SPAN - 1) * MIN);
+  if (last < A) return null;
+  const N = Math.round((last - H0) / MIN) + 1, n = Math.round((last - A) / MIN) + 1, g = llMnqGrid(H0, N, A);
+  if (!g) return null;
+  const sum = new Float64Array(N), cnt = new Int32Array(N);
+  for (const c of list) {
+    const bars = llBars(c, H0, last);
+    let j = 0, prev = NaN;
+    while (j < bars.length && bars[j].t < H0) { prev = bars[j].c; j++; }
+    for (let i = 0; i < N; i++) {
+      const t = H0 + i * MIN;
+      let v = prev;
+      while (j < bars.length && bars[j].t <= t) { v = bars[j].c; j++; }
+      if (v > 0 && prev > 0) { sum[i] += Math.log(v) - Math.log(prev); cnt[i]++; }
+      if (v > 0) prev = v;
+    }
+  }
+  const st = Object.fromEntries(LL_TFS.map(tf => [tf, { b: null, last: NaN, e12: NaN, e26: NaN }]));
+  const M = Object.fromEntries(LL_TFS.map(tf => [tf, new Float64Array(n).fill(NaN)]));
+  let lvl = 0;
+  const i0 = N - n;  // the open's minute on the grid
+  for (let i = 0; i < N; i++) {
+    if (cnt[i]) lvl += sum[i] / cnt[i];
+    if (!ok(g.m[i])) continue;
+    const t = H0 + i * MIN, v = (lvl / beta - Math.log(g.m[i] / g.ref)) * g.ref;
+    for (const tf of LL_TFS) { llFeed(st[tf], tf, t, v, A); if (i >= i0) M[tf][i - i0] = llForm(st[tf], v); }
+  }
+  return { A, n, M, beta };
+}
+function llMnqMom() {  // MNQ's section: its supporters' (the loader above)
+  const S = llSeries(), M = llMom(S);
+  return S && M ? { A: S.A, n: S.n, M, beta: LL.beta } : null;
+}
+function llWait() {  // MNQ's section, while its supporters load: what it waits for
+  const n = LL.coins.length;
+  if (LL.busy) return n ? `loading the ${n} supporters from Hyperliquid: ${LL.loaded} / ${n}…` : 'loading the supporters…';
+  if (LL.err) return LL.err;
+  if (LL.warming) return `warming up on the 30 hours before the open (the supporters' 5-minute candles): ${LL.warmed} / ${n}…`;
+  return '';
+}
+// the pane: one point per candle of the chart (the candle's last minute so far), the same face as PbrPane for the panel.
+// o: { el, tagEl, title, who (the group's name in the label), momOf() -> { A, n, M, beta } | null, wait() -> why nothing yet, options, bars, tf }
+class MomPane {
   constructor(o) {
     Object.assign(this, o);
-    this.store = new Map(); this.pts = [];
+    this.store = new Map(); this.pts = []; this.beta = NaN;
     const chart = this.chart = LightweightCharts.createChart(this.el, this.options);
     chart.applyOptions({ crosshair: { horzLine: { visible: false, labelVisible: false } } });  // as the MACD panes: the vertical line only
     const fmt = { type: 'price', precision: 1, minMove: 0.1 };
     const line = (color, extra) => chart.addLineSeries(Object.assign({ color, lineWidth: 2, priceFormat: fmt, priceLineVisible: false, lastValueVisible: NsbMacd.show.vals, crosshairMarkerVisible: false }, extra || {}));
     this.zero = line('#6b778a', { lineWidth: 1, lastValueVisible: false });  // the 0 line: solid, as MacdPane's
-    this.gap = line(LL_UP);
-    const b = this.valsBtn = document.createElement('button');  // L, as under the MACD panes: the line's value on the price scale
+    this.mom = Object.fromEntries([30, 15, 5].map(tf => [tf, line(LL_MTF[tf][0], { lineWidth: LL_W[tf] })]));  // (the fast line on top)
+    const b = this.valsBtn = document.createElement('button');  // L, as under the MACD panes: the lines' values on the price scale
     b.type = 'button'; b.className = 'nsb-vals'; b.textContent = 'L';
     b.addEventListener('dblclick', e => e.stopPropagation());
     b.addEventListener('click', e => { e.stopPropagation(); NsbMacd.toggle('vals'); });
     this.el.appendChild(b);
   }
   compute() {
-    const bars = this.bars(), S = llSeries(), tf = this.tf();
+    const bars = this.bars(), R = this.momOf(), tf = this.tf();
+    if (R) this.beta = R.beta;
     return bars.map(c => {
-      if (!S || c.time < S.A || c.time >= S.A + S.n * MIN) return { time: sec(c.time) };
-      const i = Math.min(S.n - 1, Math.round((c.time - S.A) / MIN) + tf - 1);
-      return ok(S.pts[i]) ? { time: sec(c.time), v: S.pts[i], up: S.upN[i], of: S.valN[i] } : { time: sec(c.time) };
+      if (!R || c.time < R.A || c.time >= R.A + R.n * MIN) return { time: sec(c.time) };
+      const i = Math.min(R.n - 1, Math.round((c.time - R.A) / MIN) + tf - 1), q = { time: sec(c.time) };
+      for (const k of LL_TFS) if (ok(R.M[k][i])) q['m' + k] = R.M[k][i];
+      return q;
     });
   }
   update() {  // true when it redrew everything (the panel lines it up with the price chart again), as PbrPane
     const pts = this.compute(), old = this.pts, n = pts.length, k = old.length;
-    const pt = p => p.v === undefined ? { time: p.time } : { time: p.time, value: p.v, color: p.v >= 0 ? LL_UP : LL_DN };
-    this.pts = pts; this.store = new Map(pts.filter(p => p.v !== undefined).map(p => [p.time, p]));
+    const mp = tf => p => { const v = p['m' + tf]; return v === undefined ? { time: p.time } : { time: p.time, value: v, color: v >= 0 ? LL_MTF[tf][0] : LL_MTF[tf][1] }; };
+    this.pts = pts; this.store = new Map(pts.filter(p => p.m15 !== undefined).map(p => [p.time, p]));
     let same = k > 0 && n >= k && n <= k + 1;
-    for (let i = 0; same && i < k - 1; i++) if (pts[i].time !== old[i].time || pts[i].v !== old[i].v) same = false;
+    for (let i = 0; same && i < k - 1; i++) { const a = pts[i], b = old[i]; if (a.time !== b.time || a.m5 !== b.m5 || a.m15 !== b.m15 || a.m30 !== b.m30) same = false; }
     if (same) {
-      for (let j = k - 1; j < n; j++) { const q = pts[j]; this.gap.update(pt(q)); this.zero.update({ time: q.time, value: 0 }); }
+      for (let j = k - 1; j < n; j++) { const q = pts[j]; for (const tf of LL_TFS) this.mom[tf].update(mp(tf)(q)); this.zero.update({ time: q.time, value: 0 }); }
       return false;
     }
-    this.gap.setData(pts.map(pt)); this.zero.setData(pts.map(q => ({ time: q.time, value: 0 })));
+    for (const tf of LL_TFS) this.mom[tf].setData(pts.map(mp(tf)));
+    this.zero.setData(pts.map(q => ({ time: q.time, value: 0 })));
     return true;
   }
   sync(range) { if (range) this.chart.timeScale().setVisibleLogicalRange(range); }
-  value(q) { return ok(q.v) ? q.v : 0; }
+  value(q) { return ok(q.m15) ? q.m15 : 0; }
   showLines() {
     const on = NsbMacd.show.vals;
-    this.gap.applyOptions({ lastValueVisible: on });
+    for (const s of Object.values(this.mom)) s.applyOptions({ lastValueVisible: on });
     this.valsBtn.classList.toggle('off', !on); this.valsBtn.setAttribute('aria-pressed', String(on));
     this.valsBtn.title = `L: the lines' values on the price scale, every pane (now ${on ? 'shown' : 'hidden'}): click to ${on ? 'hide' : 'show'} them`;
   }
   setScales() {} setLines() {}
-  tag(t) {  // the label: its name, and the value at the hovered candle (or the newest)
+  tag(t) {  // the label: its name, and the values at the hovered candle (or the newest)
     let q = t !== undefined ? this.store.get(t) : null;
     if (t === undefined) for (const x of this.store.values()) q = x;
-    const n = LL.coins.length;
+    const sg = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}`, who = this.who(), wait = this.wait();
     let body = '';
-    if (q) body = `<b style="color:${q.v >= 0 ? LL_UP : LL_DN}">${q.v > 0 ? '+' : q.v < 0 ? '−' : ''}${Math.abs(q.v).toFixed(1)} pts</b> supporters ${q.v >= 0 ? 'ahead of' : 'behind'} MNQ · ${q.up}/${q.of} above their open`;
-    else if (LL.busy) body = n ? `loading the ${n} supporters from Hyperliquid: ${LL.loaded} / ${n}…` : 'loading the supporters…';
-    else if (LL.err) body = LL.err;
-    else if (day && LL.key === day.key && t === undefined) body = 'no MNQ candle on this day yet';
+    if (q) body = LL_TFS.map(tf => q['m' + tf] === undefined ? `${tf}m –`
+        : `${tf}m <b style="color:${q['m' + tf] >= 0 ? LL_MTF[tf][0] : LL_MTF[tf][1]}">${sg(q['m' + tf])}</b>`).join(' · ')
+      + ` <span style="opacity:.7">${q.m15 >= 0 ? `${who} pulling ahead of MNQ` : `MNQ catching up with ${who}`} on 15m</span>`;
+    else if (wait) body = wait;
+    else if (day && t === undefined) body = !Object.keys(LL.betaOf).length ? "waiting for the review's betas (data/convergence/groups.json)" : 'no MNQ candle on this day yet';
     this.tagEl.innerHTML = `<span class="t-name"><b>${this.title}</b></span>` + (body ? `<span class="t-vals">${body}</span>` : '');
-    this.tagEl.title = `MNQ's lead / lag: its ${n} supporters (perps in step with MNQ, sync ≥ 0.84 over the ${LL.window} nights to ${LL.asof || '–'}; the Groups page's list), `
-      + `equal weight, % from their own opens ÷ their beta ${ok(LL.beta) ? LL.beta.toFixed(2) : '–'}, minus MNQ's % from its open, in MNQ points. Above 0 the supporters are ahead of MNQ, below 0 behind. `
-      + `The newest day of the strip, from the CME open. A reading aid, not a signal.`;
+    this.tagEl.title = `${this.title}: MACD 12/26 of (${who}, equal weight, ÷ their beta ${ok(this.beta) ? this.beta.toFixed(2) : '–'} to MNQ, minus MNQ), in MNQ points, `
+      + 'on 5m, 15m and 30m candles of the CME clock (the true 0 line), each moving every minute with its forming candle. Above 0 the group is pulling '
+      + `away from MNQ now, below 0 MNQ is catching up. Betas: the nightly review's (${LL.window} nights to ${LL.asof || '–'}). A reading aid, not a signal.`;
   }
 }
 class Panel {
@@ -915,7 +1082,7 @@ class Panel {
             <div class="bkrow"><button class="pick-btn" id="${key}-${k}-btn" type="button" aria-haspopup="dialog" aria-expanded="false"><b>${BASKETS[k]}</b><small id="${key}-${k}-sub"></small><span class="caret">▼</span></button><span class="bk-list" id="${key}-${k}-list"></span></div>
             ${pane(k)}</div>`;
     $('board').insertAdjacentHTML('beforeend', `
-      <section class="panel${this.indKeys.length < 3 ? ' ind2' : ''}" id="${key}">
+      <section class="panel" id="${key}">
         <div class="phead">
           <span class="pname" id="${key}-name"${chartKey === 'mnq' ? '' : ` title="${BASKETS[chartKey]}'s candles, on MNQ's candles"`}>${NAMES[chartKey]}</span><span class="pval" id="${key}-val">—</span><span class="pside">${side === 'right' ? '9m–1M' : '1m–15m'}</span>
           <span class="gk">Gate</span><span class="gw" id="${key}-gate">—</span>
@@ -964,7 +1131,9 @@ class Panel {
       bars: () => this.mainBars, tf: () => opt.tf, src: own,
       shade: i => (this.paneStates[chartKey] || [])[i] || null,
     });
-    if (this.indKeys.includes('ill')) this.macd.ill = new LeadLagPane({ el: $(`${key}-pill`), tagEl: $(`${key}-till`), title: 'MNQ lead / lag',
+    this.macd.ill = new MomPane({ el: $(`${key}-pill`), tagEl: $(`${key}-till`), title: `${NAMES[chartKey]} lead / lag momentum`,  // its lead / lag momentum (2/12/2026)
+      who: () => chartKey === 'mnq' ? 'the supporters' : BASKETS[chartKey],
+      momOf: () => chartKey === 'mnq' ? llMnqMom() : bkMom(PICKS[side][chartKey]), wait: () => chartKey === 'mnq' ? llWait() : '',
       options: options(false, false, ''), bars: () => this.mainBars, tf: () => opt.tf });
     this.macd.ipbr = new PbrPane({ el: $(`${key}-pipbr`), tagEl: $(`${key}-tipbr`), title: `${NAMES[chartKey]} RDX PBR`,
       options: options(false, false, ''), bars: () => this.mainBars, tf: () => opt.tf, src: own });
@@ -1391,7 +1560,7 @@ function showPanes(mode) {  // the Indicators or the Waves view (2/12/2026), dra
 }
 function buildControls() {
   seg($('paneSeg'), [['Indicators', 'ind'], ['Waves', 'waves']], paneMode, showPanes);
-  $('paneSeg').children[0].title = "The panes: each section's own MACD (12, 26) 1m / 5m / 7m / 9m, MNQ's lead / lag with its supporters (MNQ's section) and its RDX PBR (owner 2/12/2026)";
+  $('paneSeg').children[0].title = "The panes: each section's own MACD (12, 26) 1m / 5m / 7m / 9m, its lead / lag momentum against MNQ on 5m / 15m / 30m (MNQ's: its supporters'), and its RDX PBR (owner 2/12/2026)";
   $('paneSeg').children[1].title = 'The panes: the waves (EMA 8 − EMA 47 and EMA 21 − EMA 47): 5m to 15m under MNQ, with the 1m, 2m and 3m MACDs, and 30m to 1M under Basket 1 and Basket 2';
   $('tfs').innerHTML = TFS.map(m => `<option value="${m}"${m === opt.tf ? ' selected' : ''}>${m}m candles</option>`).join('');
   $('tfs').onchange = () => { opt.tf = +$('tfs').value; save('tf', opt.tf); render(true); };
@@ -1558,6 +1727,7 @@ function everyMinute() {  // 1.5 s past each minute (its last trades in): the mi
 function liveTick() {  // MNQ's newest candle at its latest price, between rebuilds, and (02/12/2026) its lines: its panes and its chart's EMAs
   for (const p of Object.values(panels)) { if (p.chartKey === 'mnq') mnqTick(p); else basketTick(p); }  // (the basket's in MNQ's new candle's place too)
   liveLines('mnq', false);  // (after the candles: the lines go on the candle just drawn)
+  llDraw(false, 'baskets');  // and the baskets' lead / lag momentum: MNQ is half of it (02/12/2026)
   if (!hoverHeld() && Date.now() - liveTextAt > 1000) { liveTextAt = Date.now(); refreshText(); }  // the header's price, a few times a second
 }
 function mnqForming() {  // MNQ's forming minute from the VPS's stream, drawn on top of the closed ones (the day is built without it)
