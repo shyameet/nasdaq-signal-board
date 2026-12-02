@@ -102,7 +102,7 @@
 <div class="status" id="status" aria-live="polite">Loading…</div>
 <main class="split">
   <section class="side" aria-label="MNQ">
-    <div class="ph"><b>MNQ</b> 1m · 5m EMA 8/21/47 coloured by their stack · shading = convergence · <span style="color:#2bb68a">▲</span><span style="color:#f0555f">▼</span> confirmed onset · <span style="color:#2196F3">▲</span><span style="color:#FF9800">▼</span> RDX PBR</div>
+    <div class="ph" title="Dashed lines: the price at each open - Globex 18:00 ET for the whole night; Tokyo 09:00 JST, London 08:00 London time and the US pre-market 04:00 ET for 3 hours each"><b>MNQ</b> 1m · 5m EMA 8/21/47 coloured by their stack · shading = convergence · <span style="color:#2bb68a">▲</span><span style="color:#f0555f">▼</span> confirmed onset · <span style="color:#2196F3">▲</span><span style="color:#FF9800">▼</span> RDX PBR · opens: <span style="color:#e8eef6">Globex</span> <span style="color:#ff80ab">Tokyo</span> <span style="color:#82b1ff">London</span> <span style="color:#ffd180">US pre</span></div>
     <div class="chart" id="Lp"><div class="legend" id="Lpl"></div></div>
     <div class="ph"><b>MNQ MACD</b> (12, 26) 1m <span class="k" style="background:#089981"></span>5m <span class="k" style="background:#2962ff"></span>7m <span class="k" style="background:#ffffff"></span>9m <span class="k" style="background:#b0bec5"></span>· each line its pair above / below 0</div>
     <div class="chart" id="Lm"><div class="legend" id="Lml"></div></div>
@@ -110,12 +110,12 @@
     <div class="chart" id="Lb"><div class="legend" id="Lbl"></div></div>
   </section>
   <section class="side" aria-label="Chip composite">
-    <div class="ph"><b>Chip composite</b> tonight's board, Hyperliquid perps · equal weight · 100 = Globex open · 5m EMA 8/21/47</div>
+    <div class="ph"><b>Chip composite</b> tonight's board: <span id="boardList">…</span> · Hyperliquid perps, equal weight, 100 = Globex open · 5m EMA 8/21/47 · <span style="color:#2196F3">▲</span><span style="color:#FF9800">▼</span> RDX PBR</div>
     <div class="chart" id="Rp"><div class="legend" id="Rpl"></div></div>
     <div class="ph"><b>Chip composite MACD</b> (12, 26) 1m · 5m · 7m · 9m, in %</div>
     <div class="chart" id="Rm"><div class="legend" id="Rml"></div></div>
-    <div class="ph"><b>Tonight's board</b> daily review · 10-night sync with MNQ</div>
-    <div class="card" id="card"></div>
+    <div class="ph"><b>Chip composite · RDX PBR</b> net change % · its average · pullback windows · trend zone ±0.157% (your ±16, matched to the chips)</div>
+    <div class="chart" id="Rb"><div class="legend" id="Rbl"></div></div>
   </section>
 </main>
 <div class="loading" id="loading" hidden></div>
@@ -124,7 +124,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const MIN = 60000, H = 3600000, DAY = 86400000, IST = 19800, API = 'https://api.hyperliquid.xyz/info';
-const PERP_WARM = 18 * H;          // the perps' warm-up before the Globex open (checked: the states equal the lab's)
+const PERP_WARM = 30 * H;          // the perps' warm-up before the Globex open (checked: states and chip PBR equal the lab's)
 const HL_KEEP = 4990 * MIN;        // Hyperliquid keeps the last 5000 one-minute candles of a market
 const C = { up: '#2bb68a', down: '#f0555f', grid: '#121821', text: '#7d899b', line: '#1c2430', bg: '#0a0d12' };
 const STACK = { up: '#00C853', down: '#FF1744', mixed: '#FFD600', deep: '#FF6D00' };          // the board's stack colours (macd.js)
@@ -149,8 +149,7 @@ const line = (ch, o) => ch.addLineSeries(Object.assign({ lineWidth: 2, priceLine
 const shadeOn = (ch, id, top, bottom) => { const s = ch.addHistogramSeries({ priceScaleId: id, priceLineVisible: false, lastValueVisible: false, base: 0 });
   ch.priceScale(id).applyOptions({ scaleMargins: { top: top || 0, bottom: bottom || 0 }, visible: false }); return s; };
 const pct = { type: 'price', precision: 3, minMove: 0.001 };
-const Lp = mk($('Lp')), Lm = mk($('Lm')), Lb = mk($('Lb')), Rp = mk($('Rp')), Rm = mk($('Rm'));
-const S = {
+const Lp = mk($('Lp')), Lm = mk($('Lm')), Lb = mk($('Lb')), Rp = mk($('Rp')), Rm = mk($('Rm')), Rb = mk($('Rb'));const S = {
   Lshade: shadeOn(Lp, 'shade'), Le: [line(Lp), line(Lp), line(Lp)],
   Lc: Lp.addCandlestickSeries({ upColor: C.up, downColor: C.down, borderVisible: false, wickUpColor: C.up, wickDownColor: C.down }),
   Lm: [1, 5, 7, 9].map(() => line(Lm, { priceFormat: pct })),
@@ -158,11 +157,24 @@ const S = {
   Rshade: shadeOn(Rp, 'shade'), Re: [line(Rp), line(Rp), line(Rp)],
   Rc: Rp.addCandlestickSeries({ upColor: C.up, downColor: C.down, borderVisible: false, wickUpColor: C.up, wickDownColor: C.down, priceFormat: pct }),
   Rm: [1, 5, 7, 9].map(() => line(Rm, { priceFormat: pct })),
+  Cpb: shadeOn(Rb, 'pb'), Ctr: shadeOn(Rb, 'tr', 0.9, 0), Cnc: line(Rb, { priceFormat: pct }), Cav: line(Rb, { priceFormat: pct }),
 };
-S.Lm[0].createPriceLine({ price: 0, color: 'rgba(232,238,246,.5)', lineWidth: 1, lineStyle: 0, axisLabelVisible: false });
+S.Cnc.createPriceLine({ price: 0, color: 'rgba(150,150,150,.6)', lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+// the open levels (owner 02/12: "mark each days open levels on both charts ... tokyo london US premarket ... for the first 3
+// hrs only ... the globex line will be for the full chart duration"): the price at each open, a dashed line from it
+const ukSummer = t => { const y = new Date(t).getUTCFullYear(), last = m => { const d = new Date(Date.UTC(y, m + 1, 0)); return Date.UTC(y, m, d.getUTCDate() - d.getUTCDay(), 1); }; return t >= last(2) && t < last(9); };
+const OPENS = [
+  { name: 'Globex', color: '#e8eef6', at: A => A, hours: null },                                    // 18:00 ET, the whole night
+  { name: 'Tokyo', color: '#ff80ab', at: A => Math.floor(A / DAY) * DAY + DAY, hours: 3 },          // 09:00 JST = 00:00 UTC
+  { name: 'London', color: '#82b1ff', at: (A, night) => { const t = Date.parse(night + 'T08:00:00Z'); return ukSummer(t) ? t - H : t; }, hours: 3 },   // 08:00 London
+  { name: 'US pre-market', color: '#ffd180', at: A => A + 10 * H, hours: 3 },                       // 04:00 ET
+];
+const openLine = ch => ch.addLineSeries({ lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+S.Lo = OPENS.map(o => openLine(Lp)); S.Ro = OPENS.map(o => openLine(Rp));
+OPENS.forEach((o, j) => { S.Lo[j].applyOptions({ color: o.color }); S.Ro[j].applyOptions({ color: o.color }); });S.Lm[0].createPriceLine({ price: 0, color: 'rgba(232,238,246,.5)', lineWidth: 1, lineStyle: 0, axisLabelVisible: false });
 S.Rm[0].createPriceLine({ price: 0, color: 'rgba(232,238,246,.5)', lineWidth: 1, lineStyle: 0, axisLabelVisible: false });
 S.Bnc.createPriceLine({ price: 0, color: 'rgba(150,150,150,.6)', lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
-for (const ch of [Lp, Lm, Rp]) ch.applyOptions({ timeScale: { visible: false } });
+for (const ch of [Lp, Lm, Rp, Rm]) ch.applyOptions({ timeScale: { visible: false } });
 
 // ---- data ----
 let BOARD = null, futDays = new Set(), CUR = null, view = null;   // view: the Globex minutes shown (indices into CUR.R)
@@ -209,6 +221,7 @@ async function loadNight(night, keepView) {
   const p0 = A - PERP_WARM, perps = {};
   await Promise.all(BOARD.members.map(async m => { perps[m.tk] = await perpCloses(m.coin, p0, end); }));
   CUR = { night, A, end, mnq, p0, perps, R: null };
+  if (liveNight(night)) mergeStream(end);   // the stream's snapshot may have come while the perps loaded
   compute(); draw(keepView); busy('');
 }
 function compute() {
@@ -230,8 +243,8 @@ async function liveStep() {   // 1.5 s past each minute: the minute just closed 
       for (let j = 1; j < grown.length; j++) if (isNaN(grown[j]) && !isNaN(grown[j - 1])) grown[j] = grown[j - 1];
       CUR.perps[m.tk] = grown;
     }));
-    mergeStream(end); CUR.end = end;
-    compute(); draw(true);
+    const got = mergeStream(end); CUR.end = end;
+    compute(); draw(got <= 5);   // a minute or two joins: keep the view; many at once (a late snapshot): the whole night
   } catch (e) { /* the next minute tries again */ }
 }
 function mergeStream(end) {   // the VPS stream's CLOSED MNQ minutes of tonight that the saved files do not have yet
@@ -250,7 +263,7 @@ function everyMinute() { setTimeout(() => { liveStep().finally(everyMinute); }, 
 // ---- drawing ----
 const tm = i => CUR.R.t[i] / 1000 + IST;
 function drawEmpty(night) {
-  for (const s of [S.Lshade, ...S.Le, S.Lc, ...S.Lm, S.Bpb, S.Btr, S.Bnc, S.Bav, S.Rshade, ...S.Re, S.Rc, ...S.Rm]) s.setData([]);
+  for (const s of [S.Lshade, ...S.Le, S.Lc, ...S.Lm, S.Bpb, S.Btr, S.Bnc, S.Bav, S.Rshade, ...S.Re, S.Rc, ...S.Rm, S.Cpb, S.Ctr, S.Cnc, S.Cav, ...S.Lo, ...S.Ro]) s.setData([]);
   $('status').innerHTML = `<span class="badge">GLOBEX NOT OPEN</span><span>The ${night} night opens at <b>18:00 ET</b> (${new Date(NsbCme.open(night) + IST * 1000).toISOString().slice(11, 16)} IST).</span>`;
 }
 function draw(keepView) {
@@ -273,12 +286,32 @@ function draw(keepView) {
   S.Btr.setData(V.map(i => P.trend[i] > 0 ? { time: tm(i), value: 1, color: 'rgba(34,139,34,.75)' } : P.trend[i] < 0 ? { time: tm(i), value: 1, color: 'rgba(220,20,60,.75)' } : { time: tm(i) }));
   S.Bnc.setData(V.map(i => ({ time: tm(i), value: P.nc[i], color: P.nc[i] >= 0 ? '#00E5FF' : '#FFEB3B' })));
   S.Bav.setData(V.map(i => ({ time: tm(i), value: P.avg[i], color: P.avg[i] > P.avg[i - 1] ? '#2962FF' : '#9C27B0' })));
+  const Q = R.cpbr;   // the chips' RDX PBR
+  S.Cpb.setData(V.map(i => Q.pbl[i] ? { time: tm(i), value: 1, color: 'rgba(30,144,255,.28)' } : Q.pbs[i] ? { time: tm(i), value: 1, color: 'rgba(255,69,0,.28)' } : { time: tm(i) }));
+  S.Ctr.setData(V.map(i => Q.trend[i] > 0 ? { time: tm(i), value: 1, color: 'rgba(34,139,34,.75)' } : Q.trend[i] < 0 ? { time: tm(i), value: 1, color: 'rgba(220,20,60,.75)' } : { time: tm(i) }));
+  S.Cnc.setData(V.map(i => ({ time: tm(i), value: Q.nc[i], color: Q.nc[i] >= 0 ? '#00E5FF' : '#FFEB3B' })));
+  S.Cav.setData(V.map(i => ({ time: tm(i), value: Q.avg[i], color: Q.avg[i] > Q.avg[i - 1] ? '#2962FF' : '#9C27B0' })));
   const inV = new Set(V);
   const conv = R.onsets.filter(o => o.lv === 'C' && inV.has(o.i)).map(o => ({ time: tm(o.i), position: o.d > 0 ? 'belowBar' : 'aboveBar', color: o.d > 0 ? C.up : C.down, shape: o.d > 0 ? 'arrowUp' : 'arrowDown' }));
   const pbr = V.filter(i => P.arrow[i]).map(i => ({ time: tm(i), position: P.arrow[i] > 0 ? 'belowBar' : 'aboveBar', color: P.arrow[i] > 0 ? '#2196F3' : '#FF9800', shape: P.arrow[i] > 0 ? 'arrowUp' : 'arrowDown', size: 1.4 }));
-  S.Lc.setMarkers(conv.concat(pbr).sort((a, b) => a.time - b.time)); S.Rc.setMarkers(conv);
-  if (!range) Lp.timeScale().fitContent();   // a new night (or the stream's snapshot): the whole night
-  else { const add = atEdge ? V.length - prevN : 0; Lp.timeScale().setVisibleLogicalRange({ from: range.from + add, to: range.to + add }); }   // at the right edge: follow the new minute
+  // the open lines: Globex for the whole night, Tokyo / London / US pre-market for 3 hours (or to the last minute so far)
+  const lastT = R.t[V[V.length - 1]];
+  OPENS.forEach((o, j) => {
+    const t0 = o.at(CUR.A, CUR.night), q = V.findIndex(i => R.t[i] >= t0);
+    if (q < 0 || t0 > lastT) { S.Lo[j].setData([]); S.Ro[j].setData([]); S.Lo[j].setMarkers([]); S.Ro[j].setMarkers([]); return; }
+    const t1 = Math.min(o.hours ? t0 + o.hours * H : Infinity, lastT), i0 = V[q];
+    const q1 = V.findIndex(i => R.t[i] >= t1), i1 = q1 < 0 ? V[V.length - 1] : V[q1];
+    const mv = CUR.mnq[i0].o, cv = q ? R.comp[V[q - 1]] : 100;            // the price at the open: the minute's open
+    const seg = v => i1 > i0 ? [{ time: tm(i0), value: v }, { time: tm(i1), value: v }] : [{ time: tm(i0), value: v }];
+    S.Lo[j].setData(seg(mv)); S.Ro[j].setData(seg(cv));
+    const mk = { time: tm(i0), position: 'inBar', color: o.color, shape: 'circle', size: 0.4, text: o.name };
+    S.Lo[j].setMarkers([mk]); S.Ro[j].setMarkers([mk]);
+  });
+  const cpbr = V.filter(i => Q.arrow[i]).map(i => ({ time: tm(i), position: Q.arrow[i] > 0 ? 'belowBar' : 'aboveBar', color: Q.arrow[i] > 0 ? '#2196F3' : '#FF9800', shape: Q.arrow[i] > 0 ? 'arrowUp' : 'arrowDown', size: 1.4 }));
+  S.Lc.setMarkers(conv.concat(pbr).sort((a, b) => a.time - b.time)); S.Rc.setMarkers(conv.concat(cpbr).sort((a, b) => a.time - b.time));
+  // every chart is set directly: through the sync, the other five would echo their own default 100-minute view back
+  if (!range) { fitAll(); requestAnimationFrame(fitAll); }   // a new night (or the stream's snapshot): the whole night
+  else { const add = atEdge ? V.length - prevN : 0; rangeAll({ from: range.from + add, to: range.to + add }); }   // at the right edge: follow the new minute
   show(V.length - 1);
 }
 const word = { A: ['long', 'CONFIRMED ▲'], a: ['dev-l', 'DEVELOPING ▲'], B: ['short', 'CONFIRMED ▼'], b: ['dev-s', 'DEVELOPING ▼'], '0': ['', 'COFFEE · stand aside'] };
@@ -293,20 +326,25 @@ function show(q) {
   $('Lbl').innerHTML = `net change <b>${sg(P.nc[i], 2)}%</b>  avg ${sg(P.avg[i], 2)}% (${P.avg[i] > P.avg[i - 1] ? 'rising' : 'falling'})  ·  zone ${P.trend[i] > 0 ? 'long' : P.trend[i] < 0 ? 'short' : 'inside ±16'}${P.pbl[i] ? '  ·  bull pullback window' : P.pbs[i] ? '  ·  bear pullback window' : ''}`;
   $('Rpl').innerHTML = `<b>Chips</b> ${f2(R.comp[i])} (${sg(R.comp[i] - 100, 2)}%)  ·  5m EMA 8 ${f2(ce[0])} 21 ${f2(ce[1])} 47 ${f2(ce[2])}  ·  stack <b style="color:${STACK[stackOf(...ce)]}">${stackOf(...ce)}</b>`;
   $('Rml').innerHTML = mac(R.cmPct) + ' %';
+  const Q = R.cpbr;
+  $('Rbl').innerHTML = `net change <b>${sg(Q.nc[i], 2)}%</b>  avg ${sg(Q.avg[i], 2)}% (${Q.avg[i] > Q.avg[i - 1] ? 'rising' : 'falling'})  ·  zone ${Q.trend[i] > 0 ? 'long' : Q.trend[i] < 0 ? 'short' : 'inside ±0.157%'}${Q.pbl[i] ? '  ·  bull pullback window' : Q.pbs[i] ? '  ·  bear pullback window' : ''}`;
   const open = CUR.mnq[view[0]].o;
   const fresh = Date.now() - R.t[view[view.length - 1]] < 3 * MIN, live = liveNight(CUR.night) && q === view.length - 1 && fresh;
   const stale = liveNight(CUR.night) && !fresh ? `<span style="color:var(--warn)">MNQ's newest minute is ${wall(R.t[view[view.length - 1]], etOff)} ET: waiting for the VPS stream</span>` : '';
   $('status').innerHTML = `<span class="badge ${st[0]}">${st[1]}</span><span><b>${wall(R.t[i], etOff)} ET</b> · ${wall(R.t[i], IST)} IST${live ? ' · <b>live</b>' : ''}</span>` +
     `<span>MNQ ${m.c > open ? 'above' : m.c < open ? 'below' : 'at'} its Globex open (${f2(open)}) by <b>${sg(m.c - open, 2)}</b> pts</span>` + stale +
     `<span>board weight on MNQ's side <b>${Math.round(R.W[i] * 100)}%</b></span>` +
-    `<span>tonight: <b>${R.onsets.filter(o => o.lv === 'C' && o.i >= view[0]).length}</b> confirmed onsets · RDX PBR <b>${view.filter(j => P.arrow[j]).length}</b> arrows</span>` +
+    `<span>tonight: <b>${R.onsets.filter(o => o.lv === 'C' && o.i >= view[0]).length}</b> confirmed onsets · RDX PBR <b>${view.filter(j => P.arrow[j]).length}</b> MNQ / <b>${view.filter(j => Q.arrow[j]).length}</b> chip arrows</span>` +
     `<span>weight ≥ 70%, developing = 7m + 9m, confirmed = all four: the lab's settings, not yet yours</span>` +
     `<span>a reference: no orders, no trades · <a href="https://www.tradingview.com/">Charts: TradingView Lightweight Charts™</a></span>`;
 }
 // all five charts move together and share one crosshair
 const CH = [{ c: Lp, s: () => S.Lc, v: i => CUR.mnq[i].c }, { c: Lm, s: () => S.Lm[0], v: i => CUR.R.mmPct[1][i] }, { c: Lb, s: () => S.Bnc, v: i => CUR.R.pbr.nc[i] },
-            { c: Rp, s: () => S.Rc, v: i => CUR.R.comp[i] }, { c: Rm, s: () => S.Rm[0], v: i => CUR.R.cmPct[1][i] }];
+            { c: Rp, s: () => S.Rc, v: i => CUR.R.comp[i] }, { c: Rm, s: () => S.Rm[0], v: i => CUR.R.cmPct[1][i] },
+            { c: Rb, s: () => S.Cnc, v: i => CUR.R.cpbr.nc[i] }];
 let lock = false, lockX = false;
+function fitAll() { lock = true; for (const y of CH) y.c.timeScale().fitContent(); lock = false; }
+function rangeAll(r) { lock = true; for (const y of CH) y.c.timeScale().setVisibleLogicalRange(r); lock = false; }
 for (const x of CH) {
   x.c.timeScale().subscribeVisibleLogicalRangeChange(r => { if (lock || !r) return; lock = true; for (const y of CH) if (y !== x) y.c.timeScale().setVisibleLogicalRange(r); lock = false; });
   x.c.subscribeCrosshairMove(p => {
@@ -321,13 +359,9 @@ function liveTick() {
   const cur = NsbLive.cur('MNQ'); if (!cur || cur.t < CUR.end) return;
   try { S.Lc.update({ time: cur.t / 1000 + IST, open: cur.o, high: cur.h, low: cur.l, close: cur.c }); } catch (e) { /* an older minute */ }
 }
-function card() {
-  const B = BOARD, chip = (r, cls) => `<span class="chip ${cls || ''}"><b>${r.tk}</b>${r.sync != null ? r.sync.toFixed(3) : '–'} · #${r.rank != null ? r.rank : '–'}</span>`;
-  $('card').innerHTML =
-    `<h4>Tonight, from the review of ${B.asof} (${B.window_nights} nights)</h4><div class="chips">${B.members.map(r => chip(r, 'in')).join('')}</div>` +
-    `<h4>Waiting to enter</h4><div class="chips">${(B.challengers || []).map(r => chip(r, 'wait')).join('') || '<span>none</span>'}</div>` +
-    `<h4>Swaps</h4><div class="log">${(B.log || []).slice(-8).reverse().map(l => `<div>${l.night}: ${l.out.join(', ')} out → ${l.inn.join(', ')} in</div>`).join('') || '<div>none yet</div>'}</div>` +
-    `<div>Rule: ${B.rule}. Score = the share of Globex minutes a perp's 1/5/7/9m MACD lines point the same way as MNQ's.</div>`;
+function card() {   // tonight's board: the full card moves to the Groups page; here, its ten names
+  $('boardList').textContent = BOARD.members.map(r => r.tk).join(' ');
+  $('boardList').title = `From the daily review of ${BOARD.asof} (${BOARD.window_nights}-night sync with MNQ)`;
 }
 async function boot() {
   BOARD = await getJSON('data/convergence/board.json'); card();

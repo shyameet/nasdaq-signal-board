@@ -69,14 +69,25 @@ function linregEnd(y, L) {
   }
   return o;
 }
-// RDX PBR on MNQ's 1-minute bars (his settings)
-function pbr(m, P = { fast: 1, slow: 63, sm: 6, zone: 16, lr: 27, e1: 27, e2: 34, look: 2 }) {
-  const n = m.length, c = new Float64Array(n), o = new Float64Array(n);
-  for (let i = 0; i < n; i++) { c[i] = m[i].c; o[i] = m[i].o; }
+// RDX PBR on MNQ's 1-minute bars (his settings: the trend zone is +-16 MNQ points)
+const PBR = { fast: 1, slow: 63, sm: 6, zone: 16, lr: 27, e1: 27, e2: 34, look: 2 };
+const CHIP_ZONE_PCT = 0.157;   // owner approved 02/12: his +-16 matched to the chips by time in zone (64% outside both)
+function pbr(m, P = PBR) {
+  const n = m.length, t = new Float64Array(n), c = new Float64Array(n), o = new Float64Array(n);
+  for (let i = 0; i < n; i++) { t[i] = m[i].t; c[i] = m[i].c; o[i] = m[i].o; }
+  return pbrCore(t, c, o, () => P.zone, P);
+}
+// on the chip composite's minute grid: its candle opens at the previous minute's close; zone = +-0.157% of its level
+function pbrChip(t, lvl, pct = CHIP_ZONE_PCT) {
+  const o = new Float64Array(lvl.length); for (let i = 0; i < lvl.length; i++) o[i] = i ? lvl[i - 1] : lvl[0];
+  return pbrCore(t, lvl, o, i => pct / 100 * lvl[i], PBR);
+}
+function pbrCore(t, c, o, zoneAt, P) {
+  const n = c.length;
   const ef = ema(c, P.fast), es = ema(c, P.slow), d = new Float64Array(n); for (let i = 0; i < n; i++) d[i] = ef[i] - es[i];
-  const osc = ema(d, P.sm), trend = new Int8Array(n); for (let i = 0; i < n; i++) trend[i] = osc[i] > P.zone ? 1 : osc[i] < -P.zone ? -1 : 0;
+  const osc = ema(d, P.sm), trend = new Int8Array(n); for (let i = 0; i < n; i++) { const z = zoneAt(i); trend[i] = osc[i] > z ? 1 : osc[i] < -z ? -1 : 0; }
   const nc = new Float64Array(n); let ref = c[0];
-  for (let i = 0; i < n; i++) { if (i && NsbCme.dayNo(m[i].t) !== NsbCme.dayNo(m[i - 1].t)) ref = c[i - 1]; nc[i] = (c[i] / ref - 1) * 100; }
+  for (let i = 0; i < n; i++) { if (i && NsbCme.dayNo(t[i]) !== NsbCme.dayNo(t[i - 1])) ref = c[i - 1]; nc[i] = (c[i] / ref - 1) * 100; }
   const avg = ema(ema(linregEnd(nc, P.lr), P.e1), P.e2);
   const pbl = new Uint8Array(n), pbs = new Uint8Array(n);
   for (let i = 1; i < n; i++) { pbl[i] = nc[i] < avg[i] && avg[i] > avg[i - 1] ? 1 : 0; pbs[i] = nc[i] > avg[i] && avg[i] < avg[i - 1] ? 1 : 0; }
@@ -143,9 +154,14 @@ function run(input) {
       if (fresh) out.push({ i, t: t[i], d: s[i], lv });
     }
     return out; };
+  // RDX PBR on the chips, on their own minute grid, read at MNQ's minutes
+  const G = pbrChip(gt, lvl), at = (arr, Cls) => Cls.from(pos, p => (p >= 0 ? arr[p] : 0));
+  const cpbr = { nc: at(G.nc, Float64Array), avg: at(G.avg, Float64Array), trend: at(G.trend, Int8Array), pbl: at(G.pbl, Uint8Array),
+                 pbs: at(G.pbs, Uint8Array), arrow: new Int8Array(n) };
+  for (let i = 0; i < n; i++) { const p = pos[i]; if (p >= 0 && G.arrow[p] && (i === 0 || pos[i - 1] !== p)) cpbr.arrow[i] = G.arrow[p]; }
   return { n, t, side, glob, mos, day, mm, mmPct, me, stack: st, comp: compLvl, ce, cstack: cst, cm, cmPct, W, dev, conf, c0, state,
-           onsets: onsets(conf, 'C').concat(onsets(dev, 'D')).sort((x, y) => x.i - y.i), c0onsets: onsets(c0, 'G'), pbr: pbr(m) };
+           onsets: onsets(conf, 'C').concat(onsets(dev, 'D')).sort((x, y) => x.i - y.i), c0onsets: onsets(c0, 'G'), pbr: pbr(m), cpbr };
 }
 
-window.NsbConv = { run, ema, forming, macd, composite, linregEnd, pbr, TFS, W_MIN, GLOBEX_MIN };
+window.NsbConv = { run, ema, forming, macd, composite, linregEnd, pbr, pbrChip, TFS, W_MIN, GLOBEX_MIN, CHIP_ZONE_PCT };
 })();
