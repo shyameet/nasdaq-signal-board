@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Nasdaq · MNQ · Indra Quant Signal Board</title>
-<meta name="description" content="The real MNQ future twice side by side, each with two baskets of your Nasdaq stocks and MNQ in three panes under it: the 1m to 15m lines on the left, the 30m to monthly waves on the right.">
+<meta name="description" content="Three charts side by side, MNQ, Basket 1 and Basket 2 of your Nasdaq stocks, each with MNQ and the two baskets in three panes under it: the 1m to 15m lines under MNQ, the 30m to monthly waves under the baskets.">
 <meta name="theme-color" content="#0a0d12">
 <link rel="stylesheet" href="appbar.css?v=2">  <!-- room for the status bar in the tablet app (owner 13/11/2026) -->
 <link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
@@ -45,7 +45,9 @@
      Waves tab the 1m, 2m and 3m MACDs again (the Entry lines), the right's MACD tab also the 4h, 1D, 1W and 1M MACDs, and on
      both sides the MNQ pane first, the baskets' under it. 18/11/2026 (owner): the shading, on both charts and every pane, only
      where MNQ, Basket 1 and Basket 2 all agree on both sides, each from its lines switched on, the MACDs too (on either tab),
-     a basket from its combined candles; the Gate words, chips and marks the same way.
+     a basket from its combined candles; the Gate words, chips and marks the same way. 2/12/2026 (owner): three sections side
+     by side, fixed: MNQ, Basket 1 and Basket 2 (the right's switch between the two baskets gone); both baskets' sections are
+     the right's as before (its panes, waves and MACDs), the shading and the gates unchanged.
      The Replay page's notes: one trading day at a time (from the CME open). Left: your stocks' composite; right: the Nasdaq-100 perp (XYZ100). Each
      has the same indicators (the RDX WIP gate, the 5m EMA 8/21/47, the Entry MACD and Trend waves panes; owner
      28/10/2026, Rahul's RDX WIP Trend). */
@@ -125,8 +127,10 @@
   .note.warn { color: var(--warn); }
 
   /* ---- the chart (owner 3/11/2026): MNQ on top, then the panes MNQ, Basket 1 and Basket 2 (MNQ's first since 5/11/2026) ---- */
-  .board { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, var(--lw, 1fr)) minmax(0, var(--rw, 1fr)); position: relative; }   /* left, and right with the long waves (4/11/2026) */
-  .panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .board { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, var(--c1, 1fr)) minmax(0, var(--c2, 1fr)) minmax(0, var(--c3, 1fr)); position: relative; }   /* MNQ, Basket 1 and Basket 2, the baskets' with the long waves (2/12/2026; two sides 4/11/2026) */
+  .panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; container-type: inline-size; }
+  /* three sections (2/12/2026): a section too narrow for its header's one line takes two (the other two gates had been cut off) */
+  @container (max-width: 960px) { .panel > .phead { flex-wrap: wrap; white-space: normal; row-gap: 3px; } .panel > .phead > .other { margin-left: 0; } }
   .panel + .panel { border-left: 1px solid var(--line-strong); }
   .pside { color: var(--faint); font: 600 10.5px var(--font-num); letter-spacing: .04em; }
   .phead { flex: none; display: flex; flex-wrap: nowrap; align-items: center; gap: 4px 10px; padding: 6px 10px; border-bottom: 1px solid var(--line); min-width: 0; overflow: hidden; white-space: nowrap; }   /* one tidy line (owner 24/10/2026) */
@@ -577,9 +581,12 @@ const SCALES_OF = { left: Object.fromEntries(MACDS_OF.left.map(m => [m, 'mc'])),
 // the MACD tab's: the 9m to 1h on the pane's own scale; the 4h and 1D on one of their own, the 1W and the 1M each on another
 // (their size flattened the others), as the right's waves; 0 stays in the middle of every scale
 const MACD_SCALES = { left: {}, right: { m240: 'hd', m1440: 'hd', m10080: 'wm', m43200: 'mo' } };
-// the right's chart (owner 5/11/2026: "on the right side give us the option to switch between the 2 baskets chart"): Basket 1 or
-// Basket 2, remembered in this browser; the left's is MNQ
-let rightChart = pref('rchart', 'b1') === 'b2' ? 'b2' : 'b1';
+// the three sections (owner 2/12/2026: "divide it into 3 parts. First is NQ, second basket 1 and basket 2 ... we don't have to
+// select between the basket 1 and 2 ... keep them static"): MNQ's chart on the left side's lines, then Basket 1's and Basket 2's
+// charts, each on the right side's (until then one chart there with a switch between the two baskets, 5/11/2026). Each section:
+// [the side whose lines, panes and gates it shows, the series its price chart shows]
+const SECTIONS = { left: ['left', 'mnq'], right: ['right', 'b1'], right2: ['right', 'b2'] };
+const KEYS = Object.keys(SECTIONS), sideOf = key => SECTIONS[key][0];
 // the panes' two tabs (owner 5/11/2026: "two more tabs inside the MNQ section ... one tab ... only the waves and ... the second ...
 // only the MACD"): Waves or MACD, remembered in this browser; the gate and the shading are the waves' and (18/11/2026) the
 // MACDs' switched on, on either tab (a MACD tab's lines on the pane's own price scale, its labels theirs)
@@ -605,10 +612,11 @@ function options(showTime, isMain, name) {
 }
 let driver = null;  // the side you are moving (pressed, scrolled or zoomed last): only its moves pass to the other
 class Panel {
-  constructor(side) {
-    const key = this.key = side, origin = CME_OPEN;
+  constructor(key) {  // key: the section (its elements' ids); this.sd: its side (the day's series, lines and gates it reads)
+    const [side, chartKey] = SECTIONS[key], origin = CME_OPEN;
+    this.key = key; this.sd = side;
     this.lines = linesOf(side);
-    this.chartKey = side === 'left' ? 'mnq' : rightChart;  // the series the price chart shows: MNQ, or the right's Basket 1 or 2
+    this.chartKey = chartKey;  // the series the price chart shows: MNQ, Basket 1 or Basket 2
     this.mainBars = []; this.mainStates = []; this.zoneStates = []; this.paneStates = {}; this.kinds = []; this.src = {}; this.srcs = {}; this.store = new Map(); this.emaPts = [];
     const pane = k => `<div class="pane" id="${key}-p${k}"><div class="tag mix" id="${key}-t${k}"></div></div>`;
     const cell = k => k === 'mnq' ? pane(k) : `<div class="cell">
@@ -617,8 +625,7 @@ class Panel {
     $('board').insertAdjacentHTML('beforeend', `
       <section class="panel" id="${key}">
         <div class="phead">
-          ${side === 'right' ? `<span class="seg" id="right-chart" role="group" aria-label="The chart">${['b1', 'b2'].map(k => `<button type="button" data-v="${k}" aria-pressed="${k === rightChart}" title="The chart: ${BASKETS[k]}'s candles (this side's ${BASKETS[k]}, on MNQ's candles)">${BASKETS[k]}</button>`).join('')}</span>`
-            : `<span class="pname" id="${key}-name">MNQ</span>`}<span class="pval" id="${key}-val">—</span><span class="pside">${side === 'right' ? '9m–1M' : '1m–15m'}</span>
+          <span class="pname" id="${key}-name"${chartKey === 'mnq' ? '' : ` title="${BASKETS[chartKey]}'s candles, on MNQ's candles"`}>${NAMES[chartKey]}</span><span class="pval" id="${key}-val">—</span><span class="pside">${side === 'right' ? '9m–1M' : '1m–15m'}</span>
           <span class="gk">Gate</span><span class="gw" id="${key}-gate">—</span>
           <span class="conds" id="${key}-conds"></span>
           <span class="warm" id="${key}-warm"></span>
@@ -629,8 +636,7 @@ class Panel {
           ${PANE_KEYS.map(cell).join('')}
         </div>
       </section>`);
-    if (side === 'right') for (const b of $('right-chart').children) b.onclick = () => showChart(b.dataset.v);
-    this.main = LightweightCharts.createChart($(`${key}-pmain`), options(true, true, ''));
+    this.main =LightweightCharts.createChart($(`${key}-pmain`), options(true, true, ''));
     NsbMacd.autoButton($(`${key}-pmain`), autoFit);  // the A button (owner 4/11/2026)
     // (no volume bars: owner 5/11/2026, "we don't need the volume bars")
     this.candles = this.main.addCandlestickSeries({ upColor: C.up, downColor: C.down, borderVisible: false, wickUpColor: C.up, wickDownColor: C.down });
@@ -643,9 +649,9 @@ class Panel {
     this.candles.attachPrimitive(new NsbMacd.Countdown(this.candles, () => { const b = this.mainBars[this.mainBars.length - 1];  // time left in the newest candle (as on TradingView)
       return b && { close: b.close, end: bucketEnd(b.time, opt.tf, origin), up: b.close >= b.open }; }));
     // (the left's id 'right': the MNQ chart's drawings from before 3/11/2026, when it was the right-hand chart, stay; a level
-    // or a time line shows on both charts, on the basket's at the same % from its price; the right's drawings are the basket
-    // shown's own, 5/11/2026)
-    this.drawing = NsbDraw.add({ days: 'cme', id: side === 'left' ? 'right' : () => 'mnq-' + this.chartKey, chart: this.main, series: this.candles, el: $(`${key}-pmain`), bars: () => this.mainBars,
+    // or a time line shows on both charts, on the basket's at the same % from its price; each basket chart's drawings are its
+    // own, 5/11/2026: 'mnq-b1' and 'mnq-b2', so each basket's section keeps the ones drawn while the switch showed it)
+    this.drawing = NsbDraw.add({ days: 'cme', id: side === 'left' ? 'right' : 'mnq-' + chartKey, chart: this.main, series: this.candles, el: $(`${key}-pmain`), bars: () => this.mainBars,
                   tf: () => opt.tf, fmt: v => num(v, 2) });
     this.macd = {};
     for (const k of PANE_KEYS) this.macd[k] = new MacdPane({
@@ -720,7 +726,7 @@ class Panel {
     }));
     for (const o of all) o.chart.timeScale().subscribeVisibleLogicalRangeChange(level);
   }
-  ser(k) { return day[this.key][k]; }  // this side's series: b1, b2 or mnq
+  ser(k) { return day[this.sd][k]; }  // this side's series: b1, b2 or mnq
   get side() { return day.mnq; }
   draw(full) {  // the whole strip
     const tf = opt.tf, o = CME_OPEN, live = day.d1 > Date.now();
@@ -746,12 +752,12 @@ class Panel {
     this.setEmas();
     for (const [k, p] of Object.entries(this.macd)) { p.digits = this.ser(k).macdDigits; p.update(); p.showLines(); }
     this.setMarkers();
-    this.main.applyOptions({ watermark: { text: `${NAMES[this.chartKey]} · ${tf}m${this.key === 'right' ? ' · 9m–1M' : ''}` } });
+    this.main.applyOptions({ watermark: { text: `${NAMES[this.chartKey]} · ${tf}m${this.sd === 'right' ? ' · 9m–1M' : ''}` } });
     if (this.zones.requestUpdate) this.zones.requestUpdate();
     for (const p of Object.values(this.macd)) p.sync(this.main.timeScale().getVisibleLogicalRange());
   }
   gateStates() {  // the candles' gates, the panes' shading and the marks' disagreements: at each draw, and again after a switch
-    const tf = opt.tf, o = CME_OPEN, side = this.key;
+    const tf = opt.tf, o = CME_OPEN, side = this.sd;
     const at = (states, b) => {  // a series' state at the candle's last finished minute (so far)
       for (let t = bucketEnd(b.time, tf, o) - MIN; t >= b.time; t -= MIN) { const s = states.get(t); if (s) return s; }
       return null;
@@ -802,26 +808,26 @@ class Panel {
     this.candles.setMarkers(m);
   }
   head(t) {  // the header at time t (ms, a minute) or at the day's end
-    const side = this.key, ser = this.ser(this.chartKey), at = t !== undefined ? t : mnqEnd() - MIN;  // ser: the chart's series
+    const side = this.sd, key = this.key, ser = this.ser(this.chartKey), at = t !== undefined ? t : mnqEnd() - MIN;  // ser: the chart's series
     const gateAt = s => { const g = gateOf(s, side); for (let k = at; k >= at - 5 * MIN; k -= MIN) { const x = g.get(k); if (x) return [x, k]; } return [null, null]; };
     const [st, k] = gateAt(ser);
     const newest = this.mainBars[this.mainBars.length - 1];
     const bar = newest && (t === undefined || t >= newest.time) ? newest  // as drawn (liveTick moves it), or the one hovered
       : [...(this.chartKey === 'mnq' ? day.price : this.mainBars)].reverse().find(b => b.time <= at);
-    $(`${side}-val`).textContent = bar ? num(bar.close, ser.digits || 2) : '—';
-    $(`${side}-gate`).className = 'gw ' + kind(st); $(`${side}-gate`).textContent = st ? WORD[st] : '—';
-    $(`${side}-conds`).innerHTML = k !== null ? NsbGate.chips(ser.run.sig, ser.swing || null, [...LONG_OF[side], ...GATE_MACDS[side].long], k, TREND_OF[side], GATE_MACDS[side].engine) : '';  // one chip per timeframe with a line on
+    $(`${key}-val`).textContent = bar ? num(bar.close, ser.digits || 2) : '—';
+    $(`${key}-gate`).className = 'gw ' + kind(st); $(`${key}-gate`).textContent = st ? WORD[st] : '—';
+    $(`${key}-conds`).innerHTML = k !== null ? NsbGate.chips(ser.run.sig, ser.swing || null, [...LONG_OF[side], ...GATE_MACDS[side].long], k, TREND_OF[side], GATE_MACDS[side].engine) : '';  // one chip per timeframe with a line on
     for (const b of PANE_KEYS) {  // the other two series' gates (the chart's own is the one above)
-      $(`${side}-${b}-og`).hidden = b === this.chartKey;
+      $(`${key}-${b}-og`).hidden = b === this.chartKey;
       if (b === this.chartKey) continue;
-      const [bs] = gateAt(this.ser(b)), el = $(`${side}-${b}-gate`);
+      const [bs] = gateAt(this.ser(b)), el = $(`${key}-${b}-gate`);
       el.className = 'gw ' + kind(bs); el.textContent = bs ? WORD[bs] : '—';
     }
     const from = day.price.length ? day.price[0].time : day.d0;  // from MNQ's first candle in the strip, not the strip's start (a weekend or its break may come first)
     const firstState = this.firstState;
     const warm = firstState > from + MIN && firstState < Infinity ? `warming up until ${hhmm(firstState)}`
       : firstState === Infinity ? 'not enough data for the indicators' : '';
-    $(`${side}-warm`).textContent = [weekend(at) ? 'CME closed – weekend' : '', warm].filter(Boolean).join(' · ');
+    $(`${key}-warm`).textContent = [weekend(at) ? 'CME closed – weekend' : '', warm].filter(Boolean).join(' · ');
   }
   tags(t) {  // the chart labels (t: candle time in seconds, or the newest candle)
     const b = t !== undefined ? this.store.get(t) : this.mainBars.length ? { ...this.mainBars[this.mainBars.length - 1], state: this.mainStates[this.mainStates.length - 1], both: this.zoneStates[this.zoneStates.length - 1] } : null;
@@ -893,27 +899,13 @@ function basketTick(p) {
   const T = thisMinute();
   if (bucketStart(T, opt.tf, CME_OPEN) !== lb.time || last.time > lb.time) return;
   let c = 0;
-  for (const [coin, k] of Object.entries(composite(PICKS[p.key][p.chartKey]))) { const px = lastClose(coin, T); if (!ok(px)) return; c += k * px; }
+  for (const [coin, k] of Object.entries(composite(PICKS[p.sd][p.chartKey]))) { const px = lastClose(coin, T); if (!ok(px)) return; c += k * px; }
   if (last.time === lb.time) { last.close = c; last.high = Math.max(last.high, c); last.low = Math.min(last.low, c); }
   else bars.push({ time: lb.time, open: last.close, high: Math.max(last.close, c), low: Math.min(last.close, c), close: c, volume: 0 });
   const b = bars[bars.length - 1];
   p.candles.update({ time: sec(b.time), open: b.open, high: b.high, low: b.low, close: b.close });
   const s = p.store.get(sec(b.time));
   if (s) Object.assign(s, { close: b.close, high: b.high, low: b.low }); else p.store.set(sec(b.time), { ...b, state: null });
-}
-// the right's chart switched to the other basket: drawn at once, the view kept (no rebuild: both baskets are worked out)
-function showChart(k) {
-  const p = panels.right;
-  if (!p || k === p.chartKey) return;
-  rightChart = p.chartKey = k; save('rchart', k);
-  for (const b of $('right-chart').children) b.setAttribute('aria-pressed', String(b.dataset.v === k));
-  if (!day) return;
-  const r = p.main.timeScale().getVisibleLogicalRange();
-  p.main.priceScale('right').applyOptions({ autoScale: true });  // the other basket's prices, top to bottom
-  syncing = true;
-  try { p.draw(false); if (r) p.main.timeScale().setVisibleLogicalRange(r); } finally { syncing = false; }
-  NsbDraw.redraw();  // its own drawings
-  refreshText();
 }
 let syncing = false;
 function timeAt(bars, x) {  // candle position (fractional, may lie past either end) -> time
@@ -1043,15 +1035,15 @@ function showPanes(mode) {  // the Waves or the MACD tab: the panes' lines, draw
   if (mode === paneMode) return;
   paneMode = mode; save('panes', mode);
   for (const p of Object.values(panels)) {
-    p.lines = linesOf(p.key);
-    for (const pane of Object.values(p.macd)) { pane.scales = scalesOf(p.key); pane.setScales(); pane.setLines(p.lines); }
+    p.lines = linesOf(p.sd);
+    for (const pane of Object.values(p.macd)) { pane.scales = scalesOf(p.sd); pane.setScales(); pane.setLines(p.lines); }
   }
   if (day) render(false);
 }
 function buildControls() {
   seg($('paneSeg'), [['Waves', 'waves'], ['MACD', 'macd']], paneMode, showPanes);
-  $('paneSeg').children[0].title = 'The panes: the waves (EMA 8 − EMA 47 and EMA 21 − EMA 47): 5m to 15m on the left, with the 1m, 2m and 3m MACDs, and 30m to 1M on the right';
-  $('paneSeg').children[1].title = 'The panes: the MACDs (12, 26) with their signal lines: 1m to 7m on the left, 9m to 1M on the right';
+  $('paneSeg').children[0].title = 'The panes: the waves (EMA 8 − EMA 47 and EMA 21 − EMA 47): 5m to 15m under MNQ, with the 1m, 2m and 3m MACDs, and 30m to 1M under Basket 1 and Basket 2';
+  $('paneSeg').children[1].title = 'The panes: the MACDs (12, 26) with their signal lines: 1m to 7m under MNQ, 9m to 1M under Basket 1 and Basket 2';
   $('tfs').innerHTML = TFS.map(m => `<option value="${m}"${m === opt.tf ? ' selected' : ''}>${m}m candles</option>`).join('');
   $('tfs').onchange = () => { opt.tf = +$('tfs').value; save('tf', opt.tf); render(true); };
   dayPick = DayPick($('dayPick'), { onPick: k => openDay(k), title: 'Trading day (from the CME open, 17:00 Chicago: 03:30 IST, 04:30 IST in its winter time)' });  // (no signal rules on this page)
@@ -1202,12 +1194,11 @@ function liveCandle(r) {
   if (!d || d.complete || d.partial || !Array.isArray(d.coins[r.s])) return;  // a day not loaded (the next build fetches it whole), or still waiting for Hyperliquid's minutes (fillIn: a live minute past a gap would hide it)
   const a = d.coins[r.s];
   if (a.length && a[a.length - 1].t === b.t) a[a.length - 1] = b; else if (!a.length || b.t > a[a.length - 1].t) a.push(b);  // (the panes take it at the minute's close)
-  // the basket chart's newest candle moves with its stocks' trades (owner 25/10/2026: "real time")
-  const p = panels.right;
-  if (p && p.chartKey !== 'mnq' && b.t === thisMinute() && PICKS.right[p.chartKey].includes(r.s)) {
-    calmBasket(p);
-    if (!hoverHeld() && Date.now() - liveTextAt > 1000) { liveTextAt = Date.now(); refreshText(); }
-  }
+  // each basket chart's newest candle moves with its stocks' trades (owner 25/10/2026: "real time")
+  if (b.t !== thisMinute()) return;
+  let moved = false;
+  for (const p of Object.values(panels)) if (p.chartKey !== 'mnq' && PICKS[p.sd][p.chartKey].includes(r.s)) { calmBasket(p); moved = true; }  // (calm: each chart its own)
+  if (moved && !hoverHeld() && Date.now() - liveTextAt > 1000) { liveTextAt = Date.now(); refreshText(); }
 }
 function everyMinute() {  // 1.5 s past each minute (its last trades in): the minute just closed joins the charts
   clearTimeout(liveTimer);
@@ -1349,46 +1340,46 @@ const loading = text => {
 // nsb.mnq.r.basket1 / nsb.mnq.r.basket2, stay stored but are no longer read.) ------------------------------------------
 const SEL_KEY = 'nsb.div.stocks';
 const PICK_KEY = { left: { b1: SEL_KEY, b2: 'nsb.mnq.basket2' }, right: { b1: SEL_KEY, b2: 'nsb.mnq.basket2' } };
-const SIDE_NAME = { left: 'Left', right: 'Right' };
+const SIDE_NAME = { left: 'MNQ', right: 'Basket 1', right2: 'Basket 2' };  // the sections (2/12/2026)
 function savedSelection(side, k) { try { const a = JSON.parse(localStorage.getItem(PICK_KEY[side][k])); return Array.isArray(a) ? a : null; } catch (e) { return null; } }
 function setPick(side, k, list) {
   const pick = Array.isArray(list) ? ALL.filter(c => list.includes(c)) : [];
   PICKS[side][k] = pick.length ? pick : DEFAULTS[k]();
 }
-function showPicks() {  // each basket's button and row: its stocks
-  for (const side of SIDES) for (const k of ['b1', 'b2']) {
-    const btn = $(`${side}-${k}-btn`), list = PICKS[side][k];
-    $(`${side}-${k}-sub`).textContent = pickName(list);
-    $(`${side}-${k}-list`).textContent = list.map(tk).join(' ');
-    btn.title = `${SIDE_NAME[side]} · ${BASKETS[k]}: ${list.map(tk).join(', ')}. Click to choose its stocks`;
+function showPicks() {  // each section's basket buttons and rows: their stocks
+  for (const key of KEYS) for (const k of ['b1', 'b2']) {
+    const btn = $(`${key}-${k}-btn`), list = PICKS[sideOf(key)][k];
+    $(`${key}-${k}-sub`).textContent = pickName(list);
+    $(`${key}-${k}-list`).textContent = list.map(tk).join(' ');
+    btn.title = `${SIDE_NAME[key]} section · ${BASKETS[k]}: ${list.map(tk).join(', ')}. Click to choose its stocks`;
     btn.classList.toggle('custom', list.join() !== DEFAULTS[k]().join());
   }
 }
-let draft = new Set(), picking = false, which = ['left', 'b1'];  // which: [side, basket] whose picker is open
+let draft = new Set(), picking = false, which = ['left', 'b1'];  // which: [section, basket] whose picker is open
 function renderPick() {
   const members = BASKET.members, total = draft.size;  // each picked stock counts equally
   $('stocks').innerHTML = ALL.map(c => `<li class="${draft.has(c) ? 'on' : ''}"><label><input type="checkbox" data-c="${c}"${draft.has(c) ? ' checked' : ''}>`
     + `<span class="tk">${tk(c)}</span><span class="co">${members[c].company}</span>`
     + `<span class="wt">${draft.has(c) ? (100 / total).toFixed(1) + '%' : '—'}</span></label></li>`).join('');
   for (const box of $('stocks').querySelectorAll('input')) box.onchange = () => { if (box.checked) draft.add(box.dataset.c); else draft.delete(box.dataset.c); renderPick(); };
-  const list = ALL.filter(c => draft.has(c)), changed = list.join() !== PICKS[which[0]][which[1]].join();
+  const list = ALL.filter(c => draft.has(c)), changed = list.join() !== PICKS[sideOf(which[0])][which[1]].join();
   $('pickMsg').textContent = !list.length ? 'Pick at least one stock' : `${list.length} selected`;
   $('pickMsg').className = 'msg' + (list.length ? '' : ' warn');
   $('pickGo').disabled = !list.length || !changed || picking;
 }
-function openPick(side, k) {  // the picker of that side's basket; openPick(null): closed
+function openPick(key, k) {  // the picker of that section's basket; openPick(null): closed
   const pop = $('pickPop');
-  for (const s2 of SIDES) for (const b of ['b1', 'b2']) $(`${s2}-${b}-btn`).setAttribute('aria-expanded', String(s2 === side && b === k));
-  pop.hidden = !side;
-  if (!side) return;
-  which = [side, k]; draft = new Set(PICKS[side][k]);
-  $('pickTitle').textContent = `${SIDE_NAME[side]} · ${BASKETS[k]}: choose its stocks`;
+  for (const s2 of KEYS) for (const b of ['b1', 'b2']) $(`${s2}-${b}-btn`).setAttribute('aria-expanded', String(s2 === key && b === k));
+  pop.hidden = !key;
+  if (!key) return;
+  which = [key, k]; draft = new Set(PICKS[sideOf(key)][k]);
+  $('pickTitle').textContent = `${BASKETS[k]}: choose its stocks`;
   $('pickText').textContent = 'Pick any of them (even just one). Each counts equally, and the basket\'s gate is LONG (or SHORT) only when every one you pick is. '
-    + `Both sides use this pick${k === 'b1' ? ', and the other pages use Basket 1\'s too' : ''}.`;
+    + `All three sections use this pick${k === 'b1' ? ', and the other pages use Basket 1\'s too' : ''}.`;
   renderPick();
   // under the button, or over it (a Basket 2 row sits low on the screen); where it fits on neither side, from the top of the
   // screen, over the button, so the whole list and Apply show
-  const r = $(`${side}-${k}-btn`).getBoundingClientRect(), w = Math.min(360, innerWidth - 24), s = pop.style;
+  const r = $(`${key}-${k}-btn`).getBoundingClientRect(), w = Math.min(360, innerWidth - 24), s = pop.style;
   Object.assign(s, { left: `${Math.round(Math.max(12, Math.min(r.left, innerWidth - w - 12)))}px`, top: '0px', bottom: 'auto', maxHeight: 'none', overflowY: 'auto' });
   const need = pop.offsetHeight, below = innerHeight - r.bottom - 20, above = r.top - 20;
   if (below >= need) s.top = `${Math.round(r.bottom + 8)}px`;
@@ -1396,7 +1387,7 @@ function openPick(side, k) {  // the picker of that side's basket; openPick(null
   else { s.top = '12px'; s.maxHeight = `${innerHeight - 24}px`; }
 }
 async function applyPick() {
-  const [side, k] = which, list = ALL.filter(c => draft.has(c));
+  const [k, side] = [which[1], sideOf(which[0])], list = ALL.filter(c => draft.has(c));
   if (!list.length || picking) return;
   picking = true;
   const before = PICKS[side][k], key = PICK_KEY[side][k];
@@ -1416,37 +1407,48 @@ function buildPicker() {
   const presets = [['Top 5', top(5)], ['Top 6', top(6)], ['Top 8', top(8)], [`Default ${DEFAULT().length}`, DEFAULT()], [`Chips ${DEFAULTS.b2().length}`, DEFAULTS.b2()], [`All ${ALL.length}`, ALL], ['None', []]];
   $('presets').innerHTML = presets.map(([name], i) => `<button type="button" data-i="${i}">${name}</button>`).join('');
   for (const b of $('presets').children) b.onclick = () => { draft = new Set(presets[b.dataset.i][1]); renderPick(); };
-  for (const side of SIDES) for (const k of ['b1', 'b2'])
-    $(`${side}-${k}-btn`).onclick = () => { if (!$('pickPop').hidden && which[0] === side && which[1] === k) openPick(null); else openPick(side, k); };
+  for (const key of KEYS) for (const k of ['b1', 'b2'])
+    $(`${key}-${k}-btn`).onclick = () => { if (!$('pickPop').hidden && which[0] === key && which[1] === k) openPick(null); else openPick(key, k); };
   $('pickCancel').onclick = () => openPick(null);
   $('pickGo').onclick = applyPick;
   document.addEventListener('mousedown', e => { if (!$('pickPop').hidden && !$('pickPop').contains(e.target) && !e.target.closest('.bkrow .pick-btn')) openPick(null); });
 }
 
-// ---- the two charts' widths (owner 5/11/2026: "move the charts left to right", as on the India and Commodities tabs): drag the
-// line between them, remembered in this browser; double-click it: half and half. One under the other (a narrow screen): no line
+// ---- the charts' widths (owner 5/11/2026: "move the charts left to right", as on the India and Commodities tabs): drag a line
+// between two of them, remembered in this browser; double-click one: a third each. Three sections since 2/12/2026 (two lines;
+// the two-chart width, 'split.col', is not read). One under the other (a narrow screen): no lines
+const THIRDS = [1 / 3, 2 / 3];
+let edges = THIRDS.slice();  // where the two lines are, as fractions of the board's width
 function buildSplit() {
-  const col = document.createElement('div');
-  col.className = 'split'; col.title = 'Drag to size the two charts (double-click: half and half)';
-  $('board').append(col);
-  col.addEventListener('pointerdown', e => {
-    e.preventDefault(); e.stopPropagation();
-    try { col.setPointerCapture(e.pointerId); } catch (err) {}
-    col.classList.add('on'); document.body.classList.add('dragging');
-    const move = ev => { const r = $('board').getBoundingClientRect(); setSplit((ev.clientX - r.left) / r.width); };
-    const up = () => { col.removeEventListener('pointermove', move); col.classList.remove('on'); document.body.classList.remove('dragging'); };
-    col.addEventListener('pointermove', move);
-    col.addEventListener('pointerup', up, { once: true });
-    col.addEventListener('pointercancel', up, { once: true });
-  });
-  col.addEventListener('dblclick', e => { e.stopPropagation(); setSplit(0.5); });
-  setSplit(pref('split.col', 0.5), false);
+  for (const [i] of THIRDS.entries()) {
+    const col = document.createElement('div');
+    col.className = 'split'; col.title = 'Drag to size the charts (double-click: a third each)';
+    $('board').append(col);
+    col.addEventListener('pointerdown', e => {
+      e.preventDefault(); e.stopPropagation();
+      try { col.setPointerCapture(e.pointerId); } catch (err) {}
+      col.classList.add('on'); document.body.classList.add('dragging');
+      const move = ev => { const r = $('board').getBoundingClientRect(), f = edges.slice(); f[i] = (ev.clientX - r.left) / r.width; setSplit(f, i); };
+      const up = () => { col.removeEventListener('pointermove', move); col.classList.remove('on'); document.body.classList.remove('dragging'); };
+      col.addEventListener('pointermove', move);
+      col.addEventListener('pointerup', up, { once: true });
+      col.addEventListener('pointercancel', up, { once: true });
+    });
+    col.addEventListener('dblclick', e => { e.stopPropagation(); setSplit(THIRDS); });
+  }
+  setSplit(pref('split.cols3', THIRDS), -1, false);
 }
-function setSplit(f, keep = true) {  // the left chart's share of the width (each keeps a fifth at least)
-  f = Math.min(0.8, Math.max(0.2, +f || 0.5));
-  $('board').style.setProperty('--lw', `${f * 100}fr`); $('board').style.setProperty('--rw', `${(1 - f) * 100}fr`);
-  $('board').querySelector(':scope > .split').style.left = `${f * 100}%`;
-  if (keep) save('split.col', f);
+function setSplit(f, moved = -1, keep = true) {  // moved: the line being dragged (-1: both); every chart keeps 15% of the width
+  f = Array.isArray(f) && f.length === 2 && f.every(x => Number.isFinite(+x)) ? f.map(Number) : THIRDS.slice();
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  if (moved === 0) f[0] = clamp(f[0], 0.15, f[1] - 0.15);  // (the other line stays)
+  else if (moved === 1) f[1] = clamp(f[1], f[0] + 0.15, 0.85);
+  else { f[0] = clamp(f[0], 0.15, 0.7); f[1] = clamp(f[1], f[0] + 0.15, 0.85); }
+  edges = f;
+  const w = [f[0], f[1] - f[0], 1 - f[1]];
+  w.forEach((x, i) => $('board').style.setProperty(`--c${i + 1}`, `${x * 100}fr`));
+  for (const [i, el] of [...$('board').querySelectorAll(':scope > .split')].entries()) el.style.left = `${f[i] * 100}%`;
+  if (keep) save('split.cols3', f);
 }
 
 // ---- start ---------------------------------------------------------------------------------------------------
@@ -1471,7 +1473,7 @@ NsbMacd.onToggle(() => { for (const p of Object.values(panels)) { if (day) { p.g
     try { const a = JSON.parse(localStorage.getItem('nsb.draw.mnq') || '[]');
           if (Array.isArray(a) && a.some(d => d && d.src === 'mnq2')) localStorage.setItem('nsb.draw.mnq', JSON.stringify(a.map(d => d && d.src === 'mnq2' ? { ...d, src: 'right' } : d))); } catch (e) {}
     NsbDraw.setup({ key: 'nsb.draw.mnq', when });
-    for (const side of SIDES) panels[side] = new Panel(side);
+    for (const key of KEYS) panels[key] = new Panel(key);  // MNQ, Basket 1, Basket 2 (2/12/2026)
     buildSplit();
     showPicks(); buildPicker();
     await streamReady;
