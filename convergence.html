@@ -375,16 +375,17 @@ const word = { A: ['long', 'CONFIRMED ▲'], a: ['dev-l', 'DEVELOPING ▲'], B: 
 function wall(t, off) { const d = new Date(t + MIN + off * 1000); return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); }
 function show(q) {
   const R = CUR.R, i = view[q], P = R.pbr; if (i == null) return;
-  const e = R.me.map(a => a[i]), ce = R.ce.map(a => a[i]), st = word[R.state[i]] || ['', '–'], m = CUR.rows[i];
+  const si = CUR.rows !== CUR.mnq && i === CUR.rows.length - 1 && q > 0 ? view[q - 1] : i;   // a forming minute: the states of the last closed one
+  const e = R.me.map(a => a[i]), ce = R.ce.map(a => a[i]), st = word[R.state[si]] || ['', '–'], m = CUR.rows[i];
   const etOff = (NsbCme.open(CUR.night) % DAY === 23 * H ? -5 : -4) * 3600;
   const mac = arr => [1, 5, 7, 9].map(tf => `<span style="color:${TP[tf][arr[tf][i] >= 0 ? 0 : 1]}">${tf}m ${sg(arr[tf][i], 3)}</span>`).join('  ');
   $('Lpl').innerHTML = `<b>MNQ</b> O ${f2(m.o)} H ${f2(m.h)} L ${f2(m.l)} C <b>${f2(m.c)}</b>  ·  5m EMA 8 ${f2(e[0])} 21 ${f2(e[1])} 47 ${f2(e[2])}  ·  stack <b style="color:${STACK[stackOf(...e)]}">${stackOf(...e)}</b>`;
   $('Lml').innerHTML = mac(R.mmPct) + ' %';
-  $('Lbl').innerHTML = `net change <b>${sg(P.nc[i], 2)}%</b>  avg ${sg(P.avg[i], 2)}% (${P.avg[i] > P.avg[i - 1] ? 'rising' : 'falling'})  ·  zone ${P.trend[i] > 0 ? 'long' : P.trend[i] < 0 ? 'short' : 'inside ±16'}${P.pbl[i] ? '  ·  bull pullback window' : P.pbs[i] ? '  ·  bear pullback window' : ''}`;
+  $('Lbl').innerHTML = `net change <b>${sg(P.nc[i], 2)}%</b>  avg ${sg(P.avg[i], 2)}% (${P.avg[i] > P.avg[i - 1] ? 'rising' : 'falling'})  ·  zone ${P.trend[si] > 0 ? 'long' : P.trend[si] < 0 ? 'short' : 'inside ±16'}${P.pbl[si] ? '  ·  bull pullback window' : P.pbs[si] ? '  ·  bear pullback window' : ''}`;
   $('Rpl').innerHTML = `<b>Chips</b> ${f2(R.comp[i])} (${sg(R.comp[i] - 100, 2)}%)  ·  5m EMA 8 ${f2(ce[0])} 21 ${f2(ce[1])} 47 ${f2(ce[2])}  ·  stack <b style="color:${STACK[stackOf(...ce)]}">${stackOf(...ce)}</b>`;
   $('Rml').innerHTML = mac(R.cmPct) + ' %';
   const Q = R.cpbr;
-  $('Rbl').innerHTML = `net change <b>${sg(Q.nc[i], 2)}%</b>  avg ${sg(Q.avg[i], 2)}% (${Q.avg[i] > Q.avg[i - 1] ? 'rising' : 'falling'})  ·  zone ${Q.trend[i] > 0 ? 'long' : Q.trend[i] < 0 ? 'short' : 'inside ±0.157%'}${Q.pbl[i] ? '  ·  bull pullback window' : Q.pbs[i] ? '  ·  bear pullback window' : ''}`;
+  $('Rbl').innerHTML = `net change <b>${sg(Q.nc[i], 2)}%</b>  avg ${sg(Q.avg[i], 2)}% (${Q.avg[i] > Q.avg[i - 1] ? 'rising' : 'falling'})  ·  zone ${Q.trend[si] > 0 ? 'long' : Q.trend[si] < 0 ? 'short' : 'inside ±0.157%'}${Q.pbl[si] ? '  ·  bull pullback window' : Q.pbs[si] ? '  ·  bear pullback window' : ''}`;
   const open = CUR.rows[view[0]].o;
   const fresh = Date.now() - R.t[view[view.length - 1]] < 3 * MIN, live = liveNight(CUR.night) && q === view.length - 1 && fresh;
   const stale = liveNight(CUR.night) && !fresh ? `<span style="color:var(--warn)">MNQ's newest minute is ${wall(R.t[view[view.length - 1]], etOff)} ET: waiting for the VPS stream</span>` : '';
@@ -411,10 +412,10 @@ for (const x of CH) {
     CUR.hoverQ = q; show(q != null ? q : view.length - 1); lockX = false; });
 }
 // ---- real time (owner 02/12/2026: "i need them to be real time like the other mnq charts") ----
-// Between closes the forming minute is worked out again at most ~3 times a second (as the MNQ page's calm()), on MNQ's forming
-// bar from the VPS stream and each chip's newest price from Hyperliquid's 1-minute candle stream: the candles, the 5m EMAs,
-// the four MACDs, RDX PBR on both sides, W and the state all move with the price, as his panes read the forming bar. Onset and
-// PBR arrows are still marked only at the minute's close.
+// Between closes the forming minute is worked out again at most ~3 times a second, on MNQ's forming bar from the VPS stream and
+// each chip's newest price from Hyperliquid's 1-minute candle stream: the candles, the 5m EMAs, the four MACDs, RDX PBR's lines
+// on both sides and W move with the price, as his panes read the forming bar. The state, its shading, the RDX PBR zone and
+// pullback strips and the onset / PBR arrows change only at the minute's close (owner 02/12/2026: "Gates at candle close").
 const hlNow = {};   // coin -> { t, c }: its newest 1-minute candle from Hyperliquid's stream
 let hws = null, hwsCoins = [];
 function hlStream(coins) {
@@ -454,7 +455,10 @@ function formingStep() {
 }
 function updateLast(i) {   // the newest minute's point on every series (update(): the night is not redrawn)
   const R = CUR.R, P = R.pbr, Q = R.cpbr, t = tm(i), r = CUR.rows[i], pi = view.length > 1 ? view[view.length - 2] : null;
-  const sh = SHADE[R.state[i]] ? { time: t, value: 1, color: SHADE[R.state[i]] } : { time: t };
+  // the state, its shading and the RDX PBR zone / pullback strips change only at the candle's close (owner 02/12/2026: "Gates
+  // at candle close", as his gate rule of 25/10): the forming minute shows the last closed minute's
+  const si = pi != null ? pi : i;
+  const sh = SHADE[R.state[si]] ? { time: t, value: 1, color: SHADE[R.state[si]] } : { time: t };
   S.Lshade.update(sh); S.Rshade.update(sh);
   S.Lc.update({ time: t, open: r.o, high: r.h, low: r.l, close: r.c });
   const col = e => STACK[stackOf(e[0][i], e[1][i], e[2][i])];
@@ -465,8 +469,8 @@ function updateLast(i) {   // the newest minute's point on every series (update(
     S.Lm[j].update({ time: t, value: R.mmPct[tf][i], color: TP[tf][R.mmPct[tf][i] >= 0 ? 0 : 1] });
     S.Rm[j].update({ time: t, value: R.cmPct[tf][i], color: TP[tf][R.cmPct[tf][i] >= 0 ? 0 : 1] });
   });
-  const win = X => X.pbl[i] ? { time: t, value: 1, color: 'rgba(30,144,255,.28)' } : X.pbs[i] ? { time: t, value: 1, color: 'rgba(255,69,0,.28)' } : { time: t };
-  const zone = X => X.trend[i] > 0 ? { time: t, value: 1, color: 'rgba(34,139,34,.75)' } : X.trend[i] < 0 ? { time: t, value: 1, color: 'rgba(220,20,60,.75)' } : { time: t };
+  const win = X => X.pbl[si] ? { time: t, value: 1, color: 'rgba(30,144,255,.28)' } : X.pbs[si] ? { time: t, value: 1, color: 'rgba(255,69,0,.28)' } : { time: t };
+  const zone = X => X.trend[si] > 0 ? { time: t, value: 1, color: 'rgba(34,139,34,.75)' } : X.trend[si] < 0 ? { time: t, value: 1, color: 'rgba(220,20,60,.75)' } : { time: t };
   S.Bpb.update(win(P)); S.Btr.update(zone(P)); S.Cpb.update(win(Q)); S.Ctr.update(zone(Q));
   S.Bnc.update({ time: t, value: P.nc[i], color: P.nc[i] >= 0 ? '#00E5FF' : '#FFEB3B' });
   S.Bav.update({ time: t, value: P.avg[i], color: P.avg[i] > P.avg[i - 1] ? '#2962FF' : '#9C27B0' });
