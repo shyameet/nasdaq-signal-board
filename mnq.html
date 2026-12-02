@@ -618,6 +618,7 @@ class Panel {
     this.lines = linesOf(side);
     this.chartKey = chartKey;  // the series the price chart shows: MNQ, Basket 1 or Basket 2
     this.mainBars = []; this.mainStates = []; this.zoneStates = []; this.paneStates = {}; this.kinds = []; this.src = {}; this.srcs = {}; this.store = new Map(); this.emaPts = [];
+    this.live = null; this.drawn = null;  // live: { series: its bars with the forming candles on top } for one live update only (liveLines); drawn: the day draw() last drew
     const pane = k => `<div class="pane" id="${key}-p${k}"><div class="tag mix" id="${key}-t${k}"></div></div>`;
     const cell = k => k === 'mnq' ? pane(k) : `<div class="cell">
             <div class="bkrow"><button class="pick-btn" id="${key}-${k}-btn" type="button" aria-haspopup="dialog" aria-expanded="false"><b>${BASKETS[k]}</b><small id="${key}-${k}-sub"></small><span class="caret">▼</span></button><span class="bk-list" id="${key}-${k}-list"></span></div>
@@ -658,7 +659,7 @@ class Panel {
       el: $(`${key}-p${k}`), tagEl: $(`${key}-t${k}`), kind: 'all', lines: this.lines,
       title: k === 'mnq' ? 'MNQ' : BASKETS[k], scales: scalesOf(side), signals: true,
       name: '', digits: 2, options: options(false, false, ''), origin, days: 'cme',
-      bars: () => this.mainBars, tf: () => opt.tf, src: () => this.srcs[k] || {},
+      bars: () => this.mainBars, tf: () => opt.tf, src: () => (this.live && this.live[k]) || this.srcs[k] || {},  // (live: only during liveLines' own update of this pane)
       shade: i => (this.paneStates[k] || [])[i] || null,  // every pane the charts' shading (owner 18/11/2026; each its own series' trend before)
     });
     for (const p of Object.values(this.macd)) this.drawing.pane(p.chart, p.zero);  // drawn vertical lines go through the panes too
@@ -746,6 +747,7 @@ class Panel {
     };
     this.srcs = Object.fromEntries(PANE_KEYS.map(k => [k, closed(this.ser(k))]));
     this.src = this.srcs[this.chartKey];  // the chart's own series: its 5m EMAs
+    this.drawn = day;  // (liveLines puts the forming candles only on the closed bars of the day drawn)
     this.gateStates();
     this.candles.setData(this.mainBars.map(b => ({ time: sec(b.time), open: b.open, high: b.high, low: b.low, close: b.close })));
     this.store = new Map(this.mainBars.map((b, i) => [sec(b.time), { ...b, state: this.mainStates[i], both: this.zoneStates[i] }]));
@@ -790,6 +792,31 @@ class Panel {
   setEmas() {  // the 5m EMA 8, 21 and 47 as of each candle's close (never ahead of it), colored by their stack
     const out = this.emaPts = NsbMacd.emaPoints(this.mainBars, opt.tf, this.src, CME_OPEN);
     for (const k of ['e8', 'e21', 'e47']) this[k].setData(out.map(p => ({ time: p.time, value: p[k], color: p.color })));
+  }
+  // (02/12/2026, the live path below: "real time") series k's pane at its newest price, and this chart's 5m EMAs when it shows
+  // k: the newest candle's point only. memo: one liveLines call's { price, forming candles } per series run (the two sides share runs)
+  liveLines(k, memo) {
+    const ser = this.ser(k), c = this.mainBars[this.mainBars.length - 1];
+    if (this.drawn !== day || !this.srcs[k] || !c) return;  // (nothing drawn of this day yet)
+    let got = memo.get(ser.run);
+    if (got === undefined) {
+      const lp = livePrice(ser);
+      got = lp ? { lp, forming: ser.run.sig.evaluate(lp.x, lp.now).forming } : null;  // peeked, never committed: the engine's state stays at the last close
+      memo.set(ser.run, got);
+    }
+    if (!got || bucketStart(got.lp.T, opt.tf, CME_OPEN) !== c.time) return;  // the newest candle isn't the forming one (MNQ's break, the weekend): as drawn
+    const src = liveSrc(ser, this.srcs[k], got.lp, got.forming), p = this.macd[k];
+    this.live = { [k]: src };
+    try { if (p.update()) p.sync(this.main.timeScale().getVisibleLogicalRange()); } finally { this.live = null; }  // (redrawn whole: lined up again, as draw does)
+    if (k === this.chartKey) this.liveEmas(src);
+  }
+  liveEmas(src) {  // the 5m EMA 8 / 21 / 47 at the newest candle: the forming 5m candle's (setEmas draws the rest, from closed 5m candles)
+    const a = src[5], b = a && a[a.length - 1], c = this.mainBars[this.mainBars.length - 1], pts = this.emaPts, last = pts[pts.length - 1];
+    if (!b || !c || !ok(b.ema47)) return;
+    const e = { time: sec(c.time), e8: b.ema8, e21: b.ema21, e47: b.ema47, color: NsbMacd.stackColor(b) };
+    if (last && last.time > e.time) return;
+    try { for (const k of ['e8', 'e21', 'e47']) this[k].update({ time: e.time, value: e[k], color: e.color }); } catch (x) { return; }
+    if (last && last.time === e.time) pts[pts.length - 1] = e; else pts.push(e);  // the readout's EMAs (tags); setEmas makes the list anew at each close
   }
   setMarkers() {  // a mark where an MNQ alone or a stocks-first stretch begins (as on the Divergence page), and MNQ's contract switches
     const m = [];
@@ -892,7 +919,7 @@ function lastClose(c, t) {  // a market's latest close at or before minute t, fr
 }
 // the basket chart's newest candle at its stocks' latest prices (each one's weight times its price), in the place of MNQ's
 // newest candle while that one is forming now (in MNQ's break the chart stays)
-const calmTick = NsbMacd.calm(() => liveTick(), 500), calmBasket = NsbMacd.calm(p => basketTick(p), 500);  // (drawn twice a second, 13/11/2026)
+const calmTick = NsbMacd.calm(() => liveTick(), 330), calmBasket = NsbMacd.calm(p => basketTick(p), 330);  // (drawn twice a second, 13/11/2026; about 3 times a second since 02/12/2026, as every line now moves too: liveLines)
 function basketTick(p) {
   const L = panels.left, lb = L && L.mainBars[L.mainBars.length - 1], bars = p.mainBars, last = bars[bars.length - 1];
   if (p.chartKey === 'mnq' || !lb || !last || !day || day.key !== NsbCme.key(Date.now())) return;
@@ -994,7 +1021,10 @@ for (const ev of ['pointerdown', 'wheel', 'touchstart']) document.addEventListen
 function render(full) {
   if (full) { driver = null; userMoved = false; }  // a new day or candle size: nobody's move to pass on
   syncing = true;  // redrawn: no older days loaded meanwhile
-  try { for (const p of Object.values(panels)) p.draw(full); } finally { syncing = false; }
+  try {
+    for (const p of Object.values(panels)) p.draw(full);
+    for (const k of PANE_KEYS) liveLines(k, false);  // today: the forming candles on top again at once (02/12/2026), so a minute's rebuild doesn't pull the newest points back to the last closed candles until the next price
+  } finally { syncing = false; }
   // the picked day's first MNQ candle has come (3/11/2026: today's MNQ minutes come from the VPS's stream a moment after the
   // page opens, so the first fit fell back to the day before and the chart stayed there)
   // (4/11/2026) or many of its candles came at once, before you moved the chart: the saved file holds the session's first hour
@@ -1198,14 +1228,16 @@ function liveCandle(r) {
   if (b.t !== thisMinute()) return;
   let moved = false;
   for (const p of Object.values(panels)) if (p.chartKey !== 'mnq' && PICKS[p.sd][p.chartKey].includes(r.s)) { calmBasket(p); moved = true; }  // (calm: each chart its own)
+  if (day) for (const k of ['b1', 'b2']) if (SIDES.some(s => day[s][k].pick.includes(r.s))) calmLines(k);  // and the basket's lines under every chart (02/12/2026; calm: each basket its own)
   if (moved && !hoverHeld() && Date.now() - liveTextAt > 1000) { liveTextAt = Date.now(); refreshText(); }
 }
 function everyMinute() {  // 1.5 s past each minute (its last trades in): the minute just closed joins the charts
   clearTimeout(liveTimer);
   liveTimer = setTimeout(() => { liveRebuild(); everyMinute(); }, MIN - Date.now() % MIN + 1500);
 }
-function liveTick() {  // MNQ's newest candle at its latest price, between rebuilds (the panes move as each minute closes)
+function liveTick() {  // MNQ's newest candle at its latest price, between rebuilds, and (02/12/2026) its lines: its panes and its chart's EMAs
   for (const p of Object.values(panels)) { if (p.chartKey === 'mnq') mnqTick(p); else basketTick(p); }  // (the basket's in MNQ's new candle's place too)
+  liveLines('mnq', false);  // (after the candles: the lines go on the candle just drawn)
   if (!hoverHeld() && Date.now() - liveTextAt > 1000) { liveTextAt = Date.now(); refreshText(); }  // the header's price, a few times a second
 }
 function mnqForming() {  // MNQ's forming minute from the VPS's stream, drawn on top of the closed ones (the day is built without it)
@@ -1225,6 +1257,88 @@ function mnqTick(p) {  // MNQ's forming minute from the VPS's stream (live.js) o
   const s = p.store.get(sec(b.time));
   if (s) Object.assign(s, { close: b.close, high: b.high, low: b.low }); else p.store.set(sec(b.time), { ...b, state: null });
 }
+// ---- real time (owner 02/12/2026: "apply real time to every chart in every page of the board"; asked about the gates: "Gates
+// at candle close") ----------------------------------------------------------------------------------------------------------
+// Between minute closes every chart line moves with each new price, at most about 3 times a second (330 ms, calm): the candles
+// (mnqTick, basketTick, as before), the 5m EMA 8 / 21 / 47 on each price chart, and every MACD and wave line in every pane (the
+// 1m to 15m ones and the right side's 30m to 1M ones): MNQ's on the VPS stream's forming minute, a basket's on its stocks'
+// newest prices (Hyperliquid). Each series' forming candle of every size comes from its engine (TrendSignal.evaluate(price,
+// now).forming: peeked, never committed) and goes on top of a COPY of the closed candles draw() keeps (p.srcs), which the pane
+// reads for that one update only (Panel.live); only the newest candle's point moves. The gate, every trend state and the shading
+// drawn from them (the price chart's, the panes', the zones), the marks, the header's gate words and chips and the badge are not
+// touched here: they change only at the candle's close, when the minute's rebuild draws everything from closed candles again
+// (owner 25/10 and 28/10/2026: the gate changes "only at candle close", engine.js); render then puts the forming candles back on top.
+const A12 = 2 / 13, A26 = 2 / 27, A9 = 2 / 10, EMA_STEPS = [['ema8', 2 / 9], ['ema21', 2 / 22], ['ema47', 2 / 48], ['f12', A12], ['s26', A26]];
+// a candle with its close moved to x, its indicators with it: an EMA steps from the state before the candle a fixed share (α)
+// of the way to its close, so another close moves it by α times the difference; the MACD (EMA 12 − EMA 26) by (α12 − α26) times
+// it, its signal line by α9 times the MACD's move. Exact for a candle whose close is not final yet: the newest long candle
+// (swing.js makes it from the closed minutes), and a basket's newest minute, which its engine already has (minutesOf carries
+// every stock up to the minute under way, at its price when the minute's rebuild ran)
+function closingAt(b, x) {
+  const d = x - b.close, out = { ...b, close: x, high: Math.max(b.high, x), low: Math.min(b.low, x) };
+  for (const [k, a] of EMA_STEPS) if (ok(b[k])) out[k] = b[k] + a * d;
+  if (ok(b.macd)) {
+    out.macd = b.macd + (A12 - A26) * d;
+    if (ok(b.signal)) { out.signal = b.signal + A9 * (out.macd - b.macd); out.hist = out.macd - out.signal; }
+  }
+  return out;
+}
+// a series' live price -> { x: the price, T: its minute, now: the time its engine works the forming candles out for }, or null.
+// MNQ: the VPS stream's forming minute, by the stream's own minute (as mnqTick draws it); a basket: each stock's weight times its
+// newest price (as basketTick). Null while the minute just closed is still on its way into the engine (the minute's rebuild comes
+// a moment later): the lines wait for it rather than guess that minute's close
+function livePrice(ser) {
+  const L = ser.run.sig.lastMinute;  // the engine's newest minute
+  if (L === null || L === undefined) return null;
+  if (ser.key === 'mnq') {
+    const cur = NsbLive.cur('MNQ');
+    if (!cur || !ok(cur.c) || day.key !== NsbCme.key(cur.t)) return null;
+    const all = NsbLive.bars('MNQ'), shut = all[all.length - 1] === cur ? all[all.length - 2] : all[all.length - 1];  // the stream's last closed minute
+    if (shut && shut.t > L) return null;
+    return { x: cur.c, T: cur.t, now: cur.t };
+  }
+  const T = thisMinute();
+  if (L < T - MIN) return null;
+  let x = 0;
+  for (const [coin, k] of Object.entries(composite(ser.pick))) { const px = lastClose(coin, T); if (!ok(px)) return null; x += k * px; }
+  return { x, T, now: Date.now() };
+}
+// series ser's candles for one live update: a COPY of its closed ones (closed: draw()'s p.srcs[k], never changed) with each size's
+// forming candle on top, in place of one of the same time. A basket's carry the minute they close (`end`: they start at 00:00
+// UTC, the chart's at the CME open), as draw()'s closed() gives its closed ones. lp: livePrice's; forming: its engine's
+function liveSrc(ser, closed, lp, forming) {
+  const out = { ...closed }, o = ser.origin;
+  for (const [m, f] of Object.entries(forming)) {
+    const a = closed[m];
+    if (!a || !f || !ok(f.close)) continue;
+    let bar;
+    if (f.time > lp.T) {  // the minute is in the engine's closed candles already (a basket's newest): that candle at this price
+      const b = a[a.length - 1];
+      if (!b || b.time > lp.T || bucketEnd(b.time, +m, o) <= lp.T) continue;
+      bar = closingAt(b, lp.x);
+    } else bar = o === CME_OPEN ? f : { ...f, end: bucketEnd(f.time, +m, o) };
+    const last = a[a.length - 1];
+    if (last && last.time > bar.time) continue;
+    const c = a.slice();
+    if (last && last.time === bar.time) c[c.length - 1] = bar; else c.push(bar);
+    out[m] = c;
+  }
+  // the long candles (swing.js, the right side's 30m to 1M): the newest, made from the closed minutes, closes at this price
+  // instead; one whose first minute is the forming one (a new half hour, hour, day...) waits for that minute's close
+  if (ser.swing) for (const m of LONG_TFS) {
+    const a = out[m], b = a && a[a.length - 1];
+    if (!b || !(lp.T >= b.time && lp.T < b.end)) continue;
+    out[m] = a.slice(); out[m][a.length - 1] = closingAt(b, lp.x);
+  }
+  return out;
+}
+function liveLines(k, text = true) {  // series k's lines under every chart at its newest price (k: 'mnq', 'b1' or 'b2'); text: the labels too
+  if (!day || day.key !== NsbCme.key(Date.now())) return;  // today only
+  const memo = new Map();
+  for (const p of Object.values(panels)) try { p.liveLines(k, memo); } catch (e) { /* the minute's rebuild draws it */ }
+  if (text && !hoverHeld() && Date.now() - liveTextAt > 1000) { liveTextAt = Date.now(); refreshText(); }  // the labels' values, about once a second (as the header's price)
+}
+const calmLines = NsbMacd.calm(k => liveLines(k), 330);  // a basket's, on its stocks' trades (liveCandle); MNQ's come with its candle (liveTick)
 async function liveRebuild() {  // a minute closed: today again with it, the view kept on the newest candles
   if (refreshing || olderBusy || opening || !day) return;  // another build is on: it has the minute too
   const today = NsbCme.key(Date.now()), was = day.key;
