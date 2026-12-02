@@ -340,7 +340,7 @@ async function loadPair(pair, win, now) {
   // at the reopen is set against the futures' first price (the open of their first minute, within 6 h of the reopen).
   if (pair.exp && pair.hl) for (const w of wks) {
     if (w.f == null || w.h == null) continue;
-    const roll = (ROLLS[pair.real.sym] || []).reduce((s, x) => s + (x.t * 1000 > w.sh.sched - MIN && x.t * 1000 <= w.e + MIN ? +x.gap || 0 : 0), 0);
+    const roll = w.roll = (ROLLS[pair.real.sym] || []).reduce((s, x) => s + (x.t * 1000 > w.sh.sched - MIN && x.t * 1000 <= w.e + MIN ? +x.gap || 0 : 0), 0);  // (kept on w for the fast path)
     for (let i = Math.max(0, Math.round((w.s - t0) / MIN)); i < rows.length && rows[i].t < w.e; i++) {
       const r = rows[i]; if (r.shut !== w.sh || r.h == null) continue;
       r.ev = +(w.f + roll + r.h - w.h).toFixed(pair.dpH ?? pair.dp); w.exp = r.ev;
@@ -631,15 +631,19 @@ async function show(k, keepView = false) {
   $('loadSign').hidden = true; $('loading').hidden = true;
 }
 
-// ---- live: Hyperliquid's candles and the VPS stream; the newest day is redrawn at most once a second, only for the market
-// on screen ----------------------------------------------------------------------------------------------------------------
+// ---- live: Hyperliquid's candles and the VPS stream, only for the market on screen ------------------------------------------
+// (owner 02/12/2026: "apply real time to every chart in every page of the board") A new price moves the newest minute's
+// points straight away - the US market's line, Hyperliquid's, the gap (or %) pane, the expected open, the corner reading - at
+// most about 3 times a second (330 ms: tick() / fast() below). A new minute, a closed candle, a snapshot or another market
+// rebuilds the month (show(), at most once a second): the weekend close lines, the contract-switch markers and the labels
+// change only there, at a candle's close (owner 02/12/2026: "Gates at candle close").
 let hlWs = null, hlLast = 0, hlDownAt = 0, redrawT = 0;
 function hlConnect() {
   const ws = hlWs = new WebSocket('wss://api.hyperliquid.xyz/ws');
   ws.onopen = () => { hlDownAt = 0; for (const coin of COINS) ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'candle', coin, interval: '1m' } })); };
   ws.onmessage = e => {
     let m; try { m = JSON.parse(e.data); } catch (x) { return; } hlLast = Date.now();
-    if (m.channel === 'candle' && m.data && liveHl.has(m.data.s)) { const b = toBar(m.data); liveHl.get(m.data.s).set(b.t, { t: b.t, c: b.c }); if (shown().some(p => p.hl && p.hl.coin === m.data.s)) redraw(); }
+    if (m.channel === 'candle' && m.data && liveHl.has(m.data.s)) { const b = toBar(m.data); liveHl.get(m.data.s).set(b.t, { t: b.t, c: b.c }); if (shown().some(p => p.hl && p.hl.coin === m.data.s)) tick(); }
   };
   ws.onclose = () => { if (hlWs !== ws) return; if (!hlDownAt) hlDownAt = Date.now(); setTimeout(hlConnect, 3000); };
   ws.onerror = () => ws.close();
@@ -654,7 +658,38 @@ function redraw() {
     show(DAYK, true);
   }, 1000);
 }
-NsbLive.on((kind, s) => { if (kind === 'snapshot' || shown().some(p => p.real.sym === s)) redraw(); });
+// the forming minute ('tick'): the fast path; a closed candle ('bar' - the dollar index's may replace an older minute) or a
+// snapshot: the rebuild
+NsbLive.on((kind, s) => { if (kind === 'snapshot') redraw(); else if (shown().some(p => p.real.sym === s)) { if (kind === 'tick') tick(); else redraw(); } });
+// The fast path: each chart's newest minute takes the newest prices and only its points move (series.update); a price for a
+// minute the charts do not have yet (a new minute) or a new trading day rebuilds instead.
+let tickT = 0;
+function tick() { if (!tickT) tickT = setTimeout(() => { tickT = 0; fast(); }, 330); }
+// (a point the fast path moves is written into the last drawn line too, so the rebuild's put() compares with what the chart
+// shows: a minute whose close came back to its first-drawn price is still put back)
+const upd = (v, key, s, p) => { s.update(p); const a = v.last[key]; if (a && a.length && a[a.length - 1].time === p.time) a[a.length - 1] = p; };
+function fast() {
+  if (!LIVE || !DAYK) return;
+  if (!WIN || WIN.k1 !== curKey()) { redraw(); return; }  // a new trading day joins the month: the rebuild
+  for (const v of VIEWS) {
+    const D = v.D, r = D && D.rows.length ? D.rows[D.rows.length - 1] : null; if (!r) continue;
+    const P = D.pair, fb = P.real.kind === 'stock' ? [] : NsbLive.bars(P.real.sym), fl = fb.length ? fb[fb.length - 1] : null;  // (a stock has no stream: its minutes are saved each evening)
+    let hb = null; if (P.hl) for (const y of liveHl.get(P.hl.coin).values()) if (!hb || y.t > hb.t) hb = y;
+    if ((fl && fl.t > r.t) || (hb && hb.t > r.t)) { redraw(); return; }  // a new minute: the rebuild
+    if (fl && fl.t === r.t && !r.shut) r.r = fl.c;
+    if (hb && hb.t === r.t) r.h = hb.c;
+    const x = toChart(r.x); if (!v.XS || x !== v.XS[v.XS.length - 1]) continue;  // (the hour the clocks go back: left to the rebuild)
+    const R = v.role !== 'hl', H = v.role !== 'real' && !!P.hl, w = wkAt(D, r.x);
+    try {
+      if (R && r.r != null) upd(v, 're', v.real, { time: x, value: r.r });
+      if (H && r.h != null) upd(v, 'hl', v.hl, { time: x, value: r.h });
+      if (v.pct) { const p = pctAt(D, r); if (p != null) upd(v, 'df', v.diff, { time: x, value: +p.toFixed(4) }); }  // the Dollar's % pane
+      else if (v.diff) { const rv = realAt(D, r); if (r.h != null && rv != null) upd(v, 'df', v.diff, { time: x, value: +(r.h - rv).toFixed(P.dpD ?? P.dp) }); }  // the gap pane
+      if (v.exp && w && w.roll != null && r.shut === w.sh && r.h != null) { r.ev = w.exp = +(w.f + w.roll + r.h - w.h).toFixed(P.dpH ?? P.dp); upd(v, 'ex', v.exp, { time: x, value: r.ev }); }  // the expected open
+    } catch (e) { redraw(); return; }
+    readout(v);
+  }
+}
 setInterval(() => { if (LIVE && WIN && WIN.k1 !== curKey()) redraw(); }, 20000);  // a new trading day began
 setInterval(async () => { await readIndexes(); if (DAYK) show(DAYK, true); }, 5 * MIN);  // a day saved since
 NsbStatus.add('Hyperliquid', () => {

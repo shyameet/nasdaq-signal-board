@@ -802,11 +802,17 @@ function redraw(any = false) {
   }, 300);
 }
 NsbLive.on((kind, s) => { if (kind === 'snapshot') redraw(); else if (s === FUT) tick(); });
-// The fast path (owner 27/11: "the price to be updated like real time"): a new futures or Hyperliquid price moves the
-// newest minute's point on each line, the gap and the corner reading straight away (at most 10 times a second);
-// a price for a minute the chart does not have yet (a new minute) rebuilds the whole chart, as does a slow check every 15 s.
+// The fast path (owner 27/11: "the price to be updated like real time"; 02/12/2026: "apply real time to every chart in
+// every page of the board"): a new futures or Hyperliquid price moves the newest minute's point on each line, the gap, the
+// expected open, the daily chart's newest candle and the corner reading straight away (at most about 3 times a second:
+// 330 ms); a price for a minute the chart does not have yet (a new minute) rebuilds the whole chart, as does a slow check
+// every 15 s. The strategy's side, its trade, the target / stop and every marker are left to that rebuild - the fast path
+// never touches them (owner 02/12/2026: "Gates at candle close").
 let tickT = 0;
-function tick() { if (!tickT) tickT = setTimeout(() => { tickT = 0; fast(); }, 100); }
+function tick() { if (!tickT) tickT = setTimeout(() => { tickT = 0; fast(); }, 330); }
+// (a point the fast path moves is written into the last drawn line too, so the rebuild's put() compares with what the chart
+// shows: a minute whose close came back to its first-drawn price is still put back)
+const upd = (key, s, p) => { s.update(p); const a = LAST[key]; if (a && a.length && a[a.length - 1].time === p.time) a[a.length - 1] = p; };
 function fast() {
   const D = built; if (!LIVE || !D || !WIN || WIN.k1 !== curKey()) return;
   const fb = NsbLive.bars(FUT), fl = fb.length ? fb[fb.length - 1] : null;
@@ -818,11 +824,18 @@ function fast() {
   if (hl && hl.t === r.t) { r.hBar = hl; r.h = hl.c; }
   const hv = r.h, ref = r.shut ? r.closeF : r.f;
   try {
-    if (!r.shut && r.f != null) sFut.update({ time: x, value: r.f });
-    if (hv != null) sHl.update({ time: x, value: hv });
-    if (hv != null && ref != null) sDiff.update({ time: x, value: +(hv - ref).toFixed(2) });
-    const W = wkAt(D, r.x); if (W && r.shut && r.shut.s === W.s && W.f != null && W.h != null && r.h != null) { W.exp = +(W.f + r.roll + r.h - W.h).toFixed(2); sExp.update({ time: x, value: W.exp }); }  // the expected open
+    if (!r.shut && r.f != null) upd('fut', sFut, { time: x, value: r.f });
+    if (hv != null) upd('hl', sHl, { time: x, value: hv });
+    if (hv != null && ref != null) upd('diff', sDiff, { time: x, value: +(hv - ref).toFixed(2) });
+    const W = wkAt(D, r.x); if (W && r.shut && r.shut.s === W.s && W.f != null && W.h != null && r.h != null) { W.exp = +(W.f + r.roll + r.h - W.h).toFixed(2); upd('ex', sExp, { time: x, value: W.exp }); }  // the expected open
   } catch (e) { redraw(); return; }
+  // the daily chart's newest candle: the session still forming takes the futures' newest price. (Its 50-day line is the mean
+  // of the 49 closes BEFORE the session - today's price is not in it - and the side strip is a gate: both wait for the rebuild.)
+  const S = D.S, s = S && S.length ? S[S.length - 1] : null;
+  if (fl && s && !s.closed && fl.t >= openOf(s.k) && fl.t < endOf(s.k)) {
+    s.h = Math.max(s.h, fl.h); s.l = Math.min(s.l, fl.l); s.c = fl.c;  // (the same session object the daily corner reading shows)
+    try { sCandle.update({ time: s.k, open: s.o, high: s.h, low: s.l, close: s.c }); } catch (e) { /* the next rebuild sets it */ }
+  }
   VAL.set(x, { h: hv, d: hv != null && ref != null ? +(hv - ref).toFixed(2) : null });
   if (hoverT == null) readout(null);
 }
