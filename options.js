@@ -381,7 +381,8 @@ const STRIKE_MARK = '#f2b33d';
 
 class Window {
   // host: the chart's panel (position: relative); id: its storage key; name: the underlying's name; root: its option root;
-  // api: { options(showTime, isMain), digits, origin, tf(), alignAt(t), fmt(v), num(v, d), when(ms), hhmm(ms), btn (the header button) }
+  // api: { options(showTime, isMain), digits, origin, tf(), alignAt(t), fmt(v), num(v, d), when(ms), hhmm(ms), btn (the header button),
+  //        live(src, sig, price, t, origin, closeAt) (the page's liveSrcOf: src with sig's bars forming at price on top, or null) }
   constructor(host, id, name, root, api) {
     Object.assign(this, { host, id, name, root, api });
     const st = pref(id, {});
@@ -416,7 +417,8 @@ class Window {
     this.panes = {};
     for (const [k, cls] of [['entry', '.ow-ce'], ['trend', '.ow-ct']]) this.panes[k] = new NsbMacd.MacdPane({
       el: q(`.ow-now ${cls}`), tagEl: q(`.ow-now ${cls} .tag`), kind: k, name: '', digits: 2, options: { ...api.options(false, false), rightPriceScale: { borderColor: '#1c2430', minimumWidth: 52 }, layout: { ...api.options(false, false).layout, fontSize: 10 } },
-      origin: api.origin, bars: () => this.bars, tf: () => api.tf(), src: () => this.src, shade: i => this.state(i) });
+      // (liveSrc: the closed bars with the strike's forming bars on top, only while liveLines updates the panes; 02/12/2026)
+      origin: api.origin, bars: () => this.bars, tf: () => api.tf(), src: () => this.liveSrc || this.src, shade: i => this.state(i) });
     this.chart.timeScale().subscribeVisibleLogicalRangeChange(r => { for (const p of Object.values(this.panes)) p.sync(r); });
     this.tchart = LightweightCharts.createChart(q('.ow-trade .ow-cp'), opts(true));
     this.tcandles = this.tchart.addCandlestickSeries({ upColor: '#2bb68a', downColor: '#f0555f', borderVisible: false, wickUpColor: '#2bb68a', wickDownColor: '#f0555f' });
@@ -498,8 +500,9 @@ class Window {
     if (!this.open) { this.pending = true; return; }
     this.at(this.t, true);
   }
-  // live (13/11/2026, owner: "laggy"): the forming minute of the strike shown moved. Only its candle moves;
-  // a closed minute, a new strike or the chain build the window whole (update), as before
+  // live (13/11/2026, owner: "laggy"): the forming minute of the strike shown moved. Its candle moves, and since 02/12/2026
+  // the newest point of its EMAs and panes (liveLines); a closed minute, a new strike or the chain build the window whole
+  // (update), as before
   tick() {
     if (!this.open || !this.run || !this.bars.length || this.t !== undefined || !this.ctx || !this.ctx.today) return;  // (hovering: the minute shown stays)
     const d = this.daysMap && this.daysMap[this.ctx.today], last = this.run.bars[this.run.bars.length - 1];
@@ -512,6 +515,27 @@ class Window {
     else return;
     const n = this.bars[this.bars.length - 1];
     this.candles.update({ time: sec(n.time), open: n.open, high: n.high, low: n.low, close: n.close });  // (the "ATM now" text stays the last closed minute's, as at())
+    let closed = null;  // a minute of this strike the stream has closed but the window is not built with yet: its close, moved as the rest
+    const closeAt = k => { closed = closed || NsbLive.bars(name); for (let i = closed.length - 1; i >= 0 && closed[i].t >= k; i--) if (closed[i].t === k) return closed[i].c + gap; return undefined; };
+    try { this.liveLines(cur.c + gap, cur.t, closeAt); } catch (e) { /* the lines wait for the next price; the candle never waits on them */ }
+  }
+  // Its EMAs and its Entry / Trend panes with the strike's price too (owner 02/12/2026: "apply real time to every chart in every
+  // page of the board"): the newest point of each, from the bars forming at that price (api.live, the page's liveSrcOf, peeked from
+  // this.sig, the window's own TrendSignal: nothing committed), which the panes read for this one update only (liveSrc; a build
+  // never sees them). The shading (the chart's own trend, state()), the side, "ATM now" and "Our trade" and its entries stay as the
+  // last closed minute left them (owner 02/12/2026: "Gates at candle close")
+  liveLines(price, t, closeAt) {
+    const n = this.bars[this.bars.length - 1];
+    const lv = n && n.time === this.bucket(t) && this.sig && this.api.live ? this.api.live(this.src, this.sig, price, t, this.api.origin, closeAt) : null;
+    if (!lv) return;  // (none while the strike's forming minute is already in the build: t not after its last minute)
+    this.liveSrc = lv.src;
+    try {
+      for (const p of Object.values(this.panes)) if (p.update()) p.sync(this.chart.timeScale().getVisibleLogicalRange());  // (true: drawn whole, lined up again)
+    } finally { this.liveSrc = null; }
+    const f5 = lv.forming[5], time = sec(n.time);  // the 5m EMA 8 / 21 / 47: the newest candle's point only
+    if (!f5 || !ok(f5.ema8) || !ok(f5.ema21) || !ok(f5.ema47)) return;
+    const color = NsbMacd.stackColor(f5);
+    for (const [k, v] of [['e8', f5.ema8], ['e21', f5.ema21], ['e47', f5.ema47]]) this[k].update({ time, value: v, color });
   }
   // the minute shown: t (hovered) or the newest; the side, ATM now and Our trade as of then
   at(t, force = false) {
@@ -563,7 +587,7 @@ class Window {
       }
       Live.want(this.root, [...names].filter(Boolean));
     }
-    const sig = new TrendSignal({ OPT: 1 }, SHOWN, this.api.origin);
+    const sig = this.sig = new TrendSignal({ OPT: 1 }, SHOWN, this.api.origin);  // (kept: tick() peeks its forming bars, 02/12/2026)
     for (const b of run.bars) sig.onMemberBar('OPT', b.time, b.c, 0);
     this.src = Object.fromEntries(Object.entries(sig.tfs).map(([m, tf]) => [m, tf.bars]));
     const tf = this.api.tf(), from = ctx.shownFrom, agg = [];
