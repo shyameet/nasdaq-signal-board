@@ -1,0 +1,122 @@
+/* Prop maths fleets - PREVIEW of the redesigned section (propfleet-preview.html, propfleet2.js; owner 3/12/2026). The board's tokens
+   and the Overview calendar's look come from paper.css (.cr block, .chips, .dc squares, .day panel, .leg), the answer cards, the
+   plan x market table and the line panel from propfleet.css. This file: the page head, the record switch, the month calendar, the
+   tapped day's accounts and the head of the lines block. Phone: the calendar keeps its five columns with short numbers. */
+
+/* the Paper page's market switch (paper.html's own inline style) and its views, here as links back to the Paper page */
+.mkt { margin-top: 14px; }
+.mkt a { padding: 4px 12px; border-radius: 6px; color: var(--muted); font-size: 12.5px; font-weight: 600; text-decoration: none; }
+.mkt a:hover { color: var(--text); }
+.mkt a[aria-current="page"] { background: var(--tile-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.pv-views a { flex: none; padding: 7px 16px; border-radius: 6px; color: var(--muted); font-size: 13.5px; font-weight: 600; text-decoration: none; }
+.pv-views a:hover { color: var(--text); }
+.pv-views a[aria-current="page"] { background: var(--tile-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+
+/* ---- the head and the record switch ---- */
+.pv { font-size: 14px; }
+.pv-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0 0 12px; }
+.pv-head h1 { margin: 0; font-size: 20px; font-weight: 600; line-height: 1.25; }
+.pv-pre { margin: 0; padding: 2px 10px; border: 1px dashed var(--line-strong); border-radius: 6px; color: var(--muted); font-size: 12.5px; }
+.pv-rec { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; margin: 0 0 12px; }
+.pv-rec button { padding: 8px 16px; font-size: 14px; }
+.pv-rec .pv-sub { color: var(--faint); font-weight: 500; }
+.pv-rec button[aria-pressed="true"] .pv-sub { color: var(--muted); }
+.pv-rec .vc { background: rgba(242, 179, 61, .16); color: var(--warn); }
+.seg.pv-rec button[aria-pressed="true"] .vc { background: rgba(242, 179, 61, .2); color: var(--warn); }
+#pv-filt[hidden], .pv-empty[hidden], .pv-cal[hidden], .pv-lines[hidden] { display: none; }
+.pv-mkts { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+#pv-filt .seg button, #pv-show button { flex: none; white-space: nowrap; }
+.pv-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 30px 16px; font-size: 14px; line-height: 1.5; }
+.pv-empty b { color: var(--text); font-size: 16px; font-weight: 600; }
+.pv-empty span { max-width: 44rem; }
+
+/* ---- the month calendar: the Overview calendar's block (.cr) and squares (.dc), one square a weekday ---- */
+.pv-cal .cr-t p { font-size: 13px; }
+.pv-mh { display: flex; align-items: center; gap: 8px; }
+.pv-mh h3 { min-width: 9.5em; text-align: center; }
+.pv-mv { padding: 1px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--tile); color: var(--text); font-size: 18px; line-height: 1.3; cursor: pointer; }
+.pv-mv:hover:not(:disabled) { border-color: var(--line-strong); }
+.pv-mv:disabled { opacity: .35; cursor: default; }
+.pv-cal .chip .v small { color: var(--muted); font: 500 11px var(--font-ui); }
+.pv-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.pv-wh { padding: 0 4px; color: var(--faint); font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.pv-d { min-width: 0; min-height: 88px; justify-content: flex-start; gap: 3px; padding: 6px 9px; border-radius: 8px; }
+.pv-d.out { min-height: 52px; border: 0; background: none; }
+.pv-d.off { min-height: 52px; border-style: dashed; border-color: var(--line-strong); background: none; }   /* a week with no session stays low */
+.pv-d.off .dn { color: var(--faint); }
+.pv-d.fut { border-color: var(--line); }
+.pv-d.fut .dn { opacity: .7; }
+button.pv-d:hover { box-shadow: 0 0 0 1px var(--line-strong); }
+.pv-d.today, button.pv-d.today:hover { box-shadow: inset 0 0 0 2px var(--text); }
+.pv-d .dn { display: flex; align-items: center; gap: 6px; color: var(--muted); font: 500 12px var(--font-num); }
+.pv-d .dn small { padding: 0 6px; border-radius: 5px; background: var(--text); color: var(--bg); font: 700 9.5px/1.5 var(--font-ui); letter-spacing: .06em; text-transform: uppercase; }
+.pv-d .n { font: 600 16px/1.25 var(--font-num); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pv-d .n.up { color: var(--up); } .pv-d .n.down { color: var(--down); } .pv-d .n.zero { color: var(--muted); }
+.pv-d .ic { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.pv-d .ic i { font-style: normal; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.pv-d .ic i.p { color: var(--up); } .pv-d .ic i.y { color: var(--warn); } .pv-d .ic i.f { color: var(--down); }
+.pv-d .c { display: none; }
+.pv-leg { margin: 0; line-height: 1.5; }
+.pv-leg b { font-weight: 700; }
+.pv-leg .pv-lt { display: block; }   /* a sentence, not a swatch: its words wrap as text */
+.sw.pv-sw-off { border-style: dashed; background: none; }
+.sw.pv-sw-today { border: 0; box-shadow: inset 0 0 0 2px var(--text); }
+.pv-y { color: var(--warn); } .pv-b { color: var(--accent); }
+
+/* the tapped day: one row an account, grouped by plan */
+.pv-day { margin-top: 0; }
+.pv-day .dh { gap: 4px 16px; margin-bottom: 10px; font-size: 13.5px; }
+.pv-day .dh b { font-family: var(--font-ui); font-size: 15px; font-weight: 600; }
+.pv-dtw { overflow-x: auto; }
+.pv-dt { width: 100%; max-width: 960px; border-collapse: collapse; font-size: 12.5px; }
+.pv-dt th, .pv-dt td { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+.pv-dt th { color: var(--faint); font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.pv-dt th.r, .pv-dt td.r { text-align: right; }
+.pv-dt tr.grp td { padding: 9px 8px 4px; background: var(--tile-2); color: var(--text); font-size: 12px; font-weight: 700; }
+.pv-dt tr.grp td span { margin-left: 4px; color: var(--muted); font-weight: 500; }
+.pv-dt td.mk { white-space: nowrap; }
+.pv-dt td.pl { font-weight: 600; white-space: nowrap; }
+.pv-dt td.pl.up { color: var(--up); } .pv-dt td.pl.down { color: var(--down); } .pv-dt td.pl.zero { color: var(--muted); }
+.pv-dt td.mk { width: 9.5em; } .pv-dt td.ac { width: 7em; } .pv-dt td.pl { width: 7em; }
+.pv-e { display: inline-block; margin-right: 12px; font-weight: 600; white-space: nowrap; }
+.pv-e.b { color: var(--accent); } .pv-e.p { color: var(--up); } .pv-e.y { color: var(--warn); } .pv-e.f { color: var(--down); } .pv-e.m { color: var(--muted); font-weight: 500; }
+
+/* ---- every line (today's table and panel, propfleet.css) and the eval fleets ---- */
+.pv-lh { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-bottom: 10px; }
+.pv-lh h2 { margin: 0; }
+.pf-card .pf-sub .muted { font-weight: 500; }
+
+/* ---- narrower ---- */
+@media (max-width: 760px) {
+  .pv-head h1 { font-size: 18px; }
+  .pv-rec { width: 100%; }
+  .pv-rec button { flex: 1 1 auto; padding: 7px 10px; font-size: 13px; }
+  .pv-views a { padding: 6px 10px; font-size: 12.5px; }
+  .pv-mh h3 { min-width: 0; font-size: 15.5px; }
+  .pv-cal .chip { padding: 5px 10px; }
+  /* the tapped day: two short lines an account */
+  .pv-dt thead { display: none; }
+  .pv-dt, .pv-dt tbody { display: block; }
+  .pv-dt tr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 2px 10px; padding: 6px 2px; border-bottom: 1px solid var(--line); }
+  .pv-dt tr.grp { display: block; padding: 0; border: 0; }
+  .pv-dt tr.grp td { display: block; }
+  .pv-dt td { width: auto; padding: 0; border: 0; }
+  .pv-dt td.mk { grid-area: 1 / 1; } .pv-dt td.ac { grid-area: 1 / 2; } .pv-dt td.pl { grid-area: 1 / 3; }
+  .pv-dt td.wh { grid-area: 2 / 1 / 3 / 4; width: auto; }
+  .pv-dt td.wh:empty { display: none; }
+  .pv-e { white-space: normal; }
+}
+/* a phone: the five columns stay; each square shows the short number and the counts under each other */
+@media (max-width: 640px) {
+  .pv-grid { gap: 4px; }
+  .pv-d { min-height: 64px; gap: 1px; padding: 4px 5px; border-radius: 6px; }
+  .pv-d.off, .pv-d.out { min-height: 40px; }
+  .pv-d .w { display: none; } .pv-d .c { display: inline; }
+  .pv-d .n { font-size: 12.5px; }
+  .pv-d .ic { flex-direction: column; gap: 0; }
+  .pv-d .ic i { font-size: 10.5px; line-height: 1.35; }
+  .pv-d .dn { gap: 3px; font-size: 11px; }
+  .pv-d .dn small { padding: 0 3px; font-size: 8px; letter-spacing: .02em; }
+  .pv-d.today, button.pv-d.today:hover { box-shadow: inset 0 0 0 1.5px var(--text); }
+}
+@media (prefers-reduced-motion: reduce) { .pv-day { scroll-behavior: auto; } }

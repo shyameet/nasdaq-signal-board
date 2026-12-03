@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<title>Prop maths fleets preview · Indra Quant Signal Board</title>
+<meta name="description" content="PAPER ONLY - no real money. Preview of the redesigned Prop maths fleets section: funded from day 1 or eval then funded, a month calendar, every line.">
+<meta name="theme-color" content="#0a0d12">
+<link rel="stylesheet" href="appbar.css?v=2">
+<link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="brand/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="paper.css?v=15">
+<link rel="stylesheet" href="propfleet.css?v=4">
+<link rel="stylesheet" href="propfleet2.css?v=1">
+<!-- owner 3/12/2026: a PREVIEW of the redesigned Prop maths fleets section ("run the funded strategies on the funded accounts ... add
+     all our eval passing strategies ... proper calendar and all"). paper.html and propfleet.js are unchanged: propfleet.js is loaded
+     here only as the record reader (window.PropFleet; it draws nothing without the paper page's #pf-sec), propfleet2.js draws this page. -->
+<script src="propfleet.js?v=5" defer></script>
+<script src="propfleet2.js?v=1" defer></script>
+</head>
+<body>
+<header class="topbar" id="bar">
+  <a class="brand" href="replay.html" title="Indra Quant Signal Board"><img class="iq-lock" src="brand/iq_lockup.svg" alt="Indra Quant" height="24"></a>
+  <nav class="tabs" aria-label="Pages"><a href="replay.html">Nasdaq</a><a href="india-replay.html">India</a><a href="commodities.html">Commodities</a><a href="perps.html" title="Stock and crypto perps">Perps</a><a href="weekend-gap.html" title="The weekend gap: US markets beside Hyperliquid, and the gold strategy">Weekend Gap</a><a href="compare.html" title="One chart or two, any market of the board">Compare</a><a href="paper.html" aria-current="page">Paper</a></nav>
+  <span class="ttl">Prop maths fleets<small>preview</small></span>
+  <span class="spacer"></span>
+  <a class="devtab" href="devices.html" title="The machines and the bus">Devices</a>
+</header>
+<div class="band" role="note">PAPER ONLY - Sim, no real money</div>
+<main id="main">
+  <nav class="seg mkt" aria-label="Market"><a href="paper.html" aria-current="page">US futures (Lucid)</a><a href="paper-india.html">India options</a><a href="paper-mcx.html">MCX options</a><a href="paper-forex.html">Forex props</a></nav>
+  <nav class="views seg pv-views" aria-label="Views"><a href="paper.html">Overview</a><a href="paper.html#trades">Live trades</a><a href="paper.html#plans">Plan fleets</a><a href="paper.html#botdays">Bot days</a><a href="propfleet-preview.html" aria-current="page">Prop maths fleets</a></nav>
+
+  <section class="pv" id="pv-sec" aria-labelledby="h-pv">
+    <div class="pv-head">
+      <h1 id="h-pv">Prop maths fleets - preview</h1>
+      <p class="pv-pre" role="note">Preview of the new layout - the live Paper page is unchanged</p>
+    </div>
+
+    <!-- the two records, same layout: funded from day 1 (data/propfleet/funded.json) | eval then funded (data/propfleet/fleets.json) -->
+    <nav class="seg pv-rec" id="pv-rec" aria-label="Record">
+      <button type="button" data-rec="funded" aria-pressed="false">Funded from day 1 <span class="vc" id="pv-rec-f"></span></button>
+      <button type="button" data-rec="eval" aria-pressed="false">Eval then funded <span class="pv-sub">(today's record)</span></button>
+    </nav>
+
+    <div class="pf-sample" id="pv-band" role="note" hidden></div>
+    <div class="pf-alerts" id="pv-alerts" aria-live="polite"></div>
+
+    <div class="filters" id="pv-filt" hidden>
+      <div class="seg" data-f="size" role="group" aria-label="Account size"><button type="button" data-v="all" aria-pressed="true">25K + 50K</button><button type="button" data-v="25K" aria-pressed="false">25K</button><button type="button" data-v="50K" aria-pressed="false">50K</button></div>
+      <div class="seg pv-mkts" data-f="mkt" id="pv-mkt" role="group" aria-label="Market"><button type="button" data-v="all" aria-pressed="true">All markets</button></div>
+    </div>
+
+    <div id="pv-rec-body">
+      <div class="empty pv-empty" id="pv-empty" role="status"><span>Loading the fleets…</span></div>
+      <div class="pf-cards" id="pv-cards" aria-label="The answer"></div>
+      <p class="pf-note" id="pv-note"></p>
+
+      <!-- the month calendar: one square a weekday, the day's P&L of the accounts in the switches and what happened; tap a day -->
+      <section class="cr pv-cal" id="pv-cal-sec" aria-labelledby="h-cal" hidden>
+        <div class="cr-h">
+          <div class="cr-t">
+            <div class="pv-mh">
+              <button type="button" class="pv-mv" id="pv-prev" aria-label="Previous month">‹</button>
+              <h3 id="h-cal">Month</h3>
+              <button type="button" class="pv-mv" id="pv-next" aria-label="Next month">›</button>
+            </div>
+            <p id="pv-cal-sub">Each day: the P&amp;L of the accounts in the switches, and what happened. Tap a day for its accounts.</p>
+          </div>
+          <div class="chips" id="pv-chips"></div>
+        </div>
+        <div id="pv-cal"></div>
+        <div class="leg pv-leg" id="pv-leg" aria-hidden="true"></div>
+        <div class="day pv-day" id="pv-day" hidden></div>
+      </section>
+
+      <!-- every line: plan rows x market columns (today's view), the picked line beside it / a bottom sheet on a phone -->
+      <section class="pv-lines" id="pv-lines-sec" aria-labelledby="h-lines" hidden>
+        <div class="pv-lh">
+          <h2 id="h-lines">Every line <small>one plan on one market · tap a box for that line</small></h2>
+          <div class="seg" data-f="show" id="pv-show" role="group" aria-label="Each box shows"></div>
+        </div>
+        <div class="pf-wrap">
+          <div class="pf-main" id="pv-body"><div class="empty">Loading the fleets…</div></div>
+          <aside class="pf-side" id="pv-side" aria-label="The picked line" aria-live="polite"></aside>
+        </div>
+      </section>
+    </div>
+
+    <!-- owner 3/12/2026: "add all our eval passing strategies on those tabs as well" - which ones: the owner picks later -->
+    <section class="pv-evf" aria-labelledby="h-evf">
+      <h2 id="h-evf">Eval fleets</h2>
+      <div class="empty">Eval fleets per strategy: the owner picks the strategies (inventory coming)</div>
+    </section>
+  </section>
+
+  <p class="foot">PAPER ONLY - no real money: a simulator replays each session after its close, prop-firm rules on paper accounts. No real
+    account is shown. For information only, not investment advice.</p>
+</main>
+</body>
+</html>
