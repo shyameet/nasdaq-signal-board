@@ -115,5 +115,57 @@ function summarise(rows) {   // review_daily.summarise
   return out;
 }
 
-window.NsbGroups = { night, findEvents, outcomes, summarise, T, KINDS, TFS, GLOBEX_MIN, SESSION_MIN };
+// ---- each group's cumulative volume delta (CVD) from the CME open (owner 02/12/2026: "would it be possible for us to calculate
+// cumulative volume delta for the groups"; "i want to know when each group flips from net sellers to net buyers across a 0 line";
+// design notes/MNQ_GROUPS_CVD_RECORDER_DESIGN_2026-12-03.md, owner "Approve as recommended"). The minutes are the VPS
+// recorder's (Backtest/live/hl_flow.py: every Hyperliquid trade by side). Each name's minute delta (buy $ - sell $) is put on
+// its own scale - divided by its normal $ a minute (vol: its mean over the 10 days before) - and a group's delta is the plain
+// mean over its names (equal weight, as its composite; a name that didn't trade adds 0). CVD = the running sum from the open,
+// in minutes of normal volume: 0 = buyers and sellers even since the open, above = net buyers, below = net sellers.
+// A flip = the line crossing 0 (yours, nothing added), counted at closed minutes only: the forming minute moves the line, never
+// a mark.
+// Three scales (owner 02/12/2026 approved the pane with "% of own volume" first: on the first recorded hour one QCOM block -
+// $272k net against its normal ~$1.2k a minute - counted 230 "minutes" and carried the neutrals' +19 on its own):
+//   'share' (default) each name's buy $ - sell $ so far as a % of all it traded so far (-100% all selling .. +100% all buying),
+//           averaged over the group's names that have traded since the open (one with no volume yet is left out): every
+//           name counts the same and none more than ±100%
+//   'vol'   each name's delta ÷ its normal $ a minute, summed from the open: minutes of normal volume (the first design)
+//   'usd'   the plain $ sum of the group's deltas (the biggest perps decide it)
+//   input = { n: minutes from the open (the forming one included), closed: closed minutes (<= n), scale: 'vol' | 'share' | 'usd',
+//             flow: { coin: { bu: [$ a minute], su: [...] } }, vol: { coin: $ a minute }, groups: { S: [coin], N: [...], L: [...] } }
+//   -> { S: { line, usd, names }, N, L, flips: [{ i, g, d: +1 up through 0 | -1 down }] }
+function cvd(input) {
+  const { n, flow, vol, groups } = input, scale = input.scale || 'share', closed = Math.min(n, input.closed == null ? n : input.closed), out = { flips: [], scale };
+  for (const g of ['S', 'N', 'L']) {
+    const names = (groups[g] || []).filter(c => scale !== 'vol' || vol[c] > 0), line = new Float64Array(n).fill(NaN), usd = new Float64Array(n);   // (only the normal-volume scale needs vol)
+    const cd = new Float64Array(names.length), cv = new Float64Array(names.length);   // each name's delta and volume so far
+    let acc = 0, dol = 0;
+    for (let i = 0; i < n; i++) {
+      let s = 0;
+      names.forEach((c, k) => {
+        const f = flow[c]; if (!f) return;
+        const b = f.bu[i] || 0, a = f.su[i] || 0, d = b - a;
+        if (vol[c] > 0) s += d / vol[c]; dol += d; cd[k] += d; cv[k] += b + a;
+      });
+      if (names.length) {
+        acc += s / names.length;
+        if (scale === 'vol') line[i] = acc;
+        else if (scale === 'usd') line[i] = dol;
+        else { let r = 0, m = 0; for (let k = 0; k < names.length; k++) if (cv[k] > 0) { r += cd[k] / cv[k]; m++; } line[i] = m ? 100 * r / m : NaN; }
+      }
+      usd[i] = dol;
+    }
+    out[g] = { line, usd, names: names.length };
+    let prev = 0;   // the last side the line was on (a minute exactly at 0 keeps it)
+    for (let i = 0; i < closed; i++) {
+      const v = line[i], sd = v > 0 ? 1 : v < 0 ? -1 : 0;
+      if (!sd) continue;
+      if (prev && sd !== prev) out.flips.push({ i, g, d: sd });
+      prev = sd;
+    }
+  }
+  return out;
+}
+
+window.NsbGroups = { night, findEvents, outcomes, summarise, cvd, T, KINDS, TFS, GLOBEX_MIN, SESSION_MIN };
 })();
