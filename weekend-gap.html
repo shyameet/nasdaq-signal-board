@@ -53,7 +53,12 @@
      result from 1-minute bars), the 50-day line, the trade's marks, and the daily chart of the sessions below the charts
      (the charts still fill the window; the page scrolls to it). The 50-day line is the research engine's (the mean of the
      last 49 closes, the newest included, contract switches adjusted; Gold moved to it the same day). The drawing tools on
-     the left, as on the other tabs, kept per market. */
+     the left, as on the other tabs, kept per market.
+     3/12/2026, later (owner: "if we had taken trade, it will show on that chart ... increase the history, so I can go back even
+     10 days, 15 days ... see the chart, the indicator, and the daily chart without the need to scroll"): Crude (TS-CL220) and
+     Dow (TS-YM160) trade too; every trade shows its net $ (card, exit mark, daily reading) and the card one total for the days
+     on the chart; the charts hold 30 trading days; on a computer the charts and the daily chart share the window, their price
+     axes one width. */
   :root {
     color-scheme: dark;
     --bg: #0a0d12; --surface: #0e131a; --tile: #121922; --line: #1c2430; --line-strong: #283240;
@@ -129,12 +134,13 @@
   .sbar .g b.up { color: var(--up); } .sbar .g b.down { color: var(--down); }
   .tip { flex: none; margin: -2px 0 0; padding: 0 12px; color: var(--muted); font-size: 12px; }
   .tip:empty { display: none; }
-  /* the charts fill the window below the rows above them (fitBox); the daily chart follows below (owner 3/12/2026) */
-  .charts { flex: none; min-height: 380px; display: flex; flex-direction: column; gap: 8px; }
-  .charts.two { min-height: 508px; }
-  .box { position: relative; flex: 1 1 0; min-height: 380px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--bg); }
-  .charts.two .box { min-height: 250px; }
-  .daybox { flex: none; position: relative; height: 260px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--bg); }
+  /* the charts and the daily chart below them share the window (fitBox, owner 3/12/2026) */
+  /* 3/12/2026 (owner: "see the chart, the indicator, and the daily chart without the need to scroll"): on a computer the charts
+     and the daily chart share the window (fitBox); a window too short for them keeps these smallest sizes and scrolls */
+  .charts { flex: none; min-height: 300px; display: flex; flex-direction: column; gap: 8px; }
+  .charts.two { min-height: 368px; }
+  .box { position: relative; flex: 1 1 0; min-height: 180px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--bg); }
+  .daybox { flex: none; position: relative; height: 260px; min-height: 180px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--bg); }
   #chartDay { position: relative; height: 100%; }
   .box .cv { position: absolute; inset: 0; }
   /* the gap pane under a chart (owner 30/11, as on Gold): Hyperliquid minus the US market, the time line under it */
@@ -142,6 +148,8 @@
   .box.wd .cv, .box .cvd { position: relative; inset: auto; min-height: 0; }
   .box .cvd { border-top: 1px solid var(--line-strong); }
   .lg.lgd { top: calc(76% + 5px); }
+  /* two charts (Nasdaq, Dollar) share the height with the daily chart: their pane gets a bigger share (owner 3/12/2026, all three on one screen) */
+  @media (min-width: 701px) { .charts.two .box.wd { grid-template-rows: minmax(0, 68fr) minmax(0, 32fr); } .charts.two .lg.lgd { top: calc(68% + 5px); } }
   .lg .hint { color: var(--faint); font-size: 11.5px; }
   .lg .mob { display: none; }
   /* the reading in the chart's corner: the two prices, and at the weekend close the gap and Hyperliquid's move */
@@ -200,24 +208,31 @@ const { candleRows, toBar } = NdxEngine.internals;
 // strat (owner 3/12/2026, "the same thing as you have done for the gold"): the US chart with the 50-day side, its line and
 // the daily chart; with a trade rule (Nasdaq TG, Russell TS-B) also the day's trade: the entry (the first minute's open at
 // or after `entry`, looked for 15 minutes), target T and stop S in points, out at `out`
+// 3/12/2026 (owner: "if we had taken trade, it will show on that chart ... how much we could have made if we had traded the
+// funded accounts with these strategies"): Crude (TS-CL220) and Dow (TS-YM160), the funded lines live from Fri 4 Dec; every
+// trade's net $ = points x pv ($ a point for the whole size) - fee (a round trip). S&P 500, Silver, Dollar: no funded line yet.
 const SIDE_RULE = 'LONG when the last close is above the 50-day line (the mean of the last 49 closes, the newest included, contract switches adjusted), SHORT when below.';
-const NO_TRADE = { tip: `The 50-day side (the rule our strategies use): ${SIDE_RULE} No trade rule for this market.`, name: 'The 50-day line and the side it gives' };
+const NO_TRADE = { tip: `The 50-day side (the rule our strategies use): ${SIDE_RULE} No funded trade line for this market yet.`, name: 'The 50-day line and the side it gives' };
 const MARKETS = [
   { id: 'silver', name: 'Silver', pairs: [{ dp: 3, exp: true, strat: NO_TRADE, real: { kind: 'fut', sym: 'SIL', name: 'SIL futures' }, hl: { coin: 'xyz:SILVER', file: 'SILVER', name: 'Hyperliquid SILVER' } }] },
   { id: 'sp', name: 'S&P 500', pairs: [{ dp: 2, exp: true, strat: NO_TRADE, real: { kind: 'fut', sym: 'MES', name: 'MES futures' }, hl: { coin: 'xyz:SP500', file: 'SP500', name: 'Hyperliquid SP500' } }] },
   { id: 'nasdaq', name: 'Nasdaq', pairs: [{ dp: 2, exp: true, real: { kind: 'fut', sym: 'MNQ', name: 'MNQ futures' }, hl: { coin: 'xyz:XYZ100', file: 'XYZ100', name: 'Hyperliquid XYZ100' },
-                                           strat: { T: 19.75, S: 123.75, entry: k => openOf(k), at: 'opens', out: k => nyAt(k, 15, 35), name: 'The Nasdaq strategy (TG): its 50-day line and the day\'s trade',
+                                           strat: { T: 19.75, S: 123.75, pv: 16, fee: 15.04, size: '8 MNQ', entry: k => openOf(k), at: 'opens', out: k => nyAt(k, 15, 35), name: 'The Nasdaq strategy (TG): its 50-day line and the day\'s trade',
                                                     tip: `Nasdaq strategy (TG): ${SIDE_RULE} 8 MNQ from the first trade at 18:00 New York (none by 18:15: no trade), target 19.75 points, stop at most 123.75 points (the funded bot fits it to the account's room), out 15:35 New York.` } },
                                          { dp: 2, real: { kind: 'stock', sym: 'NVDA', name: 'Nvidia stock' }, hl: { coin: 'xyz:NVDA', file: 'NVDA', name: 'Hyperliquid NVDA' } }] },
   // owner 29/11/2026: one pair on two charts (split: the index on top, USDT below; their prices are not alike); 1/12 the %
   // pane under USDT. Hyperliquid has served USDT0/USDC minutes from 19 Nov 2026 (no file is asked for before that).
   { id: 'dollar', name: 'Dollar', split: true, pct: true, pairs: [{ dp: 3, dpH: 5, pct: true, strat: NO_TRADE, real: { kind: 'index', sym: 'DXY', name: 'Dollar index (DXY)' }, hl: { coin: '@166', file: 'USDT0', name: 'Hyperliquid USDT0/USDC', from: '2026-11-19' } }] },
   // owner 1/12/2026: Crude = MCL against Hyperliquid's WTI perp; Russell and Dow = the futures alone (no Hyperliquid twin)
-  { id: 'crude', name: 'Crude', pairs: [{ dp: 2, dpH: 3, dpD: 3, exp: true, strat: NO_TRADE, real: { kind: 'fut', sym: 'MCL', name: 'MCL futures' }, hl: { coin: 'xyz:CL', file: 'CL', name: 'Hyperliquid CL' } }] },
+  { id: 'crude', name: 'Crude', pairs: [{ dp: 2, dpH: 3, dpD: 3, exp: true, real: { kind: 'fut', sym: 'MCL', name: 'MCL futures' }, hl: { coin: 'xyz:CL', file: 'CL', name: 'Hyperliquid CL' },
+                                         strat: { T: 0.24, S: 1.97, pv: 1000, fee: 17.20, size: '10 MCL', entry: k => nyAt(k, 9, 30), at: 'entry', out: k => nyAt(k, 11, 30), name: 'The Crude strategy $220 (TS-CL220): its 50-day line and the day\'s trade',
+                                                  tip: `Crude strategy $220 (TS-CL220): ${SIDE_RULE} 10 MCL from the first trade at 09:30 New York (none by 09:45: no trade), target 0.24 points, stop 1.97 points (the plan's full stop), out 11:30 New York.` } }] },
   { id: 'russell', name: 'Russell', pairs: [{ dp: 1, real: { kind: 'fut', sym: 'M2K', name: 'M2K futures' }, hl: null,
-                                             strat: { T: 7.0, S: 49.6, entry: k => nyAt(k, 10, 0), at: 'entry', out: k => nyAt(k, 15, 35), name: 'The Russell strategy (TS-B): its 50-day line and the day\'s trade',
+                                             strat: { T: 7.0, S: 49.6, pv: 40, fee: 9.76, size: '8 M2K', entry: k => nyAt(k, 10, 0), at: 'entry', out: k => nyAt(k, 15, 35), name: 'The Russell strategy (TS-B): its 50-day line and the day\'s trade',
                                                       tip: `Russell strategy (TS-B): ${SIDE_RULE} 8 M2K from the first trade at 10:00 New York (none by 10:15: no trade), target 7.0 points, stop at most 49.6 points (the bot fits it to the account's room), out 15:35 New York.` } }] },
-  { id: 'dow', name: 'Dow', pairs: [{ dp: 0, strat: NO_TRADE, real: { kind: 'fut', sym: 'MYM', name: 'MYM futures' }, hl: null }] },
+  { id: 'dow', name: 'Dow', pairs: [{ dp: 0, real: { kind: 'fut', sym: 'MYM', name: 'MYM futures' }, hl: null,
+                                     strat: { T: 35.0, S: 396.0, pv: 5, fee: 12.20, size: '10 MYM', entry: k => nyAt(k, 9, 30), at: 'entry', out: k => nyAt(k, 11, 30), name: 'The Dow strategy $160 (TS-YM160): its 50-day line and the day\'s trade',
+                                              tip: `Dow strategy $160 (TS-YM160): ${SIDE_RULE} 10 MYM from the first trade at 09:30 New York (none by 09:45: no trade), target 35.0 points, stop 396.0 points (the plan's full stop), out 11:30 New York.` } }] },
 ];
 const FUTS = [...new Set(MARKETS.flatMap(m => m.pairs.filter(p => p.real.kind === 'fut').map(p => p.real.sym)))];
 const COINS = [...new Set(MARKETS.flatMap(m => m.pairs.filter(p => p.hl).map(p => p.hl.coin)))];
@@ -231,7 +246,7 @@ let MKT = (() => { const q = new URLSearchParams(location.search).get('m') || st
 // the day in view (picked, stepped to, or at the right edge after a drag); LIVE = the month runs to today (it grows with
 // each new day, its start stays).
 let DAYK = null, LIVE = false, WIN = null, PERPS_DAYS = new Set(), FUT_DAYS = new Set(), STOCK_DAYS = new Set(), STOCK_CLOSE = {}, ROLLS = {}, INDEX_DAYS = new Set();
-const MONTH_WD = 21;  // the trading days before the last one: about a month
+const MONTH_WD = 30;  // the trading days before the last one: about six weeks (owner 3/12/2026: "go back even 10 days, 15 days")
 const shown = () => MARKETS.find(m => m.id === MKT).pairs;
 
 // ---- clocks and numbers ----------------------------------------------------------------------------------------
@@ -464,7 +479,7 @@ function sideOf(S, k) {
 // (the rows run minute by minute from the first: a time's row is found by its distance from it)
 const rowAt = (D, t) => Math.max(0, Math.min(D.rows.length, Math.round((t - D.rows[0].t) / MIN)));
 const rowsIn = (D, a, b) => D.rows.length ? D.rows.slice(rowAt(D, a), rowAt(D, b)) : [];
-// The day's trade (Nasdaq, Russell), from the futures' 1-minute bars as on Gold (there is no test here): the entry is the
+// The day's trade (Nasdaq, Russell, Crude, Dow), from the futures' 1-minute bars as on Gold (there is no test here): the entry is the
 // open of the first minute at or after the entry time (none in 15 minutes: no trade); a touch inside the entry minute, or
 // the target and the stop inside one minute, stay undecided (a 1-minute bar cannot tell); else the first touch, else at
 // the out time the close of the last minute before it.
@@ -482,7 +497,12 @@ function tradeOf(D, k, side, P) {
   if (!out && Date.now() >= exitT && bars.length) { const last = bars[bars.length - 1]; out = { kind: 'time', t: last.t, x: last.x, pts: side * (last.b.c - e) }; }
   return { side, e, tg, st, t0: first.t, x0: first.x, exitT, out };
 }
-const outText = (o, P) => o.kind === 'target' ? `target ${sg(P.strat.T, P.dp)}` : o.kind === 'stop' ? `stop ${sg(-P.strat.S, P.dp)}` : o.kind === 'first' ? 'not known (1st min)' : o.kind === 'both' ? 'not known (same min)' : `time out ${sg(o.pts, P.dp)}`;
+// a trade's net $ (owner 3/12/2026): its points x $ a point for the whole size - the fees of a round trip; none while it is
+// open, or when a 1-minute bar cannot tell how it ended
+const netOut = (o, P) => !o || o.kind === 'first' || o.kind === 'both' || o.pts == null ? null : o.pts * P.strat.pv - P.strat.fee;
+const usd = v => (v < 0 ? '−$' : '+$') + Math.abs(Math.round(v)).toLocaleString('en-US');  // (whole dollars, as on Gold)
+const outText = (o, P) => (o.kind === 'target' ? `target ${sg(P.strat.T, P.dp)}` : o.kind === 'stop' ? `stop ${sg(-P.strat.S, P.dp)}` : o.kind === 'first' ? 'not known (1st min)' : o.kind === 'both' ? 'not known (same min)' : `time out ${sg(o.pts, P.dp)}`)
+  + (netOut(o, P) != null ? ` · ${usd(netOut(o, P))}` : '');
 const endOfTrade = T => T.out && T.out.kind !== 'first' && T.out.kind !== 'both' ? T.out.x : T.exitT;
 // each trading day of the month: its 50-day side (L) and, with a trade rule, the trade
 function dayInfos(D, S, P) {
@@ -588,6 +608,7 @@ function buildViews() {
   for (const v of VIEWS) { v.drawing.remove(); for (const c of v.charts) c.chart.remove(); }  // (the drawings let go of a chart before it goes)
   $('charts').innerHTML = ''; VIEWS = []; leader = null;
   NsbDraw.use('nsb.draw.wkgap.' + MKT);  // each market keeps its own drawings
+  axisW = 0; chartDay.applyOptions({ rightPriceScale: { minimumWidth: 80 } });  // (the axes are lined up again for the new market's prices)
   const M = MARKETS.find(m => m.id === MKT);
   const specs = M.split ? [['real', 0], ['hl', 0]] : M.pairs.map((p, i) => ['both', i]);
   $('charts').classList.toggle('two', specs.length > 1);
@@ -687,7 +708,7 @@ function scrollToDay(k) {
   const idx = t => { const v = toChart(t); let lo = 0, hi = XS.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (XS[m] < v) lo = m + 1; else hi = m; } return lo; };
   const r = { from: idx(Math.max(D.a, endOf(prevWd(k)) - 5 * HOUR) + MIN), to: idx(Math.min(endOf(k), D.b)) + 4 };
   const set = () => { leader = null; for (const w of VIEWS) for (const c of w.charts) c.chart.timeScale().setVisibleLogicalRange(r); };
-  following = false; set(); clearTimeout(scrollT);
+  following = false; clearTimeout(followT); set(); clearTimeout(scrollT);  // (a drag's pending day from the first draw's range is dropped: it moved the day back to today, 3/12/2026)
   const again = n => { scrollT = setTimeout(() => { if (v0.charts[v0.charts.length - 1].chart.timeScale().width() > 0) {  // (the chart with the time line: a hidden one has no width)
       set(); following = true; } else if (n < 3000) again(n + 1); }, 200); };  // (a tab opened in the background: once it is shown)
   again(0);
@@ -758,19 +779,35 @@ function stratBar() {
   let h = `<span class="side ${L.side > 0 ? 'long' : L.side < 0 ? 'short' : 'wait'}" title="${ruleTip}">${sideTxt(L.side)}</span>`;
   h += `<span class="g dayg"><span class="day">${dayName(k)}</span></span>`;
   h += `<span class="g" title="${ruleTip}">${WK3[new Date(L.lastK + 'T00:00:00Z').getUTCDay()]} close <b>${pp(L.last)}</b> ${gap > 0 ? 'above' : gap < 0 ? 'below' : 'equal to'} 50-day <b class="ma">${pp(L.line)}</b></span>`;
-  if (Q.T && L.side) {  // the trade (Nasdaq, Russell)
+  if (!Q.T) h += '<span class="g">no funded trade line for this market yet</span>';  // (owner 3/12/2026: S&P 500, Silver, Dollar)
+  if (Q.T && L.side) {  // the trade (Nasdaq, Russell, Crude, Dow)
     if (T) h += `<span class="g">entry <b>${pp(T.e)}</b> target <b>${pp(T.tg)}</b> stop <b>${pp(T.st)}</b> out <b>${hm(T.exitT)} ${z}</b></span>`;
     else h += `<span class="g">${Q.at} <b>${hm(Q.entry(k))} ${z}</b> target <b>${pp(Q.T)}</b> stop <b>${pp(Q.S)}</b> pts · out <b>${hm(Q.out(k))} ${z}</b></span>`;
-    const o = T && T.out, onBars = x => `${esc(`From 1-minute bars at ${hm(x)} ${z}: an indication only.`)}`;
+    const o = T && T.out, onBars = x => esc(`From 1-minute bars at ${hm(x)} ${z}: an indication only. Net: the points x $${Q.pv.toLocaleString('en-US')} a point (${Q.size}) − $${Q.fee.toFixed(2)} fees.`);
     let res;
-    if (o && o.kind === 'first') res = `<span class="res unsure" title="${esc(`${o.hit[0].toUpperCase() + o.hit.slice(1)} was touched inside the entry minute (${hm(o.t)} ${z}); a 1-minute bar cannot show whether a real fill at the open got it.`)}">Not known (1st minute)</span>`;
-    else if (o && o.kind === 'both') res = `<span class="res unsure" title="${esc(`The target and the stop were both reached inside the same minute (${hm(o.t)} ${z}); a 1-minute bar cannot tell which came first.`)}">Not known (same minute)</span>`;
-    else if (o) res = `<span class="res ${o.kind === 'target' ? 'win' : o.kind === 'stop' ? 'loss' : ''}" title="${onBars(o.x)}">${o.kind === 'target' ? `Target ${sg(Q.T, dp)}` : o.kind === 'stop' ? `Stop ${sg(-Q.S, dp)}` : `Time out ${sg(o.pts, dp)}`} (1-min bars, not the test)</span>`;
+    if (o && o.kind === 'first') res = `<span class="res unsure" title="${esc(`${o.hit[0].toUpperCase() + o.hit.slice(1)} was touched inside the entry minute (${hm(o.t)} ${z}); a 1-minute bar cannot show whether a real fill at the open got it. Not counted in the $ total.`)}">Not known (1st minute)</span>`;
+    else if (o && o.kind === 'both') res = `<span class="res unsure" title="${esc(`The target and the stop were both reached inside the same minute (${hm(o.t)} ${z}); a 1-minute bar cannot tell which came first. Not counted in the $ total.`)}">Not known (same minute)</span>`;
+    else if (o) res = `<span class="res ${o.kind === 'target' ? 'win' : o.kind === 'stop' ? 'loss' : ''}" title="${onBars(o.x)}">${o.kind === 'target' ? `Target ${sg(Q.T, dp)}` : o.kind === 'stop' ? `Stop ${sg(-Q.S, dp)}` : `Time out ${sg(o.pts, dp)}`} · ${usd(netOut(o, P))} (1-min bars, not the test)</span>`;
     else if (T) res = `<span class="res" title="${esc(`Until the target, the stop or ${hm(T.exitT)} ${z}`)}">Open</span>`;
     else res = now < Q.entry(k) + 15 * MIN ? '<span class="res">Waiting</span>' : `<span class="res" title="${esc('No futures trade in the 15 minutes after the entry time')}">—</span>`;
     h += `<span class="g">result ${res}</span>`;
   }
+  if (Q.T) {  // the trades of the days on the chart in one total (owner 3/12/2026: "how much we could have made")
+    const t = totals(v), dm = x => { const d = new Date(x + 'T00:00:00Z'); return `${d.getUTCDate()} ${MON3[d.getUTCMonth()]}`; };
+    const tip = esc(`Every trade of the days on the chart (${dayName(WIN.k0)} to ${dayName(WIN.k1)}) that has ended, from 1-minute bars: its points x $${Q.pv.toLocaleString('en-US')} a point (${Q.size}) − $${Q.fee.toFixed(2)} fees. The "not known" ones (the target or the stop touched inside the entry minute, or both inside one minute) are not counted in the $. A trade still open counts once it ends.`);
+    h += `<span class="g" title="${tip}">${dm(WIN.k0)} – ${dm(WIN.k1)}: <b>${t.n}</b> trades, <b class="${t.sum > 0 ? 'up' : t.sum < 0 ? 'down' : ''}">${usd(t.sum)}</b> net (${t.w} won, ${t.l} lost, ${t.u} not known)</span>`;
+  }
   setBar(h);
+}
+// the window's trades that have ended: n, won / lost (by their net $), not known (not in the $), the net $ summed
+function totals(v) {
+  const t = { n: 0, w: 0, l: 0, u: 0, sum: 0 };
+  for (const I of v.DI.values()) {
+    const o = I.trade && I.trade.out; if (!o) continue;
+    const x = netOut(o, v.pair); t.n++;
+    if (x == null) t.u++; else { t.sum += x; if (x > 0) t.w++; else t.l++; }
+  }
+  return t;
 }
 // written only when it changes (a live redraw must not close a tooltip); a tap shows the explanation below
 let lastSbar = '';
@@ -818,8 +855,14 @@ chartDay.subscribeCrosshairMove(p => {
     `<span class="it">O <b>${P(v.s.o)}</b></span><span class="it">H <b>${P(v.s.h)}</b></span><span class="it">L <b>${P(v.s.l)}</b></span><span class="it">${v.closed ? 'C' : 'now'} <b>${P(v.s.c)}</b></span>` +
     (STRAT && v.side ? `<span class="it">took <b class="${v.side > 0 ? 'up' : 'down'}">${sideTxt(v.side)}</b></span>` : '') +
     (STRAT && v.ln != null ? `<span class="it"><i style="background:var(--ma)"></i>50-day for the next session <b>${P(v.ln)}</b> → <b class="${nx > 0 ? 'up' : nx < 0 ? 'down' : ''}">${sideTxt(nx)}</b>${v.closed ? '' : '&nbsp;(if it closed now)'}</span>` : '') +
-    `</div>`;
+    dayTrade(v.s.k) + `</div>`;
 });
+// the session's trade in the daily reading (owner 3/12/2026: its net $), for the days on the charts above
+function dayTrade(k) {
+  const sv = stratView(), I = STRAT && sv && sv.strat.T ? sv.DI.get(k) : null, T = I && I.trade; if (!T) return '';
+  const x = netOut(T.out, sv.pair);
+  return `<span class="it">trade <b class="${x > 0 ? 'up' : x < 0 ? 'down' : ''}">${sideTxt(T.side)} ${pr(T.e, sv.pair.dp)} → ${T.out ? outText(T.out, sv.pair) : 'open'}</b></span>`;
+}
 chartDay.subscribeClick(p => { if (!p || !p.time) return; const d = bd(p.time); if (days.includes(d)) show(d); });
 
 // ---- the day shown, the controls ---------------------------------------------------------------------------------
@@ -904,15 +947,27 @@ async function show(k, keepView = false) {
   days = dayList(); dayControls(); notes();
   stratBar(); drawDaily(); if (!$('lgDay').innerHTML || !keepView) $('lgDay').innerHTML = DAY_KEY();
   $('loadSign').hidden = true; $('loading').hidden = true; fitBox();
+  requestAnimationFrame(() => requestAnimationFrame(alignAxes));  // (once the charts have drawn their axes)
 }
-// The charts fill the window below the rows above them (owner 29/11: the chart fits the screen; the notes under them stay in
-// view); the daily chart follows below them, so the page scrolls to it (owner 3/12/2026, as on Gold). A phone keeps its
-// fixed heights.
+// The charts fit the window (owner 29/11: the chart fits the screen; the notes under them stay in view), and from 3/12/2026 the
+// daily chart too (owner: "see the chart, the indicator, and the daily chart without the need to scroll back"): the window below
+// the rows on top is shared - the charts about 62%, the daily chart 38% (two charts: the daily chart 30%, each chart about a
+// third). A phone keeps its fixed heights (and scrolls).
 function fitBox() {
-  const el = $('charts');
-  if (matchMedia('(max-width: 700px)').matches) { el.style.height = ''; return; }
-  const n = $('note'), nh = n.textContent ? n.offsetHeight + 8 : 0;
-  el.style.height = Math.floor(innerHeight - (el.getBoundingClientRect().top + scrollY) - 10 - nh) + 'px';  // (.charts' min-height keeps a short window usable)
+  const el = $('charts'), day = document.querySelector('.daybox');
+  if (matchMedia('(max-width: 700px)').matches) { el.style.height = day.style.height = ''; return; }
+  const n = $('note'), nh = n.textContent ? n.offsetHeight + 8 : 0, two = el.classList.contains('two');
+  const pad = parseFloat(getComputedStyle(document.querySelector('.wrap')).paddingBottom) || 0;
+  const H = Math.floor(innerHeight - (el.getBoundingClientRect().top + scrollY) - nh - 8 - pad);  // the charts and the daily chart (and the gap between)
+  const dh = Math.max(180, Math.round(H * (two ? 0.30 : 0.38)));
+  el.style.height = Math.max(two ? 368 : 300, H - dh) + 'px'; day.style.height = dh + 'px';  // (the smallest sizes keep a short window usable)
+}
+// the price axes line up (owner 3/12/2026: the three "aligned in a proper way"): every chart takes the widest axis's width
+let axisW = 0;
+function alignAxes() {
+  const all = [...VIEWS.flatMap(v => v.charts.map(c => c.chart)), chartDay];
+  const w = Math.max(80, ...all.map(c => c.priceScale('right').width()));
+  if (w !== axisW) { axisW = w; for (const c of all) c.applyOptions({ rightPriceScale: { minimumWidth: w } }); }
 }
 addEventListener('resize', fitBox);
 { const ro = new ResizeObserver(() => fitBox()); for (const el of [document.querySelector('.topbar'), $('mkt'), $('sbar'), $('sbarTip'), $('note')]) ro.observe(el); }

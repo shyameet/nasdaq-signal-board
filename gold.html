@@ -36,7 +36,11 @@
      3/12/2026 (owner, "Yes" to switching Gold to the bots' rule): the 50-day line is the research engine's, as on the other
      markets - the mean of the last 49 closes, the newest included, contract switches adjusted (the sessions: daily.json
      before the lab's data/daily/MGC.json, then MGC.json, then the saved minutes). The drawing tools on the left (owner:
-     "add the tools as well on the left section like you have done for the other tabs"). */
+     "add the tools as well on the left section like you have done for the other tabs").
+     3/12/2026, later (owner: "if we had taken trade, it will show on that chart ... increase the history ... see the chart, the
+     indicator, and the daily chart without the need to scroll"): every trade shows its net $ (the test's, else the bars':
+     1 GC = $100 a point, $4.32 fees) and the strategy line one total for the days on the chart; the chart holds 30 trading
+     days; on a computer the chart, its gap pane and the daily chart share the window, their price axes one width. */
   :root {
     color-scheme: dark;
     --bg: #0a0d12; --surface: #0e131a; --tile: #121922; --tile-2: #161e29; --line: #1c2430; --line-strong: #283240;
@@ -189,7 +193,7 @@ let STRAT = store('nsb.gold.strat') !== '0';              // the strategy's 50-d
 // each new day, its start stays). DI: each day's strategy facts (the 50-day side, the reopen, the trade).
 let DAYK = null, LIVE = true, WIN = null, DI = new Map(), PERPS_DAYS = new Set(), FUT_DAYS = new Set(), GOLD_DAYS = new Set(), BRD_ROLLS = [], ROLLS = [], DAILY = null, BY = new Map();
 let MGCD = null;  // the lab's MGC sessions (data/daily/MGC.json, from 6 Jul 2026; owner 3/12/2026: the bots' 50-day line)
-const MONTH_WD = 21;  // the trading days before the last one: about a month
+const MONTH_WD = 30;  // the trading days before the last one: about six weeks (owner 3/12/2026: "go back even 10 days, 15 days")
 
 // ---- clocks and numbers ----------------------------------------------------------------------------------------
 const ZONE = { et: 'America/New_York', ist: 'Asia/Kolkata' }, ZN = { et: 'ET', ist: 'IST' };
@@ -411,7 +415,13 @@ function tradeOf(D, k, side) {
   }
   return { side, e, tg, st, t0: first.t, x0: first.x, exitT, out, test: test || null };
 }
-const outText = o => o.kind === 'target' ? `target ${sg(TGT)}` : o.kind === 'stop' ? `stop ${sg(-STOP)}` : o.kind === 'first' ? 'not known (1st min)' : o.kind === 'both' ? 'not known (same min)' : `time out ${sg(o.pts)}`;
+// a trade's net $ (owner 3/12/2026: "how much we could have made"): the test's where it has one (realistic fills, after costs),
+// else from the bars: the points x $100 a point (1 GC) - $4.32 fees; none while it is open or when a bar cannot tell
+const GC_PV = 100, GC_FEE = 4.32;
+const netOut = o => !o ? null : o.src === 'test' ? o.usd : o.kind === 'first' || o.kind === 'both' || o.pts == null ? null : o.pts * GC_PV - GC_FEE;
+const usd = v => (v < 0 ? '−$' : '+$') + Math.abs(Math.round(v)).toLocaleString('en-US');
+const outText = o => (o.kind === 'target' ? `target ${sg(TGT)}` : o.kind === 'stop' ? `stop ${sg(-STOP)}` : o.kind === 'first' ? 'not known (1st min)' : o.kind === 'both' ? 'not known (same min)' : `time out ${sg(o.pts)}`)
+  + (netOut(o) != null ? ` · ${usd(netOut(o))}` : '');
 // the test's result for day k on this side: Mondays from 30 Nov on Hyperliquid's weekend side ("wk"), else TONL ("trades")
 function testOf(k, side) {
   if (!DAILY) return null;
@@ -568,11 +578,14 @@ function scrollToDay(k) {
   const D = built; if (!D || !XS.length) return;
   const from = toChart(Math.max(D.a, endOf(prevWd(k)) - 5 * HOUR) + MIN), to = toChart(Math.min(endOf(k), D.b));
   const r = { from: barAt(from), to: barAt(to) + 4 };
-  following = false; chart.timeScale().setVisibleLogicalRange(r); chartD.timeScale().setVisibleLogicalRange(r);
+  // (both charts at once, their link held: a range is taken at the next frame, and the link passed the other chart's old range
+  // back meanwhile - the chart opened on the last ~200 minutes instead of the day; 3/12/2026)
+  const set = () => { syncing = true; try { chart.timeScale().setVisibleLogicalRange(r); chartD.timeScale().setVisibleLogicalRange(r); } finally { syncing = false; } };
+  following = false; clearTimeout(followT); set();  // (and a drag's pending day from the first draw's range is dropped: it moved the day back to today)
   clearTimeout(scrollT);
   // (a chart not sized yet - its first layout still to come - takes the range again once it has a width)
   const again = n => { scrollT = setTimeout(() => { if (chartD.timeScale().width() > 0) {  // (the gap pane carries the time line: the top chart's hidden one has no width)
-      chart.timeScale().setVisibleLogicalRange(r); chartD.timeScale().setVisibleLogicalRange(r); following = true; } else if (n < 3000) again(n + 1); }, 200); };  // (a tab opened in the background: once it is shown)
+      set(); following = true; } else if (n < 3000) again(n + 1); }, 200); };  // (a tab opened in the background: once it is shown)
   again(0);
 }
 let scrollT = 0;
@@ -609,8 +622,17 @@ chartDay.subscribeCrosshairMove(p => {
     `<span class="it">O <b>${p1(v.s.o)}</b></span><span class="it">H <b>${p1(v.s.h)}</b></span><span class="it">L <b>${p1(v.s.l)}</b></span><span class="it">${v.closed ? 'C' : 'now'} <b>${p1(v.s.c)}</b></span>` +
     (STRAT && v.side != null ? `<span class="it">took <b class="${v.side > 0 ? 'up' : 'down'}">${sideTxt(v.side)}</b>${v.how !== '50-day' ? '&nbsp;(' + v.how + ')' : ''}</span>` : '') +
     (STRAT && v.ln != null ? `<span class="it"><i style="background:var(--ma)"></i>50-day for the next session <b>${p1(v.ln)}</b> → <b class="${nx > 0 ? 'up' : 'down'}">${sideTxt(nx)}</b>${v.closed ? '' : '&nbsp;(if it closed now)'}</span>` : '') +
+    dayTrade(v.s.k) +
     `</div>`;
 });
+// the session's trade in the daily reading (owner 3/12/2026: its net $), for the days on the chart above
+function dayTrade(k) {
+  const I = STRAT ? DI.get(k) : null; if (!I) return '';
+  const T = I.trade;
+  if (!T) { const x = I.side && Date.now() >= openOf(k) ? testOf(k, I.side) : null; return x && x[0] === I.side ? `<span class="it">trade (the test) <b class="${x[2] > 0 ? 'up' : 'down'}">${sideTxt(I.side)} · ${usd(x[2])}</b></span>` : ''; }
+  const x = netOut(T.out);
+  return `<span class="it">trade <b class="${x > 0 ? 'up' : x < 0 ? 'down' : ''}">${sideTxt(T.side)} ${p1(T.e)} → ${T.out ? outText(T.out) : 'open'}</b></span>`;
+}
 chartDay.subscribeClick(p => { if (!p || !p.time) return; const d = bd(p.time); if (days.includes(d)) show(d); });
 
 // ---- the reopen of a day: the futures' close, Hyperliquid meanwhile, the futures' open --------------------------------
@@ -677,20 +699,34 @@ function stratBar() {
   else h += `<span class="g" title="${ruleTip}">${WK3[new Date(L.lastK + 'T00:00:00Z').getUTCDay()]} close <b>${p1(L.last)}</b> ${gap > 0 ? 'above' : 'below'} 50-day <b class="ma">${p1(L.line)}</b></span>`;
   if (T) h += `<span class="g">entry <b>${p1(T.e)}</b> target <b>${p1(T.tg)}</b> stop <b>${p1(T.st)}</b> out <b>${hm(T.exitT)} ${z}</b></span>`;
   else h += `<span class="g">opens <b>${hm(openOf(k))} ${z}</b> target <b>${TGT}</b> stop <b>${STOP}</b> pts · out <b>${hm(openOf(k) + EXIT_AFTER)} ${z}</b></span>`;
-  const usd = v => (v < 0 ? '−$' : '+$') + Math.abs(Math.round(v)).toLocaleString('en-US');
   const testTip = esc("The test's result for this day: realistic fills (Databento to 29 Jul 2026, NinjaTrader after), 1 GC, after costs.");
   const testRes = (kind, x) => `<span class="res ${kind === 'W' ? 'win' : kind === 'L' ? 'loss' : ''}" title="${testTip}">${kind === 'W' ? `Target ${sg(TGT)}` : kind === 'L' ? `Stop ${sg(-STOP)}` : `Time out ${sg((x + 4.32) / 100)}`} · ${usd(x)}</span>`;
   const o = T && T.out, tst = !T && known && now >= openOf(k) ? testOf(k, side) : null, otherTest = !mon && T && T.test && T.test[0] !== T.side;
   let res;
   if (o && o.src === 'test') res = testRes(o.kind === 'target' ? 'W' : o.kind === 'stop' ? 'L' : 'O', o.usd);
-  else if (o && o.kind === 'first') res = `<span class="res unsure" title="${esc(`${o.hit[0].toUpperCase() + o.hit.slice(1)} was touched inside the entry minute (${hm(o.t)} ${z}); a 1-minute bar cannot show whether a real fill at the open got it. ${otherTest ? `The test took ${sideTxt(T.test[0])} this day, so no test result is shown.` : "The test's result appears here once it is saved for this day."}`)}">Not known (1st minute)${otherTest ? ' · test took ' + sideTxt(T.test[0]) : ''}</span>`;
-  else if (o && o.kind === 'both') res = `<span class="res unsure" title="${esc(`The target and the stop were both reached inside the same minute (${hm(o.t)} ${z}); a 1-minute bar cannot tell which came first.`)}">Not known (same minute)${otherTest ? ' · test took ' + sideTxt(T.test[0]) : ''}</span>`;
-  else if (o) res = `<span class="res ${o.kind === 'target' ? 'win' : o.kind === 'stop' ? 'loss' : ''}" title="${esc(`From 1-minute bars at ${hm(o.x)} ${z}: an indication only. ${otherTest ? `The test took ${sideTxt(T.test[0])} this day, so no test result is shown.` : "The test's result appears here once it is saved for this day."}`)}">${o.kind === 'target' ? `Target ${sg(TGT)}` : o.kind === 'stop' ? `Stop ${sg(-STOP)}` : `Time out ${sg(o.pts)}`} (1-min bars, not the test)${otherTest ? ' · test took ' + sideTxt(T.test[0]) : ''}</span>`;
+  else if (o && o.kind === 'first') res = `<span class="res unsure" title="${esc(`${o.hit[0].toUpperCase() + o.hit.slice(1)} was touched inside the entry minute (${hm(o.t)} ${z}); a 1-minute bar cannot show whether a real fill at the open got it (not counted in the $ total). ${otherTest ? `The test took ${sideTxt(T.test[0])} this day, so no test result is shown.` : "The test's result appears here once it is saved for this day."}`)}">Not known (1st minute)${otherTest ? ' · test took ' + sideTxt(T.test[0]) : ''}</span>`;
+  else if (o && o.kind === 'both') res = `<span class="res unsure" title="${esc(`The target and the stop were both reached inside the same minute (${hm(o.t)} ${z}); a 1-minute bar cannot tell which came first. Not counted in the $ total.`)}">Not known (same minute)${otherTest ? ' · test took ' + sideTxt(T.test[0]) : ''}</span>`;
+  else if (o) res = `<span class="res ${o.kind === 'target' ? 'win' : o.kind === 'stop' ? 'loss' : ''}" title="${esc(`From 1-minute bars at ${hm(o.x)} ${z}: an indication only (net: the points x $100 a point, 1 GC, − $4.32 fees). ${otherTest ? `The test took ${sideTxt(T.test[0])} this day, so no test result is shown.` : "The test's result appears here once it is saved for this day."}`)}">${o.kind === 'target' ? `Target ${sg(TGT)}` : o.kind === 'stop' ? `Stop ${sg(-STOP)}` : `Time out ${sg(o.pts)}`} · ${usd(netOut(o))} (1-min bars, not the test)${otherTest ? ' · test took ' + sideTxt(T.test[0]) : ''}</span>`;
   else if (T) res = `<span class="res" title="${esc(`Until the target, the stop or ${hm(T.exitT)} ${z}`)}">Open</span>`;
   else if (tst && tst[0] === side) res = testRes(tst[1], tst[2]);
   else res = now < openOf(k) ? '<span class="res">Waiting</span>' : `<span class="res" title="${esc('No futures minutes at the open in the data (a holiday closure, or missing data).')}">—</span>`;
   h += `<span class="g">result ${res}</span>`;
+  {  // the trades of the days on the chart in one total (owner 3/12/2026: "how much we could have made")
+    const t = totals(), dm = x => { const d = new Date(x + 'T00:00:00Z'); return `${d.getUTCDate()} ${MON3[d.getUTCMonth()]}`; };
+    const tip = esc(`Every trade of the days on the chart (${dayName(WIN.k0)} to ${dayName(WIN.k1)}) that has ended: the test's result where it has one (realistic fills, after costs), else from 1-minute bars (the points x $100 a point, 1 GC, − $4.32 fees). The "not known" ones (the target or the stop touched inside the entry minute, or both inside one minute, with no test result) are not counted in the $. A trade still open counts once it ends.`);
+    h += `<span class="g" title="${tip}">${dm(WIN.k0)} – ${dm(WIN.k1)}: <b>${t.n}</b> trades, <b class="${t.sum > 0 ? 'up' : t.sum < 0 ? 'down' : ''}">${usd(t.sum)}</b> net (${t.w} won, ${t.l} lost, ${t.u} not known)</span>`;
+  }
   setBar(h);
+}
+// the month's trades that have ended: n, won / lost (by their net $), not known (not in the $), the net $ summed; a day with a
+// test result but no futures minutes for the bars counts with the test's $ (as the strategy line shows it)
+function totals() {
+  const t = { n: 0, w: 0, l: 0, u: 0, sum: 0 }, add = x => { t.n++; if (x == null) t.u++; else { t.sum += x; if (x > 0) t.w++; else t.l++; } };
+  for (const I of DI.values()) {
+    if (I.trade) { if (I.trade.out) add(netOut(I.trade.out)); }
+    else if (I.side && Date.now() >= openOf(I.k)) { const x = testOf(I.k, I.side); if (x && x[0] === I.side) add(x[2]); }
+  }
+  return t;
 }
 // written only when it changes (a live redraw every second must not close a tooltip); a tap shows the explanation below
 let lastSbar = '';
@@ -740,15 +776,26 @@ seg($('mkt'), [['Gold', 'gold', 'MGC futures vs Hyperliquid GOLD, with the gold 
   location.href = `weekend-gap.html?m=${v}` + (!DAYK || DAYK === curKey() ? '' : `&day=${DAYK}`);
 });
 pressed($('mkt'), 'gold');
-// the main chart fills the window below the rows above it (owner 29/11: the chart fits the screen); the daily chart follows
-// below it. A phone keeps its fixed heights.
+// the main chart fits the window (owner 29/11: the chart fits the screen), and from 3/12/2026 the daily chart too (owner: "see
+// the chart, the indicator, and the daily chart without the need to scroll back"): the window below the rows on top is shared -
+// the chart and its gap pane about 62%, the daily chart 38% (a window too short keeps the smallest sizes and scrolls). A phone
+// keeps its fixed heights (and scrolls).
 function fitBox() {
-  const el = document.querySelector('.chartbox');
-  if (matchMedia('(max-width: 700px)').matches) { el.style.height = ''; return; }
-  el.style.height = Math.max(420, Math.floor(innerHeight - (el.getBoundingClientRect().top + scrollY) - 10)) + 'px';
+  const el = document.querySelector('.chartbox'), day = document.querySelector('.daybox');
+  if (matchMedia('(max-width: 700px)').matches) { el.style.height = day.style.height = ''; return; }
+  const w = $('warn'), wh = w.textContent ? w.offsetHeight + 8 : 0, pad = parseFloat(getComputedStyle(document.querySelector('.wrap')).paddingBottom) || 0;
+  const H = Math.floor(innerHeight - (el.getBoundingClientRect().top + scrollY) - wh - 8 - pad);  // the charts and the daily chart (and the gap between)
+  const dh = Math.max(180, Math.round(H * 0.38));
+  el.style.height = Math.max(300, H - dh) + 'px'; day.style.height = dh + 'px';
+}
+// the price axes line up (owner 3/12/2026: the three "aligned in a proper way"): every chart takes the widest axis's width
+let axisW = 0;
+function alignAxes() {
+  const all = [chart, chartD, chartDay], w = Math.max(88, ...all.map(c => c.priceScale('right').width()));
+  if (w !== axisW) { axisW = w; for (const c of all) c.applyOptions({ rightPriceScale: { minimumWidth: w } }); }
 }
 addEventListener('resize', fitBox);
-{ const ro = new ResizeObserver(() => fitBox()); for (const el of [document.querySelector('.topbar'), $('mkt'), $('sbar'), $('sbarTip')]) ro.observe(el); }
+{ const ro = new ResizeObserver(() => fitBox()); for (const el of [document.querySelector('.topbar'), $('mkt'), $('sbar'), $('sbarTip'), $('warn')]) ro.observe(el); }
 fitBox();
 // The day picker, ‹ › and Live move along the month on the chart (owner 30/11/2026: "Last month at once"); a day outside it
 // loads the month around it. A drag or zoom moves the picker to the day at the chart's right edge.
@@ -802,8 +849,10 @@ chart.timeScale().subscribeVisibleLogicalRangeChange(r => {
 });
 
 let busy = 0;
+let pendingScroll = null;  // a day to scroll to: kept until a build finishes (a live redraw that overtook the first build drew the
+                           // chart without it - it opened on the last ~200 minutes, 3/12/2026; as on weekend-gap.html)
 async function show(k, keepView = false) {
-  const my = ++busy; DAYK = k;
+  const my = ++busy; DAYK = k; if (!keepView) pendingScroll = k;
   const win = winFor(k), fresh = win !== WIN; WIN = win; LIVE = WIN.k1 === curKey();
   if (!keepView) { $('loading-text').textContent = fresh ? `Loading the month to ${WIN.k1}…` : `Loading ${k}…`; $('sbarTip').textContent = ''; $('loadSign').hidden = false; }
   let D, S;
@@ -812,11 +861,12 @@ async function show(k, keepView = false) {
   if (my !== busy) return;
   if (fresh) { LAST = {}; MK = {}; }  // a new month: every line is set anew
   D.win = WIN; BY = new Map(D.rows.map(r => [r.x, r])); built = D; D.S = S; DI = dayInfos(D, S);
-  draw(D); if (!keepView) scrollToDay(k);
+  draw(D); if (pendingScroll) { scrollToDay(pendingScroll); pendingScroll = null; }
   if (hoverT == null || !keepView) readout(null);
   stratBar(); drawDaily(S); if (!$('lgDay').innerHTML) $('lgDay').innerHTML = DAY_KEY();
   days = dayList(); dayControls(); warnings();
   $('loadSign').hidden = true; $('loading').hidden = true; fitBox();
+  requestAnimationFrame(() => requestAnimationFrame(alignAxes));  // (once the charts have drawn their axes)
 }
 
 // ---- live: Hyperliquid's candle stream and the VPS stream; redrawn at most once a second while the newest day is shown --
