@@ -21,6 +21,7 @@
 <script src="live.js?v=9"></script>
 <script src="daypick.js?v=3"></script>
 <script src="install.js?v=2"></script>
+<script src="draw.js?v=10"></script>
 <style>
   /* The Gold tab (owner 26/11/2026). Charts only: the CME micro gold future (MGC, the contract the board follows) and
      Hyperliquid's gold perp (xyz:GOLD, trades around the clock) on one chart; while the futures are shut their line is their
@@ -31,7 +32,11 @@
      session, the futures' last price and Hyperliquid's price at that same minute (a short Friday: the minute they really
      stopped); marked: Hyperliquid minus the futures at the close, and Hyperliquid's move since its close.
      Part of the Weekend Gap tab from 29/11/2026 (owner: gold "in the new tab"): the market row on top switches to Silver,
-     S&P 500 and Nasdaq (weekend-gap.html); the main chart fills the window, the daily chart follows below. */
+     S&P 500 and Nasdaq (weekend-gap.html); the main chart fills the window, the daily chart follows below.
+     3/12/2026 (owner, "Yes" to switching Gold to the bots' rule): the 50-day line is the research engine's, as on the other
+     markets - the mean of the last 49 closes, the newest included, contract switches adjusted (the sessions: daily.json
+     before the lab's data/daily/MGC.json, then MGC.json, then the saved minutes). The drawing tools on the left (owner:
+     "add the tools as well on the left section like you have done for the other tabs"). */
   :root {
     color-scheme: dark;
     --bg: #0a0d12; --surface: #0e131a; --tile: #121922; --tile-2: #161e29; --line: #1c2430; --line-strong: #283240;
@@ -113,7 +118,7 @@
   .tip:empty { display: none; }
   .lg .mob { display: none; }
   /* the charts */
-  .chartbox { position: relative; height: clamp(420px, calc(100vh - 170px), 760px); display: grid; grid-template-rows: minmax(0, 80fr) minmax(0, 20fr);
+  .chartbox { position: relative; height: clamp(420px, calc(100vh - 170px), 760px); display: grid; grid-template-rows: minmax(0, 80fr) minmax(0, 20fr); grid-template-columns: minmax(0, 1fr);  /* (the column may shrink: the drawing tools' rail, 3/12/2026) */
               border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--bg); }
   .daybox { position: relative; height: 260px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--bg); }
   #chart, #chartDiff, #chartDay { position: relative; min-height: 0; height: 100%; }
@@ -183,6 +188,7 @@ let STRAT = store('nsb.gold.strat') !== '0';              // the strategy's 50-d
 // the day in view (picked, stepped to, or at the right edge after a drag); LIVE = the month runs to today (it grows with
 // each new day, its start stays). DI: each day's strategy facts (the 50-day side, the reopen, the trade).
 let DAYK = null, LIVE = true, WIN = null, DI = new Map(), PERPS_DAYS = new Set(), FUT_DAYS = new Set(), GOLD_DAYS = new Set(), BRD_ROLLS = [], ROLLS = [], DAILY = null, BY = new Map();
+let MGCD = null;  // the lab's MGC sessions (data/daily/MGC.json, from 6 Jul 2026; owner 3/12/2026: the bots' 50-day line)
 const MONTH_WD = 21;  // the trading days before the last one: about a month
 
 // ---- clocks and numbers ----------------------------------------------------------------------------------------
@@ -239,18 +245,20 @@ const hlCache = new Map(), futCache = new Map(), goldCache = new Map();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function getJson(url) { const r = await fetch(url, { cache: 'no-cache' }); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.json(); }
 async function readIndexes() {  // -> true when a new saved day appeared
-  const [p, f, r, g, dl] = await Promise.all([getJson('data/perps/1m/index.json').catch(() => null), getJson('data/futures/1m/index.json').catch(() => null), getJson('data/futures/1m/rolls.json').catch(() => null),
-    GOLD_DAYS.size ? null : getJson('data/gold/1m/index.json').catch(() => null), DAILY ? null : getJson('data/gold/daily.json').catch(() => null)]);
-  const before = PERPS_DAYS.size + FUT_DAYS.size;
+  const [p, f, r, g, dl, mg] = await Promise.all([getJson('data/perps/1m/index.json').catch(() => null), getJson('data/futures/1m/index.json').catch(() => null), getJson('data/futures/1m/rolls.json').catch(() => null),
+    GOLD_DAYS.size ? null : getJson('data/gold/1m/index.json').catch(() => null), DAILY ? null : getJson('data/gold/daily.json').catch(() => null),
+    MGCD ? null : getJson('data/daily/MGC.json').catch(() => null)]);
+  const before = PERPS_DAYS.size + FUT_DAYS.size + (MGCD ? 1 : 0);
   if (p) PERPS_DAYS = new Set((p.dates || []).map(String));
   if (f) FUT_DAYS = new Set((Array.isArray(f) ? f : f.dates || []).map(String));
   if (g) GOLD_DAYS = new Set((g.dates || []).map(String));
   if (dl) DAILY = dl;
+  if (mg && Array.isArray(mg.sessions) && mg.sessions.length) MGCD = mg;
   if (r) BRD_ROLLS = (r.rolls && r.rolls[FUT]) || [];
   // the contract switches: the board's, and before it the older days' (found where the futures jumped at a weekday reopen)
   const seen = new Set(BRD_ROLLS.map(x => x.t));
   ROLLS = [...BRD_ROLLS, ...((DAILY && DAILY.rolls) || []).filter(x => !seen.has(x.t) && x.how !== 'board rolls.json')].sort((a, b) => a.t - b.t);
-  return PERPS_DAYS.size + FUT_DAYS.size !== before;
+  return PERPS_DAYS.size + FUT_DAYS.size + (MGCD ? 1 : 0) !== before;
 }
 function cached(cache, key, fetcher) {
   const c = cache.get(key), now = Date.now();
@@ -342,20 +350,42 @@ async function sessionOf(x) {
   const v = [...bars.values()].sort((p, q) => p.t - q.t);
   return { k: x, o: v[0].o, h: Math.max(...v.map(z => z.h)), l: Math.min(...v.map(z => z.l)), c: v[v.length - 1].c, closed: now >= b, keep: now >= b && FUT_DAYS.has(utcKey(b - 1)) };
 }
-async function sessionsUpTo(k) {  // every session to k (a forming one too), oldest first: { k, o, h, l, c, closed }
-  const out = ((DAILY && DAILY.sessions) || []).map(([d, o, h, l, c]) => ({ k: d, o, h, l, c, closed: true }));
+// every session to k (a forming one too), oldest first: { k, o, h, l, c, closed, line }; .rolls: the contract switches the
+// line counts. From 3/12/2026 (owner: the bots' rule) the sessions are daily.json's before the lab's MGC.json (6 Jul 2026 on),
+// then MGC.json's, then the later ones from the saved minutes; the switches likewise: daily.json's before MGC.json, MGC.json's,
+// then the board's (rolls.json) after its last session, each at the session that holds the switch.
+async function sessionsUpTo(k) {
+  const M = MGCD, m0 = M ? M.sessions[0][0] : null, now = Date.now();
+  const out = ((DAILY && DAILY.sessions) || []).filter(([d]) => !m0 || d < m0).map(([d, o, h, l, c]) => ({ k: d, o, h, l, c, closed: true }));
+  if (M) for (const [d, o, h, l, c] of M.sessions) if (endOf(d) <= now) out.push({ k: d, o: +o, h: +h, l: +l, c: +c, closed: true });
+  out.rolls = [];
   if (!out.length) return out;
-  const want = []; for (let x = nextWd(out[out.length - 1].k), n = 0; x <= k && n < 40; x = nextWd(x), n++) want.push(x);
+  const lastF = out[out.length - 1].k;
+  const want = []; for (let x = nextWd(lastF), n = 0; x <= k && n < 40; x = nextWd(x), n++) want.push(x);
   const got = await Promise.all(want.map(x => { const c = SESS.get(x); return c ? Promise.resolve(c) : sessionOf(x); }));
   for (const s of got) if (s) { if (s.keep) SESS.set(s.k, s); out.push(s); }
+  const rolls = ((DAILY && DAILY.rolls) || []).filter(r => r.day && (m0 ? r.day < m0 : r.day <= lastF)).map(r => ({ k: r.day, gap: +r.gap || 0 }));
+  if (M) for (const r of M.rolls || []) if (r && r.k && r.k <= lastF) rolls.push({ k: r.k, gap: +r.gap || 0 });
+  for (const r of BRD_ROLLS) { const rk = keyAt(r.t * 1000); if (rk > lastF) rolls.push({ k: rk, gap: +r.gap || 0 }); }
+  rolls.sort((p, q) => p.k < q.k ? -1 : p.k > q.k ? 1 : 0);
+  linesOf(out, rolls); out.rolls = rolls;
   return out;
 }
-// the 50-day line of session s: the mean of the 49 closes before it (its own close is compared with it: above -> the next
-// session LONG). The side of session k = the last close before k vs that session's line.
-function lineOf(S, i) { if (i < 49) return null; let m = 0; for (let j = i - 49; j < i; j++) m += S[j].c; return m / 49; }
+// The 50-day line of session i (owner 3/12/2026: the research engine's rule, as the bots and the other markets use): the mean
+// of the 49 closes ENDING at session i (its own included), each earlier close first raised by the contract switches after it
+// up to i (c_j + the gaps of the switches with k_j < k <= k_i). The side of session k = the last close before k vs its line.
+function linesOf(S, rolls) {
+  const G = []; let g = 0, ri = 0;  // G[j]: the gaps of the switches at or before session j
+  for (let j = 0; j < S.length; j++) { while (ri < rolls.length && rolls[ri].k <= S[j].k) g += rolls[ri++].gap; G.push(g); }
+  for (let i = 0; i < S.length; i++) {
+    if (i < 48) { S[i].line = null; continue; }
+    let m = 0; for (let j = i - 48; j <= i; j++) m += S[j].c + G[i] - G[j];
+    S[i].line = m / 49;
+  }
+}
 function tonlOf(S, k) {
   let i = -1; for (let j = S.length - 1; j >= 0; j--) if (S[j].k < k && S[j].closed) { i = j; break; }
-  const line = i >= 0 ? lineOf(S, i) : null; if (line == null) return null;
+  const line = i >= 0 ? S[i].line : null; if (line == null) return null;
   return { side: S[i].c > line ? 1 : -1, line, last: S[i].c, lastK: S[i].k };
 }
 // The day's trade. Its result is the TEST's (realistic fills, saved per day in daily.json) where there is one: 1-minute bars
@@ -431,6 +461,15 @@ sDiff.createPriceLine({ price: 0, color: '#3a4656', lineWidth: 1, lineStyle: LC.
 let syncing = false;
 const linkRange = (a, b) => a.timeScale().subscribeVisibleLogicalRangeChange(r => { if (syncing || !r) return; syncing = true; b.timeScale().setVisibleLogicalRange(r); syncing = false; });
 linkRange(chart, chartD); linkRange(chartD, chart);
+// the drawing tools (owner 3/12/2026: "add the tools as well on the left section like you have done for the other tabs"; the
+// Weekend Gap tab keeps them per market): on the futures line, one point per minute drawn (BARS, set by draw); the vertical
+// lines run through the gap pane too. (They read the plot's width off the time line, which reads 0 while it is hidden - it
+// is under the gap pane: they are given the chart's pane width then.)
+let BARS = [];
+const drawChart = ch => ({ setCrosshairPosition: (p, t, s) => ch.setCrosshairPosition(p, t, s), timeScale: () => { const ts = ch.timeScale();
+  return { width: () => ts.width() || ch.paneSize().width, height: () => ts.height(), logicalToCoordinate: i => ts.logicalToCoordinate(i), coordinateToTime: x => ts.coordinateToTime(x) }; } });
+NsbDraw.setup({ key: 'nsb.draw.wkgap.gold', when: ms => dwhm(ms) });
+NsbDraw.add({ id: 'MGC', chart: drawChart(chart), series: sFut, el: $('chart'), bars: () => BARS, tf: () => 1, days: 'cme', fmt: p => p1(p) }).pane(chartD, sDiff);
 // the daily chart: the sessions as candles, the 50-day line, a strip with the side each session took
 const bd = t => typeof t === 'string' ? t : `${t.year}-${pad(t.month)}-${pad(t.day)}`;
 const chartDay = LC.createChart($('chartDay'), { ...BASE, localization: { priceFormatter: p => p1(p), timeFormatter: t => dayName(bd(t)) },
@@ -473,10 +512,11 @@ function draw(D) {
   const W = x => ({ time: x });
   const fut = [], hl = [], diff = [], sh = [], ln = [], tg = [], st = [], wf = [], wh = [], ex = [];
   D.wks = weekendsOf(D);
-  REV = new Map(); XS = []; let lastX = -Infinity;
+  REV = new Map(); XS = []; BARS = []; let lastX = -Infinity;
   for (const r of D.rows) {
     const x = toChart(r.x); if (x <= lastX) continue; lastX = x; REV.set(x, r.x); XS.push(x);
     const ref = r.shut ? r.closeF : r.f, w = wkAt(D, r.x), I = DI.get(r.k);
+    BARS.push({ time: r.x, open: ref, high: ref, low: ref, close: ref });  // (the drawing tools: the futures' price at the minute)
     fut.push(r.shut || r.f == null ? W(x) : { time: x, value: r.f });
     hl.push(r.h == null ? W(x) : { time: x, value: r.h });
     // the weekend closing lines, from the close to the end of the Monday
@@ -539,7 +579,7 @@ let scrollT = 0;
 function drawDaily(S) {
   const cd = [], ld = [], sd = []; DAYV = new Map();
   for (let i = 0; i < S.length; i++) {
-    const s = S[i], ln = lineOf(S, i), pv = i > 0 ? lineOf(S, i - 1) : null;
+    const s = S[i], ln = s.line, pv = i > 0 ? S[i - 1].line : null;
     let side = pv != null ? (S[i - 1].c > pv ? 1 : -1) : null, how = '50-day';
     if (new Date(s.k + 'T00:00:00Z').getUTCDay() === 1 && s.k >= HL_MONDAY_FROM) {  // Mondays from 30 Nov: Hyperliquid's weekend side
       const I = DI.get(s.k), ws = I && I.trade ? I.trade.side : DAILY && DAILY.wk && DAILY.wk[s.k] ? DAILY.wk[s.k][0] : null;
@@ -552,7 +592,7 @@ function drawDaily(S) {
   }
   sCandle.setData(cd); sDayLine.setData(STRAT ? ld : []); sSide.setData(STRAT ? sd : []);
   const mk = [];
-  for (const ro of ROLLS) { const k = S.find(s => openOf(s.k) >= ro.t * 1000 - MIN); if (k) mk.push({ time: k.k, position: 'aboveBar', color: '#f2b33d', shape: 'square', text: sg(ro.gap) }); }
+  for (const ro of S.rolls || []) if (DAYV.has(ro.k)) mk.push({ time: ro.k, position: 'aboveBar', color: '#f2b33d', shape: 'square', text: sg(ro.gap) });  // (the switches the line counts, at their first session: 3/12/2026)
   if (DAYV.has(DAYK)) mk.push({ time: DAYK, position: 'belowBar', color: '#e8eef6', shape: 'arrowUp', text: 'shown' });
   sCandle.setMarkers(mk.sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
   if (!dayFit && cd.length) { chartDay.timeScale().setVisibleLogicalRange({ from: Math.max(0, cd.length - 150), to: cd.length + 2 }); dayFit = true; }
@@ -624,12 +664,12 @@ const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replac
 function stratBar() {
   const bar = $('sbar'); bar.hidden = !STRAT; if (!STRAT || !DAYK) return;
   const k = DAYK, I = DI.get(k) || {}, L = I.tonl, T = I.trade, R = I.reopen, now = Date.now(), z = ZN[TZ];
-  if (!L) { setBar(`<span class="g"><span class="day">${dayName(k)}</span>&nbsp;the strategy needs 50 saved closes before this day</span>`); return; }
+  if (!L) { setBar(`<span class="g"><span class="day">${dayName(k)}</span>&nbsp;the strategy needs 49 saved closes before this day</span>`); return; }
   const mon = new Date(k + 'T00:00:00Z').getUTCDay() === 1 && k >= HL_MONDAY_FROM;
   const hlSide = R && R.h1745 != null && R.closeH17 != null && R.h1745 !== R.closeH17 ? (R.h1745 > R.closeH17 ? 1 : -1) : null;
   const known = !mon || !!hlSide || !!T;  // a Monday's side is Hyperliquid's at 17:45 New York: not known before
   const side = T ? T.side : mon && hlSide ? hlSide : L.side, gap = L.last - L.line;
-  const ruleTip = esc("Gold strategy (TONL): LONG when the last close is above the 50-day line (the mean of the 49 closes before it), SHORT when below. Mondays from 30 Nov: the side of Hyperliquid's weekend move instead (its 17:45 New York price vs its price at Friday 17:00 New York).");
+  const ruleTip = esc("Gold strategy (TONL): LONG when the last close is above the 50-day line (the mean of the last 49 closes, the newest included, contract switches adjusted), SHORT when below. Mondays from 30 Nov: the side of Hyperliquid's weekend move instead (its 17:45 New York price vs its price at Friday 17:00 New York).");
   let h = known ? `<span class="side ${side > 0 ? 'long' : 'short'}" title="${ruleTip}">${sideTxt(side)}</span>` : `<span class="side wait" title="${ruleTip}">SIDE AT 17:45 NY</span>`;
   h += `<span class="g dayg"><span class="day">${dayName(k)}</span></span>`;
   const wkS = mon && DAILY && DAILY.wk && DAILY.wk[k] ? DAILY.wk[k][0] : null;
@@ -829,8 +869,9 @@ function fast() {
     if (hv != null && ref != null) upd('diff', sDiff, { time: x, value: +(hv - ref).toFixed(2) });
     const W = wkAt(D, r.x); if (W && r.shut && r.shut.s === W.s && W.f != null && W.h != null && r.h != null) { W.exp = +(W.f + r.roll + r.h - W.h).toFixed(2); upd('ex', sExp, { time: x, value: W.exp }); }  // the expected open
   } catch (e) { redraw(); return; }
-  // the daily chart's newest candle: the session still forming takes the futures' newest price. (Its 50-day line is the mean
-  // of the 49 closes BEFORE the session - today's price is not in it - and the side strip is a gate: both wait for the rebuild.)
+  const lb = BARS[BARS.length - 1]; if (lb && lb.time === r.x) lb.open = lb.high = lb.low = lb.close = ref;  // (the drawing tools' newest point)
+  // the daily chart's newest candle: the session still forming takes the futures' newest price. (Its 50-day line - with the
+  // newest close in it from 3/12/2026 - and the side strip, a gate, wait for the rebuild.)
   const S = D.S, s = S && S.length ? S[S.length - 1] : null;
   if (fl && s && !s.closed && fl.t >= openOf(s.k) && fl.t < endOf(s.k)) {
     s.h = Math.max(s.h, fl.h); s.l = Math.min(s.l, fl.l); s.c = fl.c;  // (the same session object the daily corner reading shows)

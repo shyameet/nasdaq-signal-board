@@ -29,6 +29,7 @@
 <script src="live.js?v=9"></script>
 <script src="daypick.js?v=3"></script>
 <script src="install.js?v=2"></script>
+<script src="draw.js?v=10"></script>
 <style>
   /* The Weekend Gap tab (owner 28/11/2026 as "New Strategy", renamed 29/11). One market at a time - Gold, Silver, S&P 500,
      Nasdaq - each a US market (NinjaTrader's futures; for Nvidia the real stock) beside its Hyperliquid twin, which trades
@@ -45,12 +46,19 @@
      + a contract switch at the reopen) on Silver, S&P 500, Nasdaq (MNQ) and Crude - tested on their past weekends first
      (C:\RDX\research\weekend_open_gap); after the reopen the corner reading gives it against the futures' first price.
      Dollar: a % pane under USDT (USDT's % move minus the index's % move since the last Friday close); the index live from
-     the VPS stream (official minutes ~10 min late, the newest built from live currency quotes - board_live dxy_poll). */
+     the VPS stream (official minutes ~10 min late, the newest built from live currency quotes - board_live dxy_poll).
+     3/12/2026 (owner: "Design the same thing as you have done for the gold on the weekend gap for the other instruments as
+     well ... add the tools as well on the left section"): every market gets Gold's parts on its US chart (the futures; the
+     Dollar: the index) - the strategy line on top (the 50-day side; Nasdaq (TG) and Russell (TS-B) also their trade and its
+     result from 1-minute bars), the 50-day line, the trade's marks, and the daily chart of the sessions below the charts
+     (the charts still fill the window; the page scrolls to it). The 50-day line is the research engine's (the mean of the
+     last 49 closes, the newest included, contract switches adjusted; Gold moved to it the same day). The drawing tools on
+     the left, as on the other tabs, kept per market. */
   :root {
     color-scheme: dark;
     --bg: #0a0d12; --surface: #0e131a; --tile: #121922; --line: #1c2430; --line-strong: #283240;
     --text: #e8eef6; --muted: #8d99ab; --faint: #5c6879; --up: #2bb68a; --down: #f0555f; --accent: #5b8cff; --warn: #f2b33d;
-    --real: #e8eef6; --hl: #e3a72f; --exp: #b693ff;
+    --real: #e8eef6; --hl: #e3a72f; --exp: #b693ff; --ma: #5b8cff;
     --font-ui: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
     --font-num: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
   }
@@ -83,6 +91,7 @@
   .step-btn:disabled { opacity: .35; cursor: default; }
   .live-btn { padding: 3px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--muted); cursor: pointer; font-size: 12px; font-weight: 600; }
   .live-btn[aria-pressed="true"] { border-color: var(--up); color: var(--up); }
+  #stratBtn[aria-pressed="true"] { border-color: var(--ma); color: var(--ma); }
   /* a day or market on its way (owner 29/11: the old chart sat there with no sign) */
   .loadsign { padding-left: 2px; color: var(--muted); font-size: 12px; animation: pulse .8s ease-in-out infinite alternate; }
   @keyframes pulse { from { opacity: .4; } to { opacity: 1; } }
@@ -102,12 +111,34 @@
   .mkt button { padding: 5px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--muted); cursor: pointer; font-size: 13px; font-weight: 600; }
   .mkt button:hover { color: var(--text); border-color: var(--line-strong); }
   .mkt button[aria-pressed="true"] { color: var(--text); background: var(--tile); border-color: var(--hl); }
-  .charts { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+  /* the strategy line (owner 3/12/2026, as on Gold): the side, why, the trade, the result */
+  .sbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 0; padding: 7px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+  .sbar .side { flex: none; padding: 3px 12px; border-radius: 7px; font: 700 14px/1.2 var(--font-ui); letter-spacing: .06em; }
+  .side.long { background: rgba(43, 182, 138, .16); color: var(--up); box-shadow: inset 0 0 0 1px rgba(43, 182, 138, .45); }
+  .side.short { background: rgba(240, 85, 95, .16); color: var(--down); box-shadow: inset 0 0 0 1px rgba(240, 85, 95, .45); }
+  .side.wait { background: rgba(242, 179, 61, .12); color: var(--warn); box-shadow: inset 0 0 0 1px rgba(242, 179, 61, .4); font-size: 12px; }
+  .sbar .g { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 7px; padding: 0 14px; border-left: 1px solid var(--line); color: var(--muted); font-size: 12.5px; }
+  .sbar .dayg { border-left: 0; padding-left: 10px; }
+  .sbar .g b { color: var(--text); font: 600 13.5px var(--font-num); font-variant-numeric: tabular-nums; }
+  .sbar .day { color: var(--text); font-weight: 600; }
+  .sbar .ma { color: #8fb0ff !important; }
+  .sbar .res { padding: 2px 10px; border-radius: 7px; font-weight: 700; color: var(--text); background: var(--tile); }
+  .sbar .res.win { color: var(--up); background: rgba(43, 182, 138, .14); } .sbar .res.loss { color: var(--down); background: rgba(240, 85, 95, .14); }
+  .sbar .res.unsure { color: var(--warn); background: rgba(242, 179, 61, .12); }
+  .sbar [title] { cursor: help; }
+  .sbar .g b.up { color: var(--up); } .sbar .g b.down { color: var(--down); }
+  .tip { flex: none; margin: -2px 0 0; padding: 0 12px; color: var(--muted); font-size: 12px; }
+  .tip:empty { display: none; }
+  /* the charts fill the window below the rows above them (fitBox); the daily chart follows below (owner 3/12/2026) */
+  .charts { flex: none; min-height: 380px; display: flex; flex-direction: column; gap: 8px; }
+  .charts.two { min-height: 508px; }
   .box { position: relative; flex: 1 1 0; min-height: 380px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--bg); }
   .charts.two .box { min-height: 250px; }
+  .daybox { flex: none; position: relative; height: 260px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--bg); }
+  #chartDay { position: relative; height: 100%; }
   .box .cv { position: absolute; inset: 0; }
   /* the gap pane under a chart (owner 30/11, as on Gold): Hyperliquid minus the US market, the time line under it */
-  .box.wd { display: grid; grid-template-rows: minmax(0, 76fr) minmax(0, 24fr); }
+  .box.wd { display: grid; grid-template-rows: minmax(0, 76fr) minmax(0, 24fr); grid-template-columns: minmax(0, 1fr); }  /* (the column may shrink: a chart sized before the drawing tools' rail came stayed too wide, 3/12/2026) */
   .box.wd .cv, .box .cvd { position: relative; inset: auto; min-height: 0; }
   .box .cvd { border-top: 1px solid var(--line-strong); }
   .lg.lgd { top: calc(76% + 5px); }
@@ -120,6 +151,7 @@
   .lg .it { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; }
   .lg .it i { align-self: center; width: 12px; height: 3px; border-radius: 2px; }
   .lg .it i.dot { height: 0; border-top: 2px dotted; background: none; }
+  .lg .it i.sq { width: 11px; height: 9px; border-radius: 2px; background: rgba(141, 153, 171, .22); }
   .lg b { color: var(--text); font: 600 13px var(--font-num); font-variant-numeric: tabular-nums; }
   .lg .t { color: var(--faint); font: 500 11.5px var(--font-num); }
   .lg .up { color: var(--up); } .lg .down { color: var(--down); }
@@ -129,6 +161,10 @@
   #loading { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: var(--bg); color: var(--muted); }
   #loading img { width: 64px; height: 64px; }
   @media (max-width: 700px) {
+    .sbar { padding: 7px 10px; }
+    .sbar .g { flex: 1 1 100%; border-left: 0; padding: 0; }
+    .sbar .dayg { flex: 0 1 auto; padding-left: 10px; }
+    .daybox { height: 230px; }
     .box { flex: none; height: 440px; min-height: 0; } .charts.two .box { height: 340px; }
     .lg { max-width: calc(100% - 80px); font-size: 11px; } .lg b { font-size: 12px; } .lg .row { gap: 1px 10px; } .lg .it { white-space: normal; } .lg .opt { display: none; }
   }
@@ -141,14 +177,18 @@
   <div class="grp"><button type="button" class="step-btn" id="prevBtn" aria-label="The trading day before" title="The trading day before">‹</button><div id="dayPick"></div><button type="button" class="step-btn" id="nextBtn" aria-label="The trading day after" title="The trading day after">›</button>
     <button type="button" class="live-btn" id="liveBtn" aria-pressed="true" title="Follow the latest minute">Live</button><span class="loadsign" id="loadSign" role="status" hidden>Loading…</span></div>
   <div class="grp"><div class="seg" id="tzSeg" role="group" aria-label="Clock"></div></div>
+  <div class="grp"><button type="button" class="live-btn" id="stratBtn" aria-pressed="true" title="The 50-day line and the side it gives">Strategy</button></div>
   <div class="spacer"></div>
   <a class="devtab" href="devices.html" title="The machines and the bus">Devices</a>
 </header>
 <main class="wrap">
   <h1 class="sr">Weekend Gap: US markets vs Hyperliquid</h1>
   <div class="mkt" id="mkt" role="group" aria-label="Market"></div>
+  <section class="sbar" id="sbar" aria-label="The strategy for the day shown" aria-live="polite"></section>
+  <p class="tip" id="sbarTip"></p>
   <div class="charts" id="charts"></div>
   <p class="note" id="note"></p>
+  <div class="daybox"><div id="chartDay"></div><div class="lg" id="lgDay"></div></div>
 </main>
 <div id="loading"><img src="brand/iq_emblem.svg" alt=""><div id="loading-text">Loading…</div></div>
 <script>
@@ -157,18 +197,27 @@ const MIN = 60000, HOUR = 3600000, DAY = 86400000, FILL = 15 * MIN;  // a price 
 const { candleRows, toBar } = NdxEngine.internals;
 // the markets (owner 28/11/2026): each pair = a US market and its Hyperliquid twin; Nasdaq has two pairs. Gold = gold.html.
 // exp: the expected-open line (owner 1/12/2026, after the test of each market's weekends); hl null: no Hyperliquid twin
+// strat (owner 3/12/2026, "the same thing as you have done for the gold"): the US chart with the 50-day side, its line and
+// the daily chart; with a trade rule (Nasdaq TG, Russell TS-B) also the day's trade: the entry (the first minute's open at
+// or after `entry`, looked for 15 minutes), target T and stop S in points, out at `out`
+const SIDE_RULE = 'LONG when the last close is above the 50-day line (the mean of the last 49 closes, the newest included, contract switches adjusted), SHORT when below.';
+const NO_TRADE = { tip: `The 50-day side (the rule our strategies use): ${SIDE_RULE} No trade rule for this market.`, name: 'The 50-day line and the side it gives' };
 const MARKETS = [
-  { id: 'silver', name: 'Silver', pairs: [{ dp: 3, exp: true, real: { kind: 'fut', sym: 'SIL', name: 'SIL futures' }, hl: { coin: 'xyz:SILVER', file: 'SILVER', name: 'Hyperliquid SILVER' } }] },
-  { id: 'sp', name: 'S&P 500', pairs: [{ dp: 2, exp: true, real: { kind: 'fut', sym: 'MES', name: 'MES futures' }, hl: { coin: 'xyz:SP500', file: 'SP500', name: 'Hyperliquid SP500' } }] },
-  { id: 'nasdaq', name: 'Nasdaq', pairs: [{ dp: 2, exp: true, real: { kind: 'fut', sym: 'MNQ', name: 'MNQ futures' }, hl: { coin: 'xyz:XYZ100', file: 'XYZ100', name: 'Hyperliquid XYZ100' } },
+  { id: 'silver', name: 'Silver', pairs: [{ dp: 3, exp: true, strat: NO_TRADE, real: { kind: 'fut', sym: 'SIL', name: 'SIL futures' }, hl: { coin: 'xyz:SILVER', file: 'SILVER', name: 'Hyperliquid SILVER' } }] },
+  { id: 'sp', name: 'S&P 500', pairs: [{ dp: 2, exp: true, strat: NO_TRADE, real: { kind: 'fut', sym: 'MES', name: 'MES futures' }, hl: { coin: 'xyz:SP500', file: 'SP500', name: 'Hyperliquid SP500' } }] },
+  { id: 'nasdaq', name: 'Nasdaq', pairs: [{ dp: 2, exp: true, real: { kind: 'fut', sym: 'MNQ', name: 'MNQ futures' }, hl: { coin: 'xyz:XYZ100', file: 'XYZ100', name: 'Hyperliquid XYZ100' },
+                                           strat: { T: 19.75, S: 123.75, entry: k => openOf(k), at: 'opens', out: k => nyAt(k, 15, 35), name: 'The Nasdaq strategy (TG): its 50-day line and the day\'s trade',
+                                                    tip: `Nasdaq strategy (TG): ${SIDE_RULE} 8 MNQ from the first trade at 18:00 New York (none by 18:15: no trade), target 19.75 points, stop at most 123.75 points (the funded bot fits it to the account's room), out 15:35 New York.` } },
                                          { dp: 2, real: { kind: 'stock', sym: 'NVDA', name: 'Nvidia stock' }, hl: { coin: 'xyz:NVDA', file: 'NVDA', name: 'Hyperliquid NVDA' } }] },
   // owner 29/11/2026: one pair on two charts (split: the index on top, USDT below; their prices are not alike); 1/12 the %
   // pane under USDT. Hyperliquid has served USDT0/USDC minutes from 19 Nov 2026 (no file is asked for before that).
-  { id: 'dollar', name: 'Dollar', split: true, pct: true, pairs: [{ dp: 3, dpH: 5, pct: true, real: { kind: 'index', sym: 'DXY', name: 'Dollar index (DXY)' }, hl: { coin: '@166', file: 'USDT0', name: 'Hyperliquid USDT0/USDC', from: '2026-11-19' } }] },
+  { id: 'dollar', name: 'Dollar', split: true, pct: true, pairs: [{ dp: 3, dpH: 5, pct: true, strat: NO_TRADE, real: { kind: 'index', sym: 'DXY', name: 'Dollar index (DXY)' }, hl: { coin: '@166', file: 'USDT0', name: 'Hyperliquid USDT0/USDC', from: '2026-11-19' } }] },
   // owner 1/12/2026: Crude = MCL against Hyperliquid's WTI perp; Russell and Dow = the futures alone (no Hyperliquid twin)
-  { id: 'crude', name: 'Crude', pairs: [{ dp: 2, dpH: 3, dpD: 3, exp: true, real: { kind: 'fut', sym: 'MCL', name: 'MCL futures' }, hl: { coin: 'xyz:CL', file: 'CL', name: 'Hyperliquid CL' } }] },
-  { id: 'russell', name: 'Russell', pairs: [{ dp: 1, real: { kind: 'fut', sym: 'M2K', name: 'M2K futures' }, hl: null }] },
-  { id: 'dow', name: 'Dow', pairs: [{ dp: 0, real: { kind: 'fut', sym: 'MYM', name: 'MYM futures' }, hl: null }] },
+  { id: 'crude', name: 'Crude', pairs: [{ dp: 2, dpH: 3, dpD: 3, exp: true, strat: NO_TRADE, real: { kind: 'fut', sym: 'MCL', name: 'MCL futures' }, hl: { coin: 'xyz:CL', file: 'CL', name: 'Hyperliquid CL' } }] },
+  { id: 'russell', name: 'Russell', pairs: [{ dp: 1, real: { kind: 'fut', sym: 'M2K', name: 'M2K futures' }, hl: null,
+                                             strat: { T: 7.0, S: 49.6, entry: k => nyAt(k, 10, 0), at: 'entry', out: k => nyAt(k, 15, 35), name: 'The Russell strategy (TS-B): its 50-day line and the day\'s trade',
+                                                      tip: `Russell strategy (TS-B): ${SIDE_RULE} 8 M2K from the first trade at 10:00 New York (none by 10:15: no trade), target 7.0 points, stop at most 49.6 points (the bot fits it to the account's room), out 15:35 New York.` } }] },
+  { id: 'dow', name: 'Dow', pairs: [{ dp: 0, strat: NO_TRADE, real: { kind: 'fut', sym: 'MYM', name: 'MYM futures' }, hl: null }] },
 ];
 const FUTS = [...new Set(MARKETS.flatMap(m => m.pairs.filter(p => p.real.kind === 'fut').map(p => p.real.sym)))];
 const COINS = [...new Set(MARKETS.flatMap(m => m.pairs.filter(p => p.hl).map(p => p.hl.coin)))];
@@ -176,6 +225,7 @@ const LIVE_SYMS = [...FUTS, 'DXY'];  // what the VPS stream sends this page: the
 const $ = id => document.getElementById(id);
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
 let TZ = store('nsb.gold.tz') === 'ist' ? 'ist' : 'et';  // (the clock is shared with the Gold view)
+let STRAT = store('nsb.gold.strat') !== '0';              // the 50-day line, the side, the trade (one switch for the tab, as on Gold)
 let MKT = (() => { const q = new URLSearchParams(location.search).get('m') || store('nsb.ns.mkt'); return MARKETS.some(m => m.id === q) ? q : 'silver'; })();
 // The charts hold a month (owner 30/11/2026: "Last month at once"): WIN = { k0, k1 } its first and last trading day; DAYK =
 // the day in view (picked, stepped to, or at the right edge after a drag); LIVE = the month runs to today (it grows with
@@ -194,6 +244,8 @@ const pr = (v, dp = 2) => v == null || !isFinite(v) ? '—' : v.toLocaleString('
 const sg = (v, dp = 2) => { if (v == null || !isFinite(v)) return '—'; const q = +v.toFixed(dp); return (q > 0 ? '+' : q < 0 ? '−' : '±') + Math.abs(q).toFixed(dp); };  // (the sign of the shown number: no "−0.00")
 const cls = (v, dp) => { if (v == null || !isFinite(v)) return ''; const q = dp == null ? v : +v.toFixed(dp); return q > 0 ? 'up' : q < 0 ? 'down' : ''; };  // (dp: the colour of the shown number)
 const MON3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], WK3 = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const dayName = k => { const d = new Date(k + 'T00:00:00Z'); return `${WK3[d.getUTCDay()]} ${d.getUTCDate()} ${MON3[d.getUTCMonth()]}`; };
+const sideTxt = s => s > 0 ? 'LONG' : s < 0 ? 'SHORT' : 'NO TRADE';
 const pad = n => String(n).padStart(2, '0');
 const utcKey = t => new Date(t).toISOString().slice(0, 10);
 const offCache = new Map();
@@ -280,7 +332,7 @@ const stockDay = (sym, key) => cached(`s|${sym}|${key}`, async () => {  // one N
 });
 const indexDay = (sym, key) => cached(`x|${sym}|${key}`, async () => {  // one UTC day of the index's saved candles
   if (!INDEX_DAYS.has(key)) return [[], false];
-  try { return [(await getJson(`data/index/1m/${key}/${sym}.json`)).map(([t, o, h, l, c]) => ({ t, c })), true]; } catch (e) { return [[], false]; }
+  try { return [(await getJson(`data/index/1m/${key}/${sym}.json`)).map(([t, o, h, l, c]) => ({ t, o, h, l, c })), true]; } catch (e) { return [[], false]; }  // (o, h, l: the daily chart's sessions)
 });
 const liveHl = new Map(COINS.map(c => [c, new Map()]));
 
@@ -295,10 +347,11 @@ async function loadPair(pair, win, now) {
   const a = endOf(k0) - 5 * HOUR, b = Math.min(endOf(win.k1), now);
   const keys = []; for (let t = Math.floor(a / DAY) * DAY; t <= b; t += DAY) keys.push(utcKey(t));
   const R = new Map(), H = new Map(), contracts = [], O = new Map();  // O: the futures' minute opens (the first price after a reopen)
+  const B = new Map();  // the futures' whole minutes {o, h, l, c} (owner 3/12/2026: the trade's walk needs the highs and lows)
   const hlP = pair.hl ? Promise.all(keys.map(x => hlDay(pair.hl, x))) : Promise.resolve([]);
   if (pair.real.kind === 'fut') {
-    for (const j of await Promise.all(keys.map(futFile))) if (j) { for (const [t, o, h, l, c] of j[pair.real.sym] || []) { R.set(t * 1000, c); O.set(t * 1000, o); } contracts.push(...((j.contracts || {})[pair.real.sym] || [])); }
-    for (const x of NsbLive.bars(pair.real.sym)) if (x && x.t >= a && x.t <= b) { R.set(x.t, x.c); O.set(x.t, x.o); }
+    for (const j of await Promise.all(keys.map(futFile))) if (j) { for (const [t, o, h, l, c] of j[pair.real.sym] || []) { R.set(t * 1000, c); O.set(t * 1000, o); B.set(t * 1000, { o, h, l, c }); } contracts.push(...((j.contracts || {})[pair.real.sym] || [])); }
+    for (const x of NsbLive.bars(pair.real.sym)) if (x && x.t >= a && x.t <= b) { R.set(x.t, x.c); O.set(x.t, x.o); B.set(x.t, { o: x.o, h: x.h, l: x.l, c: x.c }); }
   } else if (pair.real.kind === 'index') {
     for (const d of await Promise.all(keys.map(x => indexDay(pair.real.sym, x)))) for (const x of d) R.set(x.t, x.c);
     // (1/12/2026, owner "Official + live edge"): today's minutes from the VPS stream - Yahoo's official DX-Y.NYB minutes,
@@ -318,12 +371,15 @@ async function loadPair(pair, win, now) {
   }).filter((x, i, arr) => !arr.some((y, j) => j !== i && y.s <= x.s && y.e >= x.e && (y.s < x.s || y.e > x.e)));
   const inShut = t => S.find(x => t >= x.s && t < x.e) || null;
   const rows = []; let cur = null, lastR = null, lastRt = -Infinity, lastH = null, lastHt = -Infinity, closeR = null, closeH = null;
+  let dk = null, dkEnd = -Infinity;  // the trading day of the minute (rows are in time order: it moves on at each day's end)
   for (let t = Math.floor(a / MIN) * MIN; t < b; t += MIN) {
+    if (t >= dkEnd) { dk = keyAt(t); dkEnd = endOf(dk); }
     const sh = inShut(t), rv = R.get(t), hv = H.get(t);
     if (sh && cur !== sh) { cur = sh; closeR = lastRt >= sh.s - 30 * MIN ? lastR : null; closeH = lastHt >= sh.s - FILL ? lastH : null; }
     if (hv != null) { lastH = hv; lastHt = t; }
     if (!sh && rv != null) { lastR = rv; lastRt = t; }
-    rows.push({ t, x: t + MIN, h: lastH != null && t - lastHt <= FILL ? lastH : null, r: sh ? null : rv != null ? rv : lastR != null && t - lastRt <= FILL ? lastR : null, shut: sh, closeR: sh ? closeR : null, closeH: sh ? closeH : null });
+    rows.push({ t, x: t + MIN, k: dk, h: lastH != null && t - lastHt <= FILL ? lastH : null, r: sh ? null : rv != null ? rv : lastR != null && t - lastRt <= FILL ? lastR : null,
+                b: sh ? null : B.get(t) || null, shut: sh, closeR: sh ? closeR : null, closeH: sh ? closeH : null });
   }
   // the weekend closes (each shut over a day long); their dotted lines run to the end of the Monday
   const wks = [], t0 = rows.length ? rows[0].t : 0;
@@ -350,6 +406,94 @@ async function loadPair(pair, win, now) {
   return { pair, a, b, rows, shuts: S, wks, rolls, contracts, lastRt: lastBefore(b) };
 }
 
+// ---- the sessions (daily) and the 50-day side (owner 3/12/2026: "the same thing as you have done for the gold") -------
+// The US chart's saved sessions (data/daily/<SYM>.json, written by the lab's job: one per CME trading day, the raw prices
+// of the contract traded then, and its contract switches) and any later one from the saved 1-minute days and the stream.
+// A file not saved yet: no line and no side (it is asked for again every 5 minutes).
+const DAILY = new Map(), SESS = new Map();  // DAILY: sym -> the file, null (not saved yet) or the request under way; SESS: later sessions closed and saved
+function dailyOf(sym) {
+  if (!DAILY.has(sym)) DAILY.set(sym, getJson(`data/daily/${sym}.json`).then(j => j && Array.isArray(j.sessions) ? j : null, () => null).then(j => { DAILY.set(sym, j); return j; }));
+  return Promise.resolve(DAILY.get(sym));
+}
+async function sessionOf(P, x) {  // session x (18:00 New York the evening before to 17:00) from the saved minutes and the stream
+  const a = openOf(x), b = endOf(x), now = Date.now(); if (a > now) return null;
+  const sym = P.real.sym, fut = P.real.kind === 'fut', keys = [...new Set([utcKey(a), utcKey(b - 1)])], bars = new Map();
+  if (fut) { for (const j of await Promise.all(keys.map(futFile))) if (j) for (const [t, o, h, l, c] of j[sym] || []) if (t * 1000 >= a && t * 1000 < b) bars.set(t * 1000, { t: t * 1000, o, h, l, c }); }
+  else for (const d of await Promise.all(keys.map(y => indexDay(sym, y)))) for (const z of d) if (z.t >= a && z.t < b) bars.set(z.t, z);
+  for (const z of NsbLive.bars(sym)) if (z && z.t >= a && z.t < b) bars.set(z.t, z);
+  if (bars.size < (now >= b ? 30 : 1)) return null;
+  const v = [...bars.values()].sort((p, q) => p.t - q.t); let h = -Infinity, l = Infinity;
+  for (const z of v) { if (z.h > h) h = z.h; if (z.l < l) l = z.l; }
+  return { k: x, o: v[0].o, h, l, c: v[v.length - 1].c, closed: now >= b, keep: now >= b && (fut ? FUT_DAYS : INDEX_DAYS).has(utcKey(b - 1)) };
+}
+async function sessionsUpTo(P, k) {  // -> { S: every session to k (a forming one too), oldest first, each with its line; rolls; none: no file }
+  const sym = P.real.sym, F = await dailyOf(sym), now = Date.now();
+  if (!F) return { S: [], rolls: [], none: true };
+  const S = F.sessions.filter(s => s && endOf(s[0]) <= now).map(([d, o, h, l, c]) => ({ k: d, o: +o, h: +h, l: +l, c: +c, closed: true }));
+  if (!S.length) return { S, rolls: [] };
+  const lastF = S[S.length - 1].k, want = [];
+  for (let x = nextWd(lastF), n = 0; x <= k && n < 40; x = nextWd(x), n++) want.push(x);
+  const got = await Promise.all(want.map(x => SESS.get(sym + '|' + x) || sessionOf(P, x)));
+  for (const s of got) if (s) { if (s.keep) SESS.set(sym + '|' + s.k, s); S.push(s); }
+  // the contract switches: the file's; after its last session the board's (rolls.json), at the session that holds the switch
+  const rolls = (F.rolls || []).filter(r => r && r.k && r.k <= lastF).map(r => ({ k: r.k, gap: +r.gap || 0 }));
+  for (const r of ROLLS[sym] || []) { const rk = keyAt(r.t * 1000); if (rk > lastF) rolls.push({ k: rk, gap: +r.gap || 0 }); }
+  rolls.sort((p, q) => p.k < q.k ? -1 : p.k > q.k ? 1 : 0);
+  linesOf(S, rolls);
+  return { S, rolls };
+}
+// The 50-day line of session i (the research engine all our bots use; Gold's too, gold.html): the mean of the 49 closes ENDING at
+// session i (its own included), each earlier close first raised by the contract switches after it up to i (c_j + the gaps
+// of the switches with k_j < k <= k_i). Fewer than 49 sessions: none.
+function linesOf(S, rolls) {
+  const G = []; let g = 0, ri = 0;  // G[j]: the gaps of the switches at or before session j
+  for (let j = 0; j < S.length; j++) { while (ri < rolls.length && rolls[ri].k <= S[j].k) g += rolls[ri++].gap; G.push(g); }
+  for (let i = 0; i < S.length; i++) {
+    if (i < 48) { S[i].line = null; continue; }
+    let m = 0; for (let j = i - 48; j <= i; j++) m += S[j].c + G[i] - G[j];
+    S[i].line = m / 49;
+  }
+}
+// the side of trading day k: the last closed session before k, its close against its line (above LONG, below SHORT, equal none)
+function sideOf(S, k) {
+  let i = -1; for (let j = S.length - 1; j >= 0; j--) if (S[j].k < k && S[j].closed) { i = j; break; }
+  if (i < 0 || S[i].line == null) return null;
+  const d = S[i].c - S[i].line;
+  return { side: d > 0 ? 1 : d < 0 ? -1 : 0, line: S[i].line, last: S[i].c, lastK: S[i].k };
+}
+// (the rows run minute by minute from the first: a time's row is found by its distance from it)
+const rowAt = (D, t) => Math.max(0, Math.min(D.rows.length, Math.round((t - D.rows[0].t) / MIN)));
+const rowsIn = (D, a, b) => D.rows.length ? D.rows.slice(rowAt(D, a), rowAt(D, b)) : [];
+// The day's trade (Nasdaq, Russell), from the futures' 1-minute bars as on Gold (there is no test here): the entry is the
+// open of the first minute at or after the entry time (none in 15 minutes: no trade); a touch inside the entry minute, or
+// the target and the stop inside one minute, stay undecided (a 1-minute bar cannot tell); else the first touch, else at
+// the out time the close of the last minute before it.
+function tradeOf(D, k, side, P) {
+  const Q = P.strat, t0 = Q.entry(k), exitT = Q.out(k), q = v => +v.toFixed(P.dp);  // (levels on the market's ticks)
+  const first = rowsIn(D, t0, t0 + 15 * MIN).find(r => r.b); if (!first) return null;
+  const e = first.b.o, tg = q(e + side * Q.T), st = q(e - side * Q.S);
+  const bars = rowsIn(D, first.t, exitT).filter(r => r.b);
+  const touch = (r, what) => what === 'target' ? (side > 0 ? r.b.h >= tg : r.b.l <= tg) : (side > 0 ? r.b.l <= st : r.b.h >= st);
+  let out = null;
+  for (const r of bars) {
+    const hitT = touch(r, 'target'), hitS = touch(r, 'stop');
+    if (hitT || hitS) { out = { kind: r === first ? 'first' : hitT && hitS ? 'both' : hitT ? 'target' : 'stop', hit: hitT && hitS ? 'the target and the stop' : hitT ? 'the target' : 'the stop', t: r.t, x: r.x, pts: hitT && !hitS ? Q.T : hitS && !hitT ? -Q.S : null }; break; }
+  }
+  if (!out && Date.now() >= exitT && bars.length) { const last = bars[bars.length - 1]; out = { kind: 'time', t: last.t, x: last.x, pts: side * (last.b.c - e) }; }
+  return { side, e, tg, st, t0: first.t, x0: first.x, exitT, out };
+}
+const outText = (o, P) => o.kind === 'target' ? `target ${sg(P.strat.T, P.dp)}` : o.kind === 'stop' ? `stop ${sg(-P.strat.S, P.dp)}` : o.kind === 'first' ? 'not known (1st min)' : o.kind === 'both' ? 'not known (same min)' : `time out ${sg(o.pts, P.dp)}`;
+const endOfTrade = T => T.out && T.out.kind !== 'first' && T.out.kind !== 'both' ? T.out.x : T.exitT;
+// each trading day of the month: its 50-day side (L) and, with a trade rule, the trade
+function dayInfos(D, S, P) {
+  const out = new Map();
+  for (let k = WIN.k0, n = 0; k <= WIN.k1 && n < 400; k = nextWd(k), n++) {
+    const L = sideOf(S, k);
+    out.set(k, { k, L, trade: P.strat.T && L && L.side ? tradeOf(D, k, L.side, P) : null });
+  }
+  return out;
+}
+
 // ---- the charts ---------------------------------------------------------------------------------------------------
 const LC = LightweightCharts;
 const TS = { borderColor: '#1c2430', timeVisible: true, secondsVisible: false, rightOffset: 4, minBarSpacing: 0.02,
@@ -373,6 +517,10 @@ const shadeOf = c => {
   c.priceScale('shade').applyOptions({ scaleMargins: { top: 0, bottom: 0 }, visible: false });
   return s;
 };
+// (the drawing tools read the plot's width off the time line, which reads 0 while it is hidden - a chart with a gap pane
+// under it has its time line there: they are given the chart's pane width then)
+const drawChart = ch => ({ setCrosshairPosition: (p, t, s) => ch.setCrosshairPosition(p, t, s), timeScale: () => { const ts = ch.timeScale();
+  return { width: () => ts.width() || ch.paneSize().width, height: () => ts.height(), logicalToCoordinate: i => ts.logicalToCoordinate(i), coordinateToTime: x => ts.coordinateToTime(x) }; } });
 function makeView(pair, role = 'both', pct = false) {
   // the two prices on one chart get the gap pane under it (owner 30/11: Silver, S&P 500, Nasdaq; 1/12 Crude); a market with
   // no Hyperliquid twin (Russell, Dow) has none; the Dollar's USDT chart gets the % pane (owner 1/12)
@@ -385,8 +533,15 @@ function makeView(pair, role = 'both', pct = false) {
   // (a split chart's own steps: USDT moves in 0.00001s, the charts' default step is 0.01)
   const pf = role === 'both' ? {} : { priceFormat: { type: 'price', precision: dp, minMove: Math.pow(10, -dp) } };
   const shade = shadeOf(chart);
+  // the US chart's strategy lines (owner 3/12/2026, as on Gold), under the prices: the 50-day line (it never stretches the
+  // price scale - it can sit far from the day's prices; the corner reading gives its value) and the trade's target / stop
+  const strat = pair.strat && role !== 'hl' ? pair.strat : null;
+  const sLine = strat ? chart.addLineSeries({ color: '#5b8cff', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, title: '', autoscaleInfoProvider: () => null, ...pf }) : null;
+  const sTgt = strat && strat.T ? chart.addLineSeries({ color: '#2bb68a', lineWidth: 1, lineStyle: LC.LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, ...pf }) : null;
+  const sStp = strat && strat.T ? chart.addLineSeries({ color: '#f0555f', lineWidth: 1, lineStyle: LC.LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, ...pf }) : null;
   const line = (color, style, width = 2, last = true) => chart.addLineSeries({ color, lineWidth: width, lineStyle: style, priceLineVisible: false, lastValueVisible: last, crosshairMarkerVisible: style === LC.LineStyle.Solid, title: '', ...pf });
-  const v = { box, lg: box.querySelector('.lg'), chart, shade, wkR: line('rgba(232, 238, 246, 0.8)', LC.LineStyle.Dotted), wkH: line('#e3a72f', LC.LineStyle.Dotted),
+  const v = { box, lg: box.querySelector('.lg'), chart, shade, strat, sLine, sTgt, sStp, S: null, rolls: [], DI: new Map(), bars: [],
+              wkR: line('rgba(232, 238, 246, 0.8)', LC.LineStyle.Dotted), wkH: line('#e3a72f', LC.LineStyle.Dotted),
               // the expected open (violet, dotted; its label only while the weekend is on), under the live lines
               exp: pair.exp && role === 'both' ? line('#b693ff', LC.LineStyle.Dotted, 2, false) : null,
               real: line('#e8eef6', LC.LineStyle.Solid), hl: line('#e3a72f', LC.LineStyle.Solid), D: null, REV: new Map(), BY: new Map(), hoverT: null, last: {}, mk: '', dupe: false, expLbl: false,
@@ -403,6 +558,12 @@ function makeView(pair, role = 'both', pct = false) {
     v.charts.push({ el: box.querySelector('.cvd'), chart: chartD });
   }
   for (const c of v.charts) c.chart.subscribeCrosshairMove(p => { v.hoverT = p && p.time ? (v.REV.get(p.time) ?? null) : null; readout(v); });
+  // the drawing tools (owner 3/12/2026: "add the tools as well on the left section like you have done for the other tabs"):
+  // on the chart's price line (the USDT chart: Hyperliquid's), one point per minute drawn (v.bars, set by draw); the vertical
+  // lines run through the gap / % pane too
+  v.drawing = NsbDraw.add({ id: role === 'hl' ? 'USDT' : pair.real.sym, chart: drawChart(chart), series: role === 'hl' ? v.hl : v.real, el: v.charts[0].el,
+                            bars: () => v.bars, tf: () => 1, days: 'cme', fmt: p => pr(p, dp) });
+  if (v.chartD) v.drawing.pane(v.chartD, v.diff);
   return v;
 }
 // Every chart on screen (Nasdaq's two, each gap pane) moves together, bar for bar (one minute grid). Only the chart under
@@ -424,8 +585,9 @@ function linkCharts() {
   }
 }
 function buildViews() {
-  for (const v of VIEWS) for (const c of v.charts) c.chart.remove();
+  for (const v of VIEWS) { v.drawing.remove(); for (const c of v.charts) c.chart.remove(); }  // (the drawings let go of a chart before it goes)
   $('charts').innerHTML = ''; VIEWS = []; leader = null;
+  NsbDraw.use('nsb.draw.wkgap.' + MKT);  // each market keeps its own drawings
   const M = MARKETS.find(m => m.id === MKT);
   const specs = M.split ? [['real', 0], ['hl', 0]] : M.pairs.map((p, i) => ['both', i]);
   $('charts').classList.toggle('two', specs.length > 1);
@@ -447,10 +609,18 @@ function put(v, key, s, arr) {
 }
 function draw(v, D) {
   v.D = D; const W = x => ({ time: x });
-  const sh = [], re = [], hl = [], wr = [], wh = [], df = [], ex = [];
-  v.REV = new Map(); v.BY = new Map(); v.XS = []; let lastX = -Infinity;
+  const sh = [], re = [], hl = [], wr = [], wh = [], df = [], ex = [], ln = [], tg = [], st = [], lnK = [];
+  const SO = !!(v.strat && STRAT);  // the strategy's lines (the Strategy switch off: none)
+  v.REV = new Map(); v.BY = new Map(); v.XS = []; v.bars = []; let lastX = -Infinity;
   for (const r of D.rows) {
     const x = toChart(r.x); if (x <= lastX) continue; lastX = x; v.REV.set(x, r.x); v.BY.set(r.x, r); v.XS.push(x);
+    const pv = v.role === 'hl' ? r.h : realAt(D, r);  // (the drawing tools: this chart's price at the minute)
+    v.bars.push({ time: r.x, open: pv, high: pv, low: pv, close: pv });
+    if (SO) {  // the 50-day line: each day's own, the one its last close was judged by (it set the day's side); the trade's levels while it is on
+      const I = v.DI.get(r.k), lv = I && I.L ? I.L.line : null, T = I ? I.trade : null, inT = T && r.x >= T.x0 && r.x <= endOfTrade(T);
+      ln.push(lv == null ? W(x) : { time: x, value: +lv.toFixed(D.pair.dp + 2) }); lnK.push(r.k);
+      if (v.sTgt) { tg.push(inT ? { time: x, value: T.tg } : W(x)); st.push(inT ? { time: x, value: T.st } : W(x)); }
+    }
     sh.push({ time: x, value: r.shut ? 1 : 0 });
     re.push(r.r == null ? W(x) : { time: x, value: r.r });
     hl.push(r.h == null ? W(x) : { time: x, value: r.h });
@@ -477,9 +647,21 @@ function draw(v, D) {
       Object.assign(df[i], { topLineColor: T0, bottomLineColor: T0, topFillColor1: T0, topFillColor2: T0, bottomFillColor1: T0, bottomFillColor2: T0 });
     put(v, 'shd', v.shadeD, sh); put(v, 'df', v.diff, df);
   }
+  if (v.sLine) {  // (cut between days as well: no joint from one day's line to the next)
+    for (let i = 0; i < ln.length - 1; i++) if (ln[i].value != null && lnK[i] !== lnK[i + 1]) ln[i].color = 'rgba(0, 0, 0, 0)';
+    put(v, 'ln', v.sLine, cut(ln));
+    if (v.sTgt) { put(v, 'tg', v.sTgt, cut(tg)); put(v, 'st', v.sStp, cut(st)); }
+  }
   const reT = new Set(re.filter(p => p.value != null).map(p => p.time)), mk = [];
   for (const ro of R ? D.rolls : []) { const t = toChart(Math.floor(ro.t * 1000 / MIN) * MIN + MIN); if (reT.has(t)) mk.push({ time: t, position: 'aboveBar', color: '#f2b33d', shape: 'square', text: `contract switch ${sg(ro.gap, D.pair.dp)}` }); }
-  const mkKey = JSON.stringify(mk); if (mkKey !== v.mk) { v.real.setMarkers(mk); v.mk = mkKey; }
+  // each day's trade (owner 3/12/2026, as on Gold): the entry's arrow with its side and price, the exit's circle with its result
+  if (SO) for (const I of v.DI.values()) {
+    const T = I.trade; if (!T) continue;
+    mk.push({ time: toChart(T.x0), position: T.side > 0 ? 'belowBar' : 'aboveBar', color: T.side > 0 ? '#2bb68a' : '#f0555f', shape: T.side > 0 ? 'arrowUp' : 'arrowDown', text: `${sideTxt(T.side)} ${pr(T.e, D.pair.dp)}` });
+    if (T.out) mk.push({ time: toChart(T.out.x), position: T.out.kind === 'stop' ? (T.side > 0 ? 'belowBar' : 'aboveBar') : (T.side > 0 ? 'aboveBar' : 'belowBar'), color: T.out.kind === 'target' ? '#2bb68a' : T.out.kind === 'stop' ? '#f0555f' : '#8d99ab', shape: 'circle', text: outText(T.out, D.pair) });
+  }
+  const mks = mk.filter(m => reT.has(m.time)).sort((p, q) => p.time - q.time);
+  const mkKey = JSON.stringify(mks); if (mkKey !== v.mk) { v.real.setMarkers(mks); v.mk = mkKey; }
   // one label per price (owner 29/11): over the weekend the US market's last price IS the dotted close line, so its own
   // label at the right edge is left off until it trades again
   const lr = D.rows[D.rows.length - 1], lw = lr ? wkAt(D, lr.x) : null, dupe = !!(lr && lr.shut && lw && lr.shut.s === lw.s);
@@ -519,7 +701,7 @@ function follow(r) {
     const v0 = VIEWS[0]; if (!v0 || !v0.XS || !v0.XS.length) return;
     const x = v0.REV.get(v0.XS[Math.max(0, Math.min(v0.XS.length - 1, Math.floor(r.to) - 4))]); if (x == null) return;
     const k = keyAt(x - MIN);
-    if (k !== DAYK && WIN && k >= WIN.k0 && k <= WIN.k1) { DAYK = k; dayControls(); notes(); }
+    if (k !== DAYK && WIN && k >= WIN.k0 && k <= WIN.k1) { DAYK = k; dayControls(); notes(); stratBar(); drawDaily(); }
   }, 250);
 }
 // the corner reading: the two prices at the minute under the cursor (else the newest); around a weekend, its close,
@@ -541,7 +723,14 @@ function readout(v) {
     const g = `<div class="row">${it('', `Hyperliquid − ${D.pair.real.kind === 'stock' ? 'the stock' : 'futures'}`, d == null ? null : `<span class="${cls(d, D.pair.dpD ?? dp)}">${sg(d, D.pair.dpD ?? dp)}</span>`, r.shut ? '&nbsp;<span class="hint">against the last price</span>' : '')}</div>`;
     if (g !== v.lgdHtml) { v.lgd.innerHTML = g; v.lgdHtml = g; }
   }
-  let h = `<div class="row">${R ? it('style="background:var(--real)"', D.pair.real.name, P(realV), r.shut ? '&nbsp;<span class="pill">SHUT</span>' : '') : ''}${H ? it('style="background:var(--hl)"', D.pair.hl.name, PH(r.h)) : ''}<span class="t">${dwhm(r.x)}</span></div>`;
+  // the 50-day line of the minute's day (owner 3/12/2026, as on Gold), and how far it is when it is off the chart
+  let lnIt = '';
+  if (v.sLine && STRAT) {
+    const I = v.DI.get(r.k), lv = I && I.L ? I.L.line : null;
+    if (lv != null) { const y = v.sLine.priceToCoordinate(lv), off = y == null || y < 0 || y > v.charts[0].el.clientHeight;
+      lnIt = it('style="background:var(--ma)"', '50-day line', P(lv), off && realV != null ? `&nbsp;<span class="hint">(${sg(lv - realV, dp)}, off the chart)</span>` : ''); }
+  }
+  let h = `<div class="row">${R ? it('style="background:var(--real)"', D.pair.real.name, P(realV), r.shut ? '&nbsp;<span class="pill">SHUT</span>' : '') : ''}${H ? it('style="background:var(--hl)"', D.pair.hl.name, PH(r.h)) : ''}${lnIt}<span class="t">${dwhm(r.x)}</span></div>`;
   if (C && r.x >= C.s) {
     const gap = C.f != null && C.h != null ? C.h - C.f : null, mv = C.h != null && r.h != null ? r.h - C.h : null;
     const since = name => it('', name, mv == null ? null : `<span class="${cls(mv, dpH)}">${sg(mv, dpH)}</span>`);
@@ -555,6 +744,83 @@ function readout(v) {
   }
   if (h !== v.lgHtml) { v.lg.innerHTML = h; v.lgHtml = h; }
 }
+
+// ---- the strategy line (owner 3/12/2026, as on Gold): the side, why, the trade, the result (explanations in the tooltips) --
+// The result comes from 1-minute bars only (there is no test for these markets): an indication.
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+const stratView = () => VIEWS.find(w => w.strat) || null;
+function stratBar() {
+  const bar = $('sbar'), v = stratView(); bar.hidden = !STRAT || !v; if (bar.hidden || !DAYK || !v.S) return;
+  const P = v.pair, Q = v.strat, dp = P.dp, pp = x => pr(x, dp), k = DAYK, I = v.DI.get(k) || {}, L = I.L, T = I.trade, now = Date.now(), z = ZN[TZ];
+  if (v.none) { setBar(`<span class="g"><span class="day">${dayName(k)}</span>&nbsp;the ${P.real.sym} daily closes are not saved yet</span>`); return; }
+  if (!L) { setBar(`<span class="g"><span class="day">${dayName(k)}</span>&nbsp;the strategy needs 49 saved closes before this day</span>`); return; }
+  const ruleTip = esc(Q.tip), gap = L.last - L.line;
+  let h = `<span class="side ${L.side > 0 ? 'long' : L.side < 0 ? 'short' : 'wait'}" title="${ruleTip}">${sideTxt(L.side)}</span>`;
+  h += `<span class="g dayg"><span class="day">${dayName(k)}</span></span>`;
+  h += `<span class="g" title="${ruleTip}">${WK3[new Date(L.lastK + 'T00:00:00Z').getUTCDay()]} close <b>${pp(L.last)}</b> ${gap > 0 ? 'above' : gap < 0 ? 'below' : 'equal to'} 50-day <b class="ma">${pp(L.line)}</b></span>`;
+  if (Q.T && L.side) {  // the trade (Nasdaq, Russell)
+    if (T) h += `<span class="g">entry <b>${pp(T.e)}</b> target <b>${pp(T.tg)}</b> stop <b>${pp(T.st)}</b> out <b>${hm(T.exitT)} ${z}</b></span>`;
+    else h += `<span class="g">${Q.at} <b>${hm(Q.entry(k))} ${z}</b> target <b>${pp(Q.T)}</b> stop <b>${pp(Q.S)}</b> pts · out <b>${hm(Q.out(k))} ${z}</b></span>`;
+    const o = T && T.out, onBars = x => `${esc(`From 1-minute bars at ${hm(x)} ${z}: an indication only.`)}`;
+    let res;
+    if (o && o.kind === 'first') res = `<span class="res unsure" title="${esc(`${o.hit[0].toUpperCase() + o.hit.slice(1)} was touched inside the entry minute (${hm(o.t)} ${z}); a 1-minute bar cannot show whether a real fill at the open got it.`)}">Not known (1st minute)</span>`;
+    else if (o && o.kind === 'both') res = `<span class="res unsure" title="${esc(`The target and the stop were both reached inside the same minute (${hm(o.t)} ${z}); a 1-minute bar cannot tell which came first.`)}">Not known (same minute)</span>`;
+    else if (o) res = `<span class="res ${o.kind === 'target' ? 'win' : o.kind === 'stop' ? 'loss' : ''}" title="${onBars(o.x)}">${o.kind === 'target' ? `Target ${sg(Q.T, dp)}` : o.kind === 'stop' ? `Stop ${sg(-Q.S, dp)}` : `Time out ${sg(o.pts, dp)}`} (1-min bars, not the test)</span>`;
+    else if (T) res = `<span class="res" title="${esc(`Until the target, the stop or ${hm(T.exitT)} ${z}`)}">Open</span>`;
+    else res = now < Q.entry(k) + 15 * MIN ? '<span class="res">Waiting</span>' : `<span class="res" title="${esc('No futures trade in the 15 minutes after the entry time')}">—</span>`;
+    h += `<span class="g">result ${res}</span>`;
+  }
+  setBar(h);
+}
+// written only when it changes (a live redraw must not close a tooltip); a tap shows the explanation below
+let lastSbar = '';
+const setBar = h => { if (h !== lastSbar) { $('sbar').innerHTML = h; lastSbar = h; } };
+$('sbar').onclick = e => { const el = e.target.closest('[title]'); $('sbarTip').textContent = el && $('sbarTip').textContent !== el.title ? el.title : ''; };
+
+// ---- the daily chart (owner 3/12/2026, as on Gold): the US chart's sessions as candles, the 50-day line, a strip with the
+// side each session took; hover a day to read it, click it to open it -----------------------------------------------------
+const bd = t => typeof t === 'string' ? t : `${t.year}-${pad(t.month)}-${pad(t.day)}`;
+const dayDp = () => { const v = stratView(); return v ? v.pair.dp : 2; };
+const chartDay = LC.createChart($('chartDay'), { ...BASE, localization: { priceFormatter: p => pr(p, dayDp()), timeFormatter: t => dayName(bd(t)) },
+  timeScale: { borderColor: '#1c2430', rightOffset: 3, minBarSpacing: 1 }, rightPriceScale: { borderColor: '#1c2430', minimumWidth: 80, scaleMargins: { top: 0.12, bottom: 0.1 } } });
+const sSide = chartDay.addHistogramSeries({ priceScaleId: 'side', priceLineVisible: false, lastValueVisible: false });
+chartDay.priceScale('side').applyOptions({ scaleMargins: { top: 0.94, bottom: 0 }, visible: false });
+const sCandle = chartDay.addCandlestickSeries({ upColor: '#2bb68a', downColor: '#f0555f', borderVisible: false, wickUpColor: '#2bb68a', wickDownColor: '#f0555f', priceLineVisible: false });
+const sDayLine = chartDay.addLineSeries({ color: '#5b8cff', lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, title: '50-day line' });
+let DAYV = new Map(), dayFit = false;
+function drawDaily() {
+  const v = stratView(), S = (v && v.S) || [], dp = dayDp(), cd = [], ld = [], sd = []; DAYV = new Map();
+  for (let i = 0; i < S.length; i++) {
+    const s = S[i], ln = s.line, pv = i > 0 ? S[i - 1].line : null;
+    const side = pv != null ? (S[i - 1].c > pv ? 1 : S[i - 1].c < pv ? -1 : 0) : null;  // the side session i took: the session before, its close vs its line
+    cd.push({ time: s.k, open: s.o, high: s.h, low: s.l, close: s.c });
+    ld.push(ln == null ? { time: s.k } : { time: s.k, value: +ln.toFixed(dp + 2) });
+    sd.push(!side ? { time: s.k } : { time: s.k, value: 1, color: side > 0 ? 'rgba(43, 182, 138, 0.55)' : 'rgba(240, 85, 95, 0.55)' });
+    DAYV.set(s.k, { s, ln, side, closed: s.closed });
+  }
+  sCandle.setData(cd); sDayLine.setData(STRAT ? ld : []); sSide.setData(STRAT ? sd : []);
+  const mk = [];
+  for (const ro of (v && v.rolls) || []) if (DAYV.has(ro.k)) mk.push({ time: ro.k, position: 'aboveBar', color: '#f2b33d', shape: 'square', text: sg(ro.gap, dp) });
+  if (DAYV.has(DAYK)) mk.push({ time: DAYK, position: 'belowBar', color: '#e8eef6', shape: 'arrowUp', text: 'shown' });
+  sCandle.setMarkers(mk.sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
+  if (!dayFit && cd.length) { chartDay.timeScale().setVisibleLogicalRange({ from: Math.max(0, cd.length - 150), to: cd.length + 2 }); dayFit = true; }
+}
+// the daily chart's corner: what it shows, or the session under the cursor
+const DAY_KEY = () => { const v = stratView(), P = v && v.pair;
+  return `<div class="row"><span class="it"><b style="font:600 12px var(--font-ui)">Daily</b>&nbsp;${P ? P.real.sym : ''} sessions</span>` +
+    (STRAT ? `<span class="it"><i style="background:var(--ma)"></i>50-day line</span><span class="it"><i class="sq" style="background:linear-gradient(90deg, rgba(43,182,138,.7) 50%, rgba(240,85,95,.7) 50%)"></i>side taken (bottom strip)</span>` : '') +
+    (P && P.real.kind === 'fut' ? `<span class="it"><i class="sq" style="width:8px;height:8px;background:var(--warn)"></i>contract switch</span>` : '') + `<span class="hint">click a day to open it</span></div>`; };
+chartDay.subscribeCrosshairMove(p => {
+  const v = p && p.time ? DAYV.get(bd(p.time)) : null, lg = $('lgDay'), P = x => pr(x, dayDp());
+  if (!v) { lg.innerHTML = DAY_KEY(); return; }
+  const nx = v.ln != null ? (v.s.c > v.ln ? 1 : v.s.c < v.ln ? -1 : 0) : null;
+  lg.innerHTML = `<div class="row"><span class="it"><b style="font:600 12px var(--font-ui)">${dayName(v.s.k)}</b></span>` +
+    `<span class="it">O <b>${P(v.s.o)}</b></span><span class="it">H <b>${P(v.s.h)}</b></span><span class="it">L <b>${P(v.s.l)}</b></span><span class="it">${v.closed ? 'C' : 'now'} <b>${P(v.s.c)}</b></span>` +
+    (STRAT && v.side ? `<span class="it">took <b class="${v.side > 0 ? 'up' : 'down'}">${sideTxt(v.side)}</b></span>` : '') +
+    (STRAT && v.ln != null ? `<span class="it"><i style="background:var(--ma)"></i>50-day for the next session <b>${P(v.ln)}</b> → <b class="${nx > 0 ? 'up' : nx < 0 ? 'down' : ''}">${sideTxt(nx)}</b>${v.closed ? '' : '&nbsp;(if it closed now)'}</span>` : '') +
+    `</div>`;
+});
+chartDay.subscribeClick(p => { if (!p || !p.time) return; const d = bd(p.time); if (days.includes(d)) show(d); });
 
 // ---- the day shown, the controls ---------------------------------------------------------------------------------
 let days = [], pickedKey = '';
@@ -570,18 +836,23 @@ function seg(el, items, on) {
   el.onclick = e => { const b = e.target.closest('button'); if (b) on(b.dataset.v); };
 }
 const pressed = (el, cur) => { for (const b of el.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === cur)); };
-seg($('tzSeg'), [['New York', 'et', 'Times in New York'], ['India', 'ist', 'Times in India']], v => { TZ = v; store('nsb.gold.tz', v); controls(); for (const w of VIEWS) if (w.D) { draw(w, w.D); readout(w); } });
+const repaint = () => { for (const w of VIEWS) if (w.D) { draw(w, w.D); readout(w); } stratBar(); drawDaily(); };
+seg($('tzSeg'), [['New York', 'et', 'Times in New York'], ['India', 'ist', 'Times in India']], v => { TZ = v; store('nsb.gold.tz', v); controls(); repaint(); });
+// the Strategy switch (as on Gold; one for the tab): off = no 50-day line, no trade marks, no strategy line, no daily line or strip
+$('stratBtn').onclick = () => { STRAT = !STRAT; store('nsb.gold.strat', STRAT ? '1' : '0'); controls(); repaint(); $('lgDay').innerHTML = DAY_KEY(); $('sbarTip').textContent = ''; };
 seg($('mkt'), [['Gold', 'gold', 'MGC futures vs Hyperliquid GOLD, with the gold strategy'], ...MARKETS.map(m => [m.name, m.id, m.pairs.map(p => p.hl ? `${p.real.name} vs ${p.hl.name}` : `${p.real.name} (Hyperliquid has no twin)`).join(' · ')])], v => {
   if (v === MKT) return;
   store('nsb.ns.mkt', v);
   if (v === 'gold') { $('loadSign').hidden = false; location.href = 'gold.html' + (!DAYK || DAYK === curKey() ? '' : '?day=' + DAYK); return; }  // the full Gold view
   MKT = v;
   try { const u = new URL(location.href); u.searchParams.set('m', v); history.replaceState(null, '', u); } catch (e) {}
-  buildViews(); controls(); show(DAYK || curKey());
+  buildViews(); controls(); dayFit = false; $('sbarTip').textContent = ''; show(DAYK || curKey());
 });
 function controls() {
   pressed($('tzSeg'), TZ); pressed($('mkt'), MKT);
   $('liveBtn').setAttribute('aria-pressed', String(LIVE && DAYK === curKey()));
+  const sv = MARKETS.find(m => m.id === MKT).pairs.find(p => p.strat);
+  $('stratBtn').setAttribute('aria-pressed', String(STRAT)); $('stratBtn').title = sv ? sv.strat.name : '';
   const i = days.indexOf(DAYK); $('prevBtn').disabled = i < 0 || i >= days.length - 1; $('nextBtn').disabled = i <= 0;
 }
 // The day picker, ‹ › and Live move along the month on the charts (owner 30/11/2026: "Last month at once"); a day outside
@@ -621,15 +892,31 @@ async function show(k, keepView = false) {
   const my = ++busy; DAYK = k; if (!keepView) pendingScroll = k;
   const win = winFor(k), fresh = win !== WIN; WIN = win; LIVE = WIN.k1 === curKey();
   if (!keepView) { $('loading-text').textContent = fresh ? `Loading the month to ${WIN.k1}…` : `Loading ${k}…`; $('loadSign').hidden = false; }
-  const now = Date.now(); let Ds;
-  try { Ds = await Promise.all(shown().map(p => loadPair(p, WIN, now))); }
+  if (!keepView) $('sbarTip').textContent = '';
+  const now = Date.now(), SP = shown().find(p => p.strat); let Ds, SS;  // SP: the US chart with the 50-day side (its sessions to today)
+  try { [Ds, SS] = await Promise.all([Promise.all(shown().map(p => loadPair(p, WIN, now))), SP ? sessionsUpTo(SP, curKey() > WIN.k1 ? curKey() : WIN.k1) : null]); }
   catch (e) { if (my === busy) $('loadSign').hidden = true; throw e; }
   if (my !== busy || VIEWS.some(v => !Ds[v.pi] || Ds[v.pi].pair !== v.pair)) return;
+  const sv = stratView();  // each day's side and trade first: the lines and marks are drawn from them
+  if (sv && SS && sv.pair === SP) { sv.S = SS.S; sv.rolls = SS.rolls; sv.none = !!SS.none; sv.DI = dayInfos(Ds[sv.pi], SS.S, sv.pair); }
   for (const v of VIEWS) { if (fresh || !v.D) v.last = {}; draw(v, Ds[v.pi]); readout(v); }
   if (pendingScroll) { scrollToDay(pendingScroll); pendingScroll = null; }
   days = dayList(); dayControls(); notes();
-  $('loadSign').hidden = true; $('loading').hidden = true;
+  stratBar(); drawDaily(); if (!$('lgDay').innerHTML || !keepView) $('lgDay').innerHTML = DAY_KEY();
+  $('loadSign').hidden = true; $('loading').hidden = true; fitBox();
 }
+// The charts fill the window below the rows above them (owner 29/11: the chart fits the screen; the notes under them stay in
+// view); the daily chart follows below them, so the page scrolls to it (owner 3/12/2026, as on Gold). A phone keeps its
+// fixed heights.
+function fitBox() {
+  const el = $('charts');
+  if (matchMedia('(max-width: 700px)').matches) { el.style.height = ''; return; }
+  const n = $('note'), nh = n.textContent ? n.offsetHeight + 8 : 0;
+  el.style.height = Math.floor(innerHeight - (el.getBoundingClientRect().top + scrollY) - 10 - nh) + 'px';  // (.charts' min-height keeps a short window usable)
+}
+addEventListener('resize', fitBox);
+{ const ro = new ResizeObserver(() => fitBox()); for (const el of [document.querySelector('.topbar'), $('mkt'), $('sbar'), $('sbarTip'), $('note')]) ro.observe(el); }
+fitBox();
 
 // ---- live: Hyperliquid's candles and the VPS stream, only for the market on screen ------------------------------------------
 // (owner 02/12/2026: "apply real time to every chart in every page of the board") A new price moves the newest minute's
@@ -676,9 +963,17 @@ function fast() {
     const P = D.pair, fb = P.real.kind === 'stock' ? [] : NsbLive.bars(P.real.sym), fl = fb.length ? fb[fb.length - 1] : null;  // (a stock has no stream: its minutes are saved each evening)
     let hb = null; if (P.hl) for (const y of liveHl.get(P.hl.coin).values()) if (!hb || y.t > hb.t) hb = y;
     if ((fl && fl.t > r.t) || (hb && hb.t > r.t)) { redraw(); return; }  // a new minute: the rebuild
-    if (fl && fl.t === r.t && !r.shut) r.r = fl.c;
+    if (fl && fl.t === r.t && !r.shut) { r.r = fl.c; if (P.real.kind === 'fut') r.b = { o: fl.o, h: fl.h, l: fl.l, c: fl.c }; }
     if (hb && hb.t === r.t) r.h = hb.c;
+    // the daily chart's newest candle: the session still forming takes the newest price (owner 3/12/2026, as on Gold; its
+    // 50-day line and the side strip wait for the rebuild)
+    const s = v.strat && v.S && v.S.length ? v.S[v.S.length - 1] : null;
+    if (fl && s && !s.closed && fl.t >= openOf(s.k) && fl.t < endOf(s.k)) {
+      s.h = Math.max(s.h, fl.h); s.l = Math.min(s.l, fl.l); s.c = fl.c;  // (the same session object the daily corner reading shows)
+      try { sCandle.update({ time: s.k, open: s.o, high: s.h, low: s.l, close: s.c }); } catch (e) { /* the next rebuild sets it */ }
+    }
     const x = toChart(r.x); if (!v.XS || x !== v.XS[v.XS.length - 1]) continue;  // (the hour the clocks go back: left to the rebuild)
+    const lb = v.bars[v.bars.length - 1]; if (lb && lb.time === r.x) { const pv = v.role === 'hl' ? r.h : realAt(D, r); lb.open = lb.high = lb.low = lb.close = pv; }  // (the drawing tools' newest point)
     const R = v.role !== 'hl', H = v.role !== 'real' && !!P.hl, w = wkAt(D, r.x);
     try {
       if (R && r.r != null) upd(v, 're', v.real, { time: x, value: r.r });
@@ -691,7 +986,10 @@ function fast() {
   }
 }
 setInterval(() => { if (LIVE && WIN && WIN.k1 !== curKey()) redraw(); }, 20000);  // a new trading day began
-setInterval(async () => { await readIndexes(); if (DAYK) show(DAYK, true); }, 5 * MIN);  // a day saved since
+setInterval(async () => {  // a day saved since (and a market's daily closes not saved before: asked again)
+  for (const [s, j] of DAILY) if (j === null) DAILY.delete(s);
+  await readIndexes(); if (DAYK) show(DAYK, true);
+}, 5 * MIN);
 NsbStatus.add('Hyperliquid', () => {
   const open = hlWs && hlWs.readyState === WebSocket.OPEN, fresh = open && Date.now() - hlLast < 90000;
   return { state: fresh ? 'live' : open ? 'quiet' : hlDownAt && Date.now() - hlDownAt > 60000 ? 'down' : 'reconnecting', last: hlLast || undefined };
@@ -699,7 +997,8 @@ NsbStatus.add('Hyperliquid', () => {
 
 (async () => {
   store('nsb.ns.mkt', MKT);
-  buildViews(); controls();
+  NsbDraw.setup({ key: 'nsb.draw.wkgap.' + MKT, when: ms => dwhm(ms) });  // the drawing tools' rail, left of the page (owner 3/12/2026)
+  buildViews(); controls(); $('lgDay').innerHTML = DAY_KEY();
   NsbLive.start('VPS live stream', () => LIVE_SYMS, () => ({ want: LIVE_SYMS, since: Math.floor((endOf(prevWd(curKey())) - 5 * HOUR) / DAY) * DAY }));
   // (the chart font first: the charts keep a label's first measured width, so a label measured in the stand-in font is cut short)
   // (the stream's first snapshot is waited for only by a market that takes its prices from it - the Dollar does not: 1/12
