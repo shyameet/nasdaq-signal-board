@@ -245,6 +245,30 @@ function compute(S) {
     const m = R.macd[9][j], w = R.wave[9][j], now = m > 0 && w > 0 ? 1 : m < 0 && w < 0 ? -1 : 0;
     if (now && now !== side) { if (side) R.rev[j] = now; side = now; }
   }
+  // each star's order in its trend (owner 05/12/2026: "the ideal expected value in points for each star entry - i.e. first star after change
+  // of trend ...2nd 3rd..4th based on a previous 5 days MFE MAE data"): the trend = the 9m MACD + 9m wave side (the reversal's); stars of
+  // that side numbered from the reversal (#1, #2, #3, #4+), a star against it 0; before the first reversal in the loaded days: unknown (-1).
+  // Each star held on its own to the drawn exit (count <= EXIT_AT): its MFE, MAE and result
+  R.rank = new Int8Array(N).fill(-1); R.rankStats = {};
+  { let tr = 0, seen = false, n = 0;
+    for (let j = 0; j < N; j++) {
+      const m = R.macd[9][j], w = R.wave[9][j], now = m > 0 && w > 0 ? 1 : m < 0 && w < 0 ? -1 : 0;
+      if (R.rev[j]) { seen = true; n = 0; }
+      if (now) tr = now;
+      if (!R.star[j]) continue;
+      R.rank[j] = !seen ? -1 : R.star[j] !== tr ? 0 : Math.min(4, ++n);
+    }
+    for (let j = 0; j < N; j++) {
+      if (!R.star[j] || R.rank[j] < 0) continue;
+      const sd = R.star[j], p0 = R.c[j]; let up = 0, dn = 0, k = j + 1, done = false;
+      for (; k < N - 1; k++) { const a = sd > 0 ? R.h[k] - p0 : p0 - R.l[k], b = sd > 0 ? p0 - R.l[k] : R.h[k] - p0; if (a > up) up = a; if (b > dn) dn = b;
+        if ((sd > 0 ? R.sigL[k] : R.sigS[k]) <= EXIT_AT) { done = true; break; } }
+      if (!done) continue;   // still open: not counted
+      const q = R.rankStats[R.rank[j]] || (R.rankStats[R.rank[j]] = { n: 0, mfe: 0, mae: 0, res: 0, wins: 0 });
+      const res = (R.c[k] - p0) * sd; q.n++; q.mfe += up; q.mae += dn; q.res += res; if (res > 0) q.wins++;
+    }
+    for (const q of Object.values(R.rankStats)) { q.mfe /= q.n; q.mae /= q.n; q.res /= q.n; }
+  }
   return R;
 }
 
@@ -310,7 +334,8 @@ class Stars {
       let below = lo + 10, above = hi - 10;   // marks stack away from the candle: below it for the up side, above for the down side
       const put = (up, glyph, color, size) => { const y = up ? below + size / 2 : above - size / 2; if (up) below += size + 2; else above -= size + 2; out.push([x, y, glyph, color, size]); };
       if (R.rev[j]) put(R.rev[j] > 0, '✕', R.rev[j] > 0 ? '#3FBF7F' : '#E8604C', 28);   // (bigger: owner 05/12/2026; no weakening dots)
-      if (R.star[j]) put(R.star[j] > 0, '★', STAR[R.star[j]], 26);   // (bigger: owner 05/12/2026, "the stars are quite small")
+      if (R.star[j]) { put(R.star[j] > 0, '★', STAR[R.star[j]], 26);   // (bigger: owner 05/12/2026, "the stars are quite small")
+        const rk = R.rank[j]; if (rk >= 1) { const up = R.star[j] > 0, y = up ? below - 26 / 2 - 2 : above + 26 / 2 + 2; out.push([x + 13, y + (up ? 8 : -8), rk >= 4 ? '4+' : String(rk), '#e8eef6', 11]); } }
     }
     this.pts = out;
   }
@@ -626,7 +651,7 @@ class Column {
   stats() {
     const el = $(`${this.key}-stats`), R = this.R; if (!el || !R || !R.tstats) return;
     const f = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(this.dig >= 2 ? 1 : this.dig);
-    const key = EXITS.map(ex => { const q = R.tstats[ex]; return [ex, q.n, q.wins, q.pts.toFixed(4)].join(); }).join('|') + EXIT_AT;
+    const key = EXITS.map(ex => { const q = R.tstats[ex]; return [ex, q.n, q.wins, q.pts.toFixed(4)].join(); }).join('|') + EXIT_AT + JSON.stringify(R.rankStats) + (R.trades.length ? R.trades[R.trades.length - 1].i1 : '');
     if (key === this._statsKey) return; this._statsKey = key;
     el.innerHTML = `<span class="sd">${R.days}d · exit</span>` + EXITS.map(ex => { const q = R.tstats[ex], w = q.n ? Math.round(q.wins / q.n * 100) : 0;
       const tip = `Exit when the count falls to ${ex} or less (entry at each star), last ${R.days} days of this chart:
@@ -639,7 +664,16 @@ MFE (furthest in its favour) average ${f(q.mfe)}, middle ${f(q.mfeMed)}
 MAE (furthest against) average ${f(-q.mae)}, middle ${f(-q.maeMed)}
 Before costs. Click to draw this exit on the charts.`;
       return `<button type="button" class="st${ex === EXIT_AT ? ' on' : ''}${q.pts >= 0 ? ' u' : ' d'}" data-ex="${ex}" title="${tip}">≤${ex} <b>${f(q.pts)}</b> <small>${w}%</small></button>`; }).join('') +
-      (() => { const q = R.tstats[EXIT_AT]; return `<span class="fe" title="The drawn exit (≤${EXIT_AT}): on average each trade went ${f(q.mfe)} its way (MFE) and ${f(-q.mae)} against it (MAE) before its exit">MFE <b class="u">${f(q.mfe)}</b> MAE <b class="d">${f(-q.mae)}</b></span>`; })();
+      (() => { const q = R.tstats[EXIT_AT]; return `<span class="fe" title="The drawn exit (≤${EXIT_AT}): on average each trade went ${f(q.mfe)} its way (MFE) and ${f(-q.mae)} against it (MAE) before its exit">MFE <b class="u">${f(q.mfe)}</b> MAE <b class="d">${f(-q.mae)}</b></span>`; })() +
+      (() => {   // by the star's order in its trend; the order of the trade now drawn highlighted
+        const cur = (() => { const t = R.trades[R.trades.length - 1]; return t && t.i1 === null ? R.rank[t.i0] : null; })();
+        return `<span class="ro">★ by order</span>` + [1, 2, 3, 4, 0].map(rk => { const q = R.rankStats[rk]; if (!q) return '';
+          const lab = rk === 0 ? 'vs trend' : rk === 4 ? '4th+' : ['', '1st', '2nd', '3rd'][rk], w = Math.round(q.wins / q.n * 100);
+          const tip = `${rk === 0 ? 'Stars against the 9m trend' : `The ${lab} star after the trend (9m MACD + wave) turned that way`} - last ${R.days} days, each held to exit ≤${EXIT_AT}:
+` +
+            `${q.n} stars · ${w}% won · average result ${f(q.res)}
+MFE average ${f(q.mfe)} (the most it offered) · MAE average ${f(-q.mae)} (the most it went against)`;
+          return `<span class="rk${rk === cur ? ' on' : ''}" title="${tip}">${lab} <b class="u">${f(q.mfe)}</b>/<b class="d">${f(-q.mae)}</b> <small>n${q.n}</small></span>`; }).join(''); })();
   }
   // the slim strip in the header (his trend tables, redrawn) and the panes' labels: the hovered minute, else the newest
   legend() {
