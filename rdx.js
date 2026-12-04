@@ -447,17 +447,23 @@ class Column {
   drawBars() { const R = this.R; if (!R) return []; if (!this._dw || this._dw.n !== R.N || this._dw.c !== R.c[R.N - 1]) this._dw = { n: R.N, c: R.c[R.N - 1], a: Array.from(R.t, (t, j) => ({ time: t, open: R.o[j], close: R.c[j] })) }; return this._dw.a; }
   // a picture of this chart: its header, the price pane and the four panes (owner 05/12/2026: "an option to take screenshots")
   shot() {
-    const parts = [this.main, ...this.panes].map(ch => ch.takeScreenshot()), W = Math.max(...parts.map(p => p.width)), head = 34;
-    const cv = document.createElement('canvas'); cv.width = W; cv.height = head + parts.reduce((a, p) => a + p.height, 0);
+    // every canvas layer of the chart and its panes as it is on screen (owner 05/12/2026: drawings, stars and crosses were missing - the
+    // library's takeScreenshot leaves out the layers they are drawn on)
+    const stack = $(this.key).querySelector('.stack'), r = stack.getBoundingClientRect(), dpr = window.devicePixelRatio || 1, head = 34;
+    const cv = document.createElement('canvas'); cv.width = Math.round(r.width * dpr); cv.height = Math.round((r.height + head) * dpr);
     const g = cv.getContext('2d'); g.fillStyle = C.bg; g.fillRect(0, 0, cv.width, cv.height);
+    for (const c of stack.querySelectorAll('canvas')) { const q = c.getBoundingClientRect(); if (q.width && q.height) g.drawImage(c, (q.left - r.left) * dpr, (q.top - r.top + head) * dpr, q.width * dpr, q.height * dpr); }
+    const W = cv.width; g.save(); g.scale(dpr, dpr);
     const R = this.R, j = R ? R.N - 1 : 0, z = R ? zp(R.t[j]) : null;
     g.font = '700 16px "IBM Plex Sans", sans-serif'; g.fillStyle = '#e8eef6'; g.textBaseline = 'middle';
     const name = $(`${this.key}-symname`).textContent, px = R ? R.c[j].toFixed(this.dig) : '';
     g.fillText(`${name}  ${px}`, 10, head / 2);
     g.font = '12px "IBM Plex Mono", monospace'; g.fillStyle = '#8d99ab';
-    g.fillText(z ? `${z.wd} ${z.d} ${MON[z.mo]} ${z.hh}:${z.mm} ${TZ} · 1m · NQ RDX Confluence` : '', 10 + g.measureText(`${name}  ${px}`).width * 1.35 + 20, head / 2);
-    g.font = 'italic 700 14px Candara, "Segoe UI", sans-serif'; g.fillStyle = '#E97132'; g.textAlign = 'right'; g.fillText('I/Q Indra/Quant', W - 10, head / 2);
-    let y = head; for (const p of parts) { g.drawImage(p, 0, y); y += p.height; }
+    { const x0 = 10 + g.measureText(`${name}  ${px}`).width * 1.35 + 20, room = W / dpr - x0 - 130;   // the time, and the setup's name if there is room before the mark
+      const full = z ? `${z.wd} ${z.d} ${MON[z.mo]} ${z.hh}:${z.mm} ${TZ} · 1m · NQ RDX Confluence` : '', short = z ? `${z.d} ${MON[z.mo]} ${z.hh}:${z.mm} ${TZ}` : '';
+      g.fillText(g.measureText(full).width <= room ? full : short, x0, head / 2); }
+    g.font = 'italic 700 14px Candara, "Segoe UI", sans-serif'; g.fillStyle = '#E97132'; g.textAlign = 'right'; g.fillText('I/Q Indra/Quant', W / dpr - 10, head / 2);
+    g.restore();
     return cv;
   }
   closed(i) { return this.R && i < this.R.N - (this.forming ? 1 : 0); }  // states at a candle's close only (the forming one: none yet)

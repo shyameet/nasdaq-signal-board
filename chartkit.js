@@ -74,9 +74,10 @@ function shot(h) {
   if (!cs.length) return;
   const cv = document.createElement('canvas'); cv.width = Math.round(r.width * dpr); cv.height = Math.round((r.height + head) * dpr);
   const g = cv.getContext('2d'); g.fillStyle = getComputedStyle(document.body).backgroundColor || '#0a0d12'; g.fillRect(0, 0, cv.width, cv.height);
-  for (const c of cs) {   // each chart where it sits in the block
-    const q = c.el.getBoundingClientRect(), img = c.chart.takeScreenshot();
-    g.drawImage(img, (q.left - r.left) * dpr, (q.top - r.top + head) * dpr, q.width * dpr, q.height * dpr);
+  // every canvas layer as it is on screen (owner 05/12/2026: drawings and marks were missing - takeScreenshot leaves their layers out)
+  for (const c of h.querySelectorAll('canvas')) {
+    const q = c.getBoundingClientRect(); if (!q.width || !q.height || c.closest('.kit-bar')) continue;
+    g.drawImage(c, (q.left - r.left) * dpr, (q.top - r.top + head) * dpr, q.width * dpr, q.height * dpr);
   }
   const name = title(h), d = new Date(), two = n => String(n).padStart(2, '0');
   const when = d.toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
