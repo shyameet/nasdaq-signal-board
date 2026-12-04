@@ -30,6 +30,15 @@ const $ = id => document.getElementById(id);
 const ok = v => v !== null && v !== undefined && isFinite(v);
 const sec = ms => Math.floor(ms / 1000);
 const two = n => String(n).padStart(2, '0');
+// the clock (owner 05/12/2026: "give me option to select clocks - either NYC ET or IST"): every time on the page in that zone
+const TZS = { ET: 'America/New_York', IST: 'Asia/Kolkata' };
+let TZ = (() => { try { return localStorage.getItem('nsb.rdx.tz') === 'IST' ? 'IST' : 'ET'; } catch (e) { return 'ET'; } })();
+const FMT = {};
+function zp(ms) {   // { y, mo, d, wd, hh, mm } in the chosen zone
+  const f = FMT[TZ] || (FMT[TZ] = new Intl.DateTimeFormat('en-GB', { timeZone: TZS[TZ], year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }));
+  const o = {}; for (const p of f.formatToParts(new Date(ms))) o[p.type] = p.value;
+  return { y: +o.year, mo: +o.month - 1, d: +o.day, wd: o.weekday, hh: o.hour, mm: o.minute };
+}
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const { candleRows, toBar } = NdxEngine.internals;
 const { Bands, DayLines } = NsbMacd;
@@ -191,6 +200,12 @@ function compute(S) {
     else if (j && s === SIG.length && R.sigS[j - 1] < SIG.length) R.star[j] = -1;
   }
   R.conds = conds;
+  // each CME day's Globex open (18:00 ET): the open of its first minute, for days that start inside the loaded minutes
+  R.gx = new Float64Array(N).fill(NaN);
+  for (let j = 0, k0 = 0; j < N; j++) {
+    if (j === 0 || NsbCme.dayNo(R.t[j]) !== NsbCme.dayNo(R.t[j - 1])) k0 = R.t[j] - NsbCme.day0(R.t[j]) < 5 * MIN ? j : -1;
+    if (k0 >= 0) R.gx[j] = R.o[k0];
+  }
   // REVERSAL (owner 05/12/2026: "if the 9m macd and the 9m wave flip to one side.. that is a reversal ... remove the pbr definition"):
   // both above 0 = up side, both below = down side; a mark at the minute the pair lands on the other side from the last one
   let side = 0;
@@ -205,12 +220,12 @@ function compute(S) {
 function chartOpts(main, showTime) {
   return {
     autoSize: true, handleScroll: main, handleScale: main,
-    layout: { background: { type: 'solid', color: C.bg }, textColor: C.text, fontSize: 11, fontFamily: '"IBM Plex Mono", ui-monospace, Consolas, monospace', attributionLogo: false },
+    layout: { background: { type: 'solid', color: C.bg }, textColor: C.text, fontSize: main ? 13 : 11, fontFamily: '"IBM Plex Mono", ui-monospace, Consolas, monospace', attributionLogo: false },
     grid: { vertLines: { color: C.grid }, horzLines: { color: C.grid } },
     rightPriceScale: { borderColor: C.line, minimumWidth: 70 },
     timeScale: { visible: showTime, borderColor: C.line, timeVisible: true, secondsVisible: false, rightOffset: 4, minBarSpacing: 0.05,
-      tickMarkFormatter: (t, type) => { const d = new Date(t * 1000); return type < 3 ? `${d.getDate()} ${MON[d.getMonth()]}` : `${two(d.getHours())}:${two(d.getMinutes())}`; } },
-    localization: { timeFormatter: t => new Date(t * 1000).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) },
+      tickMarkFormatter: (t, type) => { const z = zp(t * 1000); return type < 3 ? `${z.d} ${MON[z.mo]}` : `${z.hh}:${z.mm}`; } },
+    localization: { timeFormatter: t => { const z = zp(t * 1000); return `${z.wd} ${z.d} ${MON[z.mo]} ${z.hh}:${z.mm} ${TZ}`; } },
     crosshair: { mode: LightweightCharts.CrosshairMode.Normal,
       vertLine: { color: C.cross, style: LightweightCharts.LineStyle.Dashed, labelBackgroundColor: C.label },
       horzLine: { color: C.cross, style: LightweightCharts.LineStyle.Dashed, labelBackgroundColor: C.label, visible: main, labelVisible: main } },
@@ -283,6 +298,34 @@ function sigChip(R, j) {   // the signal's count and what it waits for, at the h
   const tip = `Signal: ${SIG.map(c => c.name).join(', ')} all above 0 = LONG (all below = SHORT); blink at ${READY}/${all}, star at the close where all ${all} are first met.` + (miss.length ? `\nNot yet ${word}: ${miss.join(', ')}` : '');
   return `<span class="chip sig ${cls}" title="${tip}">${txt}</span>`;
 }
+// the yellow Globex open line (owner 05/12/2026: "a yellow line on the price pane showing the globex open for every chart"): each
+// CME day's 18:00 ET open, drawn across that day
+class OpenLines {
+  constructor(col) { this.col = col; this.segs = []; this.views = [{ zOrder: () => 'normal', renderer: () => ({ draw: t => this.render(t) }) }]; }
+  attached({ requestUpdate }) { this.requestUpdate = requestUpdate; }
+  detached() { this.requestUpdate = null; }
+  paneViews() { return this.views; }
+  updateAllViews() {
+    const c = this.col, R = c.R, out = []; this.segs = out; if (!R) return;
+    const ts = c.main.timeScale(), r = ts.getVisibleLogicalRange(); if (!r) return;
+    const x0 = ts.logicalToCoordinate(0), x1 = ts.logicalToCoordinate(1); if (x0 === null || x1 === null) return;
+    const step = x1 - x0, lo = Math.max(0, Math.floor(r.from) - 1), hi = Math.min(R.N - 1, Math.ceil(r.to) + 1);
+    let i = lo;
+    while (i <= hi) {
+      let j = i; const v = R.gx[i];
+      while (j + 1 <= hi && R.gx[j + 1] === v) j++;
+      if (ok(v)) { const y = c.candles.priceToCoordinate(v); if (y !== null) out.push([x0 + (i - 0.5) * step, x0 + (j + 0.5) * step, y]); }
+      i = j + 1;
+    }
+  }
+  render(target) {
+    target.useMediaCoordinateSpace(({ context: g }) => {
+      g.strokeStyle = '#FFD600'; g.lineWidth = 1.5; g.fillStyle = '#FFD600'; g.font = '10px "IBM Plex Mono", monospace'; g.textBaseline = 'bottom';
+      for (const [a, b, y] of this.segs) { g.beginPath(); g.moveTo(a, y); g.lineTo(b, y); g.stroke(); if (b - a > 70) g.fillText('Globex open', a + 4, y - 2); }
+    });
+  }
+}
+
 const cols = {};
 let syncing = false, touched = false;   // touched: you scrolled or zoomed a chart
 class Column {
@@ -299,6 +342,7 @@ class Column {
     this.candles.attachPrimitive(new DayLines(() => this.main, () => this.dayBars(), 30, 'cme'));
     // (the Set 1 / Set 2 / PBR rows along the price chart's foot came off: owner 05/12/2026, "remove the strip rows too")
     this.stars = new Stars(this); this.candles.attachPrimitive(this.stars);
+    this.gxl = new OpenLines(this); this.candles.attachPrimitive(this.gxl);
     this.blink = document.createElement('div'); this.blink.className = 'blink'; this.blink.hidden = true; $(`${key}-main`).appendChild(this.blink);
     this.main.timeScale().subscribeVisibleLogicalRangeChange(() => this.placeBlink());
     const fmt = { type: 'price', precision: 2, minMove: 0.01 };
@@ -390,6 +434,7 @@ class Column {
     PBR.slots.forEach((s, k) => { const { v, p } = R.slot[s.tf]; put(this.slS[k], line(v, j => v[j] >= (ok(p[j]) ? p[j] : v[j]) ? s.up : s.dn)); });
     this.drawnN = R.N; this.drawnT0 = R.t[0];
     if (this.stars.requestUpdate) this.stars.requestUpdate();
+    if (this.gxl.requestUpdate) this.gxl.requestUpdate();
     this.placeBlink();
     // until you scroll or zoom, both charts keep to the newest minutes (a later stream snapshot can add a day after the first draw):
     // chart 1 sets the times, chart 2 follows it
@@ -425,7 +470,7 @@ class Column {
     const ti = R.tint[js];
     $(`${this.key}-strip`).innerHTML =
       `<span class="px num">${px}</span><span class="num ${chg >= 0 ? 'up' : 'down'}">${fx(chg, 2)}%</span>` +
-      `<span class="sep"></span>` + chip(ti === 1 ? 'ALL LONG' : ti === -1 ? 'ALL SHORT' : 'NO TREND', ti === 1 ? 'u' : ti === -1 ? 'd' : 'z', 'Magic MA tint: price above its EMA 8 and the EMA stack up on all eight timeframes (the mirror = short)') +
+      `<span class="sep"></span>` +   // (the ALL LONG / NO TREND chip came off: owner 05/12/2026)
       // (MAX / MID, S1 / S2, the signal count and the PBR status came off: owner 05/12/2026)
       `<span class="grpx" title="Waves: EMA 21 − EMA 47 above / below 0"><b>W</b>${WAVES.map(w => `<span class="tfx"><small>${w.tf}</small>${dot(Math.sign(R.wave[w.tf][j]) || 0)}</span>`).join('')}</span>`;
     const tag = (id, html) => { const e = $(`${this.key}-${id}`); if (e) e.innerHTML = html; };
@@ -683,6 +728,10 @@ function solo(key) {
 // ---- start --------------------------------------------------------------------------------------------------------------------
 async function start() {
   cols.c1 = new Column('c1'); cols.c2 = new Column('c2');
+  const tzSeg = $('tzSeg'), tzPaint = () => { for (const b of tzSeg.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.tz === TZ)); };
+  tzSeg.addEventListener('click', e => { const z = e.target.dataset.tz; if (!z || z === TZ) return; TZ = z; try { localStorage.setItem('nsb.rdx.tz', z); } catch (x) {}
+    tzPaint(); for (const c of Object.values(cols)) for (const ch of [c.main, ...c.panes]) { const o = chartOpts(true, true); ch.applyOptions({ timeScale: { tickMarkFormatter: o.timeScale.tickMarkFormatter }, localization: o.localization }); } });
+  tzPaint();
   for (const k of ['c1', 'c2']) {
     $(`${k}-sym`).addEventListener('click', () => pickerOpen(cols[k]));
     $(`${k}-max`).addEventListener('click', () => solo(k));
