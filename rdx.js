@@ -80,7 +80,7 @@ const READY = SIG.length - 1;
 // the idea trade (owner 05/12/2026, ideation: "after a star appears...we can draw a line for the entry and then until the speedo goes to
 // another lower number..we can continue in the trade", "lets go with 7 to exit"; house rules kept out for now): in at the star candle's
 // close, out at the first candle close where that side's count is 7 or less. Display only, not a tested rule.
-let EXIT_AT = (() => { try { const v = +localStorage.getItem('nsb.rdx.exit'); return v >= 4 && v <= 9 ? v : 7; } catch (e) { return 7; } })();
+const EXIT_AT = 7;   // the window the star-order MFE / MAE is measured over: until that side's count falls to 7 or less
 const EXITS = [9, 8, 7, 6, 5];   // the header's comparison (owner 05/12/2026: "use this space to provide insights on prior data")
 const STAR = { 1: '#3FBF7F', '-1': '#E8604C' };
 const PREFIX_H = 45 * 24;          // hours of hourly candles before the 1-minute window (the 1D / 4h EMAs and EMA 601 warm up on them)
@@ -457,7 +457,7 @@ class Column {
     // (the Set 1 / Set 2 / PBR rows along the price chart's foot came off: owner 05/12/2026, "remove the strip rows too")
     this.stars = new Stars(this); this.candles.attachPrimitive(this.stars);
     this.gxl = new OpenLines(this); this.candles.attachPrimitive(this.gxl);
-    this.trl = new TradeLines(this); this.candles.attachPrimitive(this.trl);
+    // (the idea trade's entry lines, exit diamonds and results came off: owner 05/12/2026, "remove the exit info from the charts and all exit data")
     this.born = Date.now();
     this.blink = document.createElement('div'); this.blink.className = 'blink'; this.blink.hidden = true; $(`${key}-main`).appendChild(this.blink);
     this.main.timeScale().subscribeVisibleLogicalRangeChange(() => this.placeBlink());
@@ -599,7 +599,6 @@ class Column {
     this.drawnN = R.N; this.drawnT0 = R.t[0];
     if (this.stars.requestUpdate) this.stars.requestUpdate();
     if (this.gxl.requestUpdate) this.gxl.requestUpdate();
-    if (this.trl.requestUpdate) this.trl.requestUpdate();
     if (this.level) this.level();
     NsbDraw.redraw();
     this.placeBlink();
@@ -653,25 +652,14 @@ class Column {
     const f = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(this.dig >= 2 ? 1 : this.dig);
     const key = EXITS.map(ex => { const q = R.tstats[ex]; return [ex, q.n, q.wins, q.pts.toFixed(4)].join(); }).join('|') + EXIT_AT + JSON.stringify(R.rankStats) + (R.trades.length ? R.trades[R.trades.length - 1].i1 : '');
     if (key === this._statsKey) return; this._statsKey = key;
-    el.innerHTML = `<span class="sd">${R.days}d · exit</span>` + EXITS.map(ex => { const q = R.tstats[ex], w = q.n ? Math.round(q.wins / q.n * 100) : 0;
-      const tip = `Exit when the count falls to ${ex} or less (entry at each star), last ${R.days} days of this chart:
-${q.n} trades · ${q.wins} won (${w}%)
-` +
-        `total ${f(q.pts)} pts (${q.pct >= 0 ? '+' : '−'}${Math.abs(q.pct).toFixed(2)}%) · average ${q.n ? f(q.pts / q.n) : '–'} · ${Math.round(q.mins)} min on average
-` +
-        `best ${f(q.best)} · worst ${f(q.worst)}
-MFE (furthest in its favour) average ${f(q.mfe)}, middle ${f(q.mfeMed)}
-MAE (furthest against) average ${f(-q.mae)}, middle ${f(-q.maeMed)}
-Before costs. Click to draw this exit on the charts.`;
-      return `<button type="button" class="st${ex === EXIT_AT ? ' on' : ''}${q.pts >= 0 ? ' u' : ' d'}" data-ex="${ex}" title="${tip}">≤${ex} <b>${f(q.pts)}</b> <small>${w}%</small></button>`; }).join('') +
-      (() => { const q = R.tstats[EXIT_AT]; return `<span class="fe" title="The drawn exit (≤${EXIT_AT}): on average each trade went ${f(q.mfe)} its way (MFE) and ${f(-q.mae)} against it (MAE) before its exit">MFE <b class="u">${f(q.mfe)}</b> MAE <b class="d">${f(-q.mae)}</b></span>`; })() +
+    el.innerHTML = `<span class="sd">${R.days}d</span>` +   // (the exit chips and the exit's MFE / MAE came off: owner 05/12/2026)
       (() => {   // by the star's order in its trend; the order of the trade now drawn highlighted
         const cur = (() => { const t = R.trades[R.trades.length - 1]; return t && t.i1 === null ? R.rank[t.i0] : null; })();
         return `<span class="ro">★ by order</span>` + [1, 2, 3, 4, 0].map(rk => { const q = R.rankStats[rk]; if (!q) return '';
           const lab = rk === 0 ? 'vs trend' : rk === 4 ? '4th+' : ['', '1st', '2nd', '3rd'][rk], w = Math.round(q.wins / q.n * 100);
-          const tip = `${rk === 0 ? 'Stars against the 9m trend' : `The ${lab} star after the trend (9m MACD + wave) turned that way`} - last ${R.days} days, each held to exit ≤${EXIT_AT}:
+          const tip = `${rk === 0 ? 'Stars against the 9m trend' : `The ${lab} star after the trend (9m MACD + wave) turned that way`} - last ${R.days} days, each measured from its close until its count fell to ${EXIT_AT}:
 ` +
-            `${q.n} stars · ${w}% won · average result ${f(q.res)}
+            `${q.n} stars
 MFE average ${f(q.mfe)} (the most it offered) · MAE average ${f(-q.mae)} (the most it went against)`;
           return `<span class="rk${rk === cur ? ' on' : ''}" title="${tip}">${lab} <b class="u">${f(q.mfe)}</b>/<b class="d">${f(-q.mae)}</b> <small>n${q.n}</small></span>`; }).join(''); })();
   }
@@ -965,9 +953,7 @@ async function start() {
   NsbDraw.setup({ key: 'nsb.rdx.draw', extra: true, when: ms => { const z = zp(ms); return `${z.wd} ${z.d} ${MON[z.mo]} ${z.hh}:${z.mm}`; } });
   cols.c1 = new Column('c1'); cols.c2 = new Column('c2');
   $('shotAll').addEventListener('click', shotBoth);
-  for (const k of ['c1', 'c2']) $(`${k}-stats`).addEventListener('click', e => { const b = e.target.closest('[data-ex]'); if (!b) return;
-    EXIT_AT = +b.dataset.ex; try { localStorage.setItem('nsb.rdx.exit', String(EXIT_AT)); } catch (x) {}
-    for (const c of Object.values(cols)) { c.full = true; c._statsKey = ''; c.tick(); } });
+
   // the divider (owner 05/12/2026: "a proper chart separater and also the ability to increase the size of one chart and ... back to
   // 50/50"): drag between 15% and 85%, double-click or 50/50 to split evenly; kept in this browser
   const board = $('board'), split = $('split');
