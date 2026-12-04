@@ -1,7 +1,9 @@
 /* Indra Quant Signal Board: video notes - record the screen with a voice-over (owner 05/12/2026: "can we also do a screen recording
    function and a voice over to take video notes?"). A Rec button in every page's top bar: the browser asks which tab / window /
    screen to share (this tab is offered first) and for the microphone; the recording runs until Stop (or the browser's own "Stop
-   sharing") and is saved to this computer as a .webm video. Nothing leaves the computer: no upload, no server. Without a microphone
+   sharing") and is saved to this computer as a .webm video. The voice-over source is picked first (owner 05/12/2026: "the user will be
+   given an option to select the voice over source..i.e. a laptop mic or a bluetooth or another source"): every microphone the computer
+   has, or none; the choice is kept in this browser. Nothing leaves the computer: no upload, no server. Without a microphone
    (or if it is refused) it records the screen alone and says so. */
 (() => {
 'use strict';
@@ -16,7 +18,21 @@ const css = `
   .nrec.on i { animation: nrecb 1s steps(2) infinite; }
   .nrec .t { font: 600 12px "IBM Plex Mono", monospace; color: #f0555f; }
   .nrec .m { font-size: 11px; color: var(--muted, #8d99ab); }
-  @keyframes nrecb { 50% { opacity: .2; } }`;
+  @keyframes nrecb { 50% { opacity: .2; } }
+  .nrec-pop { position: fixed; z-index: 9500; width: 300px; padding: 12px; border: 1px solid var(--line-strong, #283240); border-radius: 10px;
+    background: var(--surface, #0e131a); color: var(--text, #e8eef6); box-shadow: 0 14px 40px rgba(0, 0, 0, .5); font: 13px var(--font-ui, "IBM Plex Sans", sans-serif); }
+  .nrec-pop[hidden] { display: none; }
+  .nrec-pop h4 { margin: 0 0 8px; font-size: 13px; }
+  .nrec-pop label { display: block; color: var(--muted, #8d99ab); font-size: 11px; margin-bottom: 4px; }
+  .nrec-pop select { width: 100%; padding: 5px 6px; border: 1px solid var(--line-strong, #283240); border-radius: 7px; background: var(--bg, #0a0d12); color: inherit; font: inherit; }
+  .nrec-pop .lvl { height: 5px; margin: 8px 0 4px; border-radius: 3px; background: var(--line, #1c2430); overflow: hidden; }
+  .nrec-pop .lvl i { display: block; height: 100%; width: 0; background: #2bb68a; transition: width .08s; }
+  .nrec-pop .hint { color: var(--faint, #5c6879); font-size: 11px; min-height: 14px; }
+  .nrec-pop .act { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+  .nrec-pop .act button { padding: 5px 12px; border: 1px solid var(--line, #1c2430); border-radius: 8px; background: transparent; color: inherit; cursor: pointer; font: inherit; }
+  .nrec-pop .act .go { background: #f0555f; border-color: #f0555f; color: #fff; font-weight: 600; }`;
+const MIC_KEY = 'nsb.rec.mic';   // the chosen microphone's deviceId, or 'none'
+let pop = null, meter = null;
 let box, rec = null, streams = [], chunks = [], t0 = 0, tick = 0, ctx = null;
 const two = n => String(n).padStart(2, '0');
 function ui(state, msg) {
@@ -27,13 +43,15 @@ function ui(state, msg) {
   box.querySelector('.m').textContent = msg || '';
   box.querySelector('.t').textContent = '';
 }
-async function start() {
+async function start(micId) {
   let screen;
   try {
     screen = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true, preferCurrentTab: true, selfBrowserSurface: 'include', surfaceSwitching: 'include' });
   } catch (e) { ui('off', 'Recording not started'); return; }
   let mic = null;
-  try { mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch (e) { /* screen only */ }
+  if (micId !== 'none') try {
+    mic = await navigator.mediaDevices.getUserMedia({ audio: { ...(micId ? { deviceId: { exact: micId } } : {}), echoCancellation: true, noiseSuppression: true } });
+  } catch (e) { /* that microphone is gone or refused: screen only */ }
   streams = [screen, mic].filter(Boolean);
   const tracks = [...screen.getVideoTracks()];
   const audios = [screen, mic].filter(s => s && s.getAudioTracks().length);
@@ -49,9 +67,51 @@ async function start() {
   rec.onstop = save;
   screen.getVideoTracks()[0].addEventListener('ended', () => stop());   // the browser's own "Stop sharing"
   rec.start(1000); t0 = Date.now();
-  ui('on', mic ? 'with voice' : 'no microphone: screen only');
+  ui('on', mic ? `voice: ${(mic.getAudioTracks()[0] || {}).label || 'microphone'}`.slice(0, 48) : micId === 'none' ? 'no voice-over' : 'no microphone: screen only');
   tick = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); box.querySelector('.t').textContent = `${two(Math.floor(s / 60))}:${two(s % 60)}`; }, 500);
 }
+// the voice-over picker: every microphone (names show once the browser has been allowed the microphone), or none; a level bar to
+// check the chosen one picks up your voice
+async function picker() {
+  if (!pop) {
+    pop = document.createElement('div'); pop.className = 'nrec-pop'; pop.hidden = true;
+    pop.innerHTML = '<h4>Video note</h4><label for="nrecMic">Voice-over from</label><select id="nrecMic"></select><div class="lvl"><i></i></div>' +
+      '<div class="hint"></div><div class="act"><button type="button" class="x">Cancel</button><button type="button" class="go">Start recording</button></div>';
+    document.body.appendChild(pop);
+    pop.querySelector('.x').onclick = closePicker;
+    pop.querySelector('select').onchange = e => { try { localStorage.setItem(MIC_KEY, e.target.value); } catch (x) {} listen(e.target.value); };
+    pop.querySelector('.go').onclick = () => { const id = pop.querySelector('select').value; closePicker(); start(id); };
+  }
+  const r = box.getBoundingClientRect();
+  pop.style.top = `${r.bottom + 6}px`; pop.style.left = `${Math.max(8, Math.min(innerWidth - 310, r.left))}px`;
+  pop.hidden = false;
+  const sel = pop.querySelector('select'), hint = pop.querySelector('.hint');
+  let devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
+  if (devs.length && !devs.some(d => d.label)) {   // names are hidden until the microphone is allowed once
+    hint.textContent = 'Allow the microphone to see the names…';
+    try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); s.getTracks().forEach(t => t.stop()); } catch (e) { /* refused: unnamed list */ }
+    devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
+  }
+  let saved = null; try { saved = localStorage.getItem(MIC_KEY); } catch (e) {}
+  sel.innerHTML = devs.map((d, k) => `<option value="${d.deviceId}">${(d.label || `Microphone ${k + 1}`).replace(/</g, '&lt;')}</option>`).join('') + '<option value="none">No voice-over (screen only)</option>';
+  sel.value = saved && [...sel.options].some(o => o.value === saved) ? saved : (devs[0] ? devs[0].deviceId : 'none');
+  hint.textContent = devs.length ? 'Speak: the bar should move. Bluetooth headsets show here once connected.' : 'No microphone found: screen only.';
+  listen(sel.value);
+}
+async function listen(id) {   // the level bar for the chosen microphone
+  stopMeter(); const bar = pop.querySelector('.lvl i'); bar.style.width = '0';
+  if (!id || id === 'none') return;
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: id } } }), ac = new AudioContext(), an = ac.createAnalyser();
+    ac.createMediaStreamSource(s).connect(an); an.fftSize = 512; const buf = new Uint8Array(an.fftSize);
+    const loop = () => { an.getByteTimeDomainData(buf); let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v - 128)); bar.style.width = `${Math.min(100, m / 1.28)}%`; meter.raf = requestAnimationFrame(loop); };
+    meter = { s, ac, raf: requestAnimationFrame(loop) };
+  } catch (e) { pop.querySelector('.hint').textContent = 'That microphone could not be opened.'; }
+}
+function stopMeter() { if (!meter) return; cancelAnimationFrame(meter.raf); meter.s.getTracks().forEach(t => t.stop()); meter.ac.close(); meter = null; }
+function closePicker() { stopMeter(); if (pop) pop.hidden = true; }
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && pop && !pop.hidden) closePicker(); });
+
 function stop() { if (rec && rec.state !== 'inactive') rec.stop(); }
 function save() {
   clearInterval(tick);
@@ -72,11 +132,11 @@ function mount() {
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
   box = document.createElement('div'); box.className = 'nrec';
   box.innerHTML = '<button type="button"></button><span class="t"></span><span class="m"></span>';
-  box.querySelector('button').addEventListener('click', () => (rec ? stop() : start()));
+  box.querySelector('button').addEventListener('click', () => (rec ? stop() : pop && !pop.hidden ? closePicker() : picker()));
   const sp = bar.querySelector(':scope > .spacer');
   if (sp) sp.before(box); else bar.appendChild(box);
   ui('off');
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
-window.NsbRec = { start, stop };
+window.NsbRec = { start, stop, picker };
 })();
