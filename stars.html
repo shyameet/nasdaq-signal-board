@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Star Journal · Indra Quant Signal Board</title>
+<meta name="description" content="Every RDX star on the six micro index and metal futures, recorded: what each star order did, window by window and week by week.">
+<meta name="theme-color" content="#0a0d12">
+<link rel="stylesheet" href="appbar.css?v=2">
+<link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="brand/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
+<link rel="manifest" href="brand/site.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<script src="clock.js?v=1" defer></script>
+<!-- The RDX Star Journal (owner 05/12/2026: "these data points could be super precious..how do we collect them from here on and review and
+     use for recommendations and understand their trends"; "make a page on the site and start publish data"). Every star of the RDX tab's
+     signal on MNQ MES MYM M2K MGC SIL, written once, measured to the count falling to 7, rolled into 5 / 20 / 60 day and all-history
+     stats per star order. Data: data/rdx/stars.json, built in the lab by Backtest/rdx_stars/backfill.py. Cards, not tables (owner). -->
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0a0d12; --surface: #0e131a; --tile: #121922; --tile-2: #161e29; --line: #1c2430; --line-strong: #283240;
+    --text: #e8eef6; --muted: #8d99ab; --faint: #5c6879; --up: #3FBF7F; --down: #E8604C; --accent: #5b8cff; --gold: #FFD600;
+    --font-ui: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+    --font-num: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--font-ui); }
+  .topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
+  .brand { display: flex; align-items: center; } .iq-lock { height: 26px; width: auto; display: block; }
+  .tabs { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+  .tabs a { padding: 5px 12px; border-radius: 6px; color: var(--muted); text-decoration: none; font-size: 12.5px; font-weight: 500; }
+  .tabs a:hover { color: var(--text); }
+  .tabs a[aria-current="page"] { background: var(--tile); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .grp { display: flex; align-items: center; gap: 6px; padding-left: 12px; border-left: 1px solid var(--line); }
+  .spacer { flex: 1; } .devtab { color: var(--muted); font-size: 12px; text-decoration: none; }
+  main { max-width: 1280px; margin: 0 auto; padding: 18px 16px 48px; }
+  h1 { margin: 0 0 4px; font-size: 22px; } h1 .star { color: var(--gold); }
+  h2 { margin: 26px 0 10px; font-size: 15px; color: #D4A437; font-weight: 600; letter-spacing: .02em; }
+  .sub { color: var(--muted); font-size: 13px; max-width: 900px; }
+  .ctl { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 16px 0 6px; }
+  .seg { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+  .seg button { padding: 6px 14px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: 600 13px var(--font-num); cursor: pointer; }
+  .seg button:hover { color: var(--text); }
+  .seg button[aria-pressed="true"] { background: var(--tile-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .meta { color: var(--faint); font: 12px var(--font-num); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+  .card { background: var(--tile); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .card .hd { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
+  .card .ord { font: 700 22px var(--font-num); } .card .ord small { font-size: 12px; color: var(--muted); font-weight: 500; margin-left: 6px; }
+  .card .n { color: var(--muted); font: 12px var(--font-num); }
+  .big { font: 600 26px var(--font-num); } .pos { color: var(--up); } .neg { color: var(--down); } .mut { color: var(--muted); }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin-top: 10px; font: 13px var(--font-num); }
+  .kv dt { color: var(--muted); font-family: var(--font-ui); font-size: 12.5px; } .kv dd { margin: 0; text-align: right; }
+  .bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 6px; } .bar i { display: block; height: 100%; background: var(--up); }
+  .weeks { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+  .strip { display: flex; gap: 2px; margin-top: 8px; height: 46px; align-items: center; }
+  .strip { position: relative; } .strip::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--line-strong); }
+  .strip i { flex: 1; min-width: 4px; height: 100%; position: relative; cursor: default; }
+  .strip i b { position: absolute; left: 0; right: 0; border-radius: 2px; }
+  .strip i:hover b { filter: brightness(1.4); }
+  .recent { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+  .rs { background: var(--tile); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font: 12.5px var(--font-num); }
+  .rs .t { color: var(--muted); } .rs .s { font-weight: 700; } .rs .row { display: flex; justify-content: space-between; gap: 8px; }
+  .note { margin-top: 28px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--muted); font-size: 12.5px; }
+  .note b { color: var(--text); }
+  #tip { position: fixed; pointer-events: none; z-index: 50; background: #0e131a; border: 1px solid var(--line-strong); border-radius: 8px; padding: 6px 9px; font: 12px var(--font-num); display: none; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="replay.html" title="Indra Quant Signal Board"><img class="iq-lock" src="brand/iq_lockup.svg" alt="Indra Quant" height="26"></a>
+  <nav class="tabs" aria-label="Pages"><a href="replay.html">Nasdaq</a><a href="india-replay.html">India</a><a href="commodities.html">Commodities</a><a href="perps.html" title="Stock and crypto perps">Perps</a><a href="weekend-gap.html" title="The weekend gap: US markets beside Hyperliquid, and the gold strategy">Weekend Gap</a><a href="compare.html" title="One chart or two, any market of the board">Compare</a><a href="paper.html">Paper</a><a href="rdx.html" title="Your NQ RDX Confluence setup: any two charts, every indicator">RDX</a><a href="stars.html" aria-current="page" title="Star Journal: every RDX star recorded, by order, window and week">Stars</a></nav>
+  <div class="spacer"></div>
+  <a class="devtab" href="devices.html" title="The machines and the bus">Devices</a>
+</header>
+<main>
+  <h1><span class="star">★</span> RDX Star Journal</h1>
+  <div class="sub">Every star of the RDX tab's signal (all 10 conditions) on six micro futures, written once and measured the same way as the chart's
+    "★ by order" strip: from the star's close until that side's count falls to 7. Star order = 1st, 2nd, 3rd, 4th+ star after a reversal (9m MACD and 9m wave flip).</div>
+  <div class="ctl">
+    <div class="seg" id="symSeg" role="group" aria-label="Contract"></div>
+    <div class="seg" id="winSeg" role="group" aria-label="Look-back">
+      <button type="button" data-w="5">5 days</button><button type="button" data-w="20">20 days</button><button type="button" data-w="60">60 days</button><button type="button" data-w="all">All</button>
+    </div>
+    <span class="meta" id="meta"></span>
+  </div>
+  <h2 id="ordH">By star order</h2>
+  <div class="cards" id="cards"></div>
+  <h2>Week by week · average result per star (points)</h2>
+  <div class="weeks" id="weeks"></div>
+  <h2>Latest stars</h2>
+  <div class="recent" id="recent"></div>
+  <div class="note" id="note"></div>
+</main>
+<div id="tip"></div>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const SYMS = ['MNQ', 'MES', 'MYM', 'M2K', 'MGC', 'SIL'];
+const NAMES = { MNQ: 'Micro Nasdaq-100', MES: 'Micro S&P 500', MYM: 'Micro Dow', M2K: 'Micro Russell 2000', MGC: 'Micro Gold', SIL: 'Micro Silver' };
+const DIG = { MNQ: 2, MES: 2, MYM: 0, M2K: 1, MGC: 1, SIL: 3 };
+let P = null, sym = localStorage.getItem('nsb.stars.sym') || 'MNQ', win = localStorage.getItem('nsb.stars.win') || '5';
+const fx = (v, d) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(d);
+const pct = v => Math.round(100 * v) + '%';
+const dmy = s => { const [y, m, d] = s.slice(0, 10).split('-'); return `${d}/${m}/${y}`; };
+const ordName = k => k === '4' ? '#4+' : '#' + k;
+
+function seg(el, attr, cur, on) {
+  for (const b of el.querySelectorAll('button')) { b.setAttribute('aria-pressed', String(b.dataset[attr] === cur)); b.onclick = () => on(b.dataset[attr]); }
+}
+function render() {
+  const S = P.symbols[sym]; if (!S) return;
+  const d = DIG[sym];
+  seg($('symSeg'), 'sym', sym, v => { sym = v; localStorage.setItem('nsb.stars.sym', v); render(); });
+  seg($('winSeg'), 'w', win, v => { win = v; localStorage.setItem('nsb.stars.win', v); render(); });
+  $('meta').textContent = `${NAMES[sym]} · ${S.stars.toLocaleString()} stars over ${S.days} trading days · last day ${dmy(S.last_day)} · built ${P.asof}`;
+  $('ordH').textContent = `By star order · ${win === 'all' ? 'all history' : 'last ' + win + ' trading days'}`;
+  const W = S.windows[win] || {};
+  $('cards').innerHTML = ['1', '2', '3', '4'].map(k => {
+    const q = W[k]; if (!q || !q.n) return `<div class="card"><div class="hd"><span class="ord">${ordName(k)}</span><span class="n">no stars</span></div></div>`;
+    const rr = q.stop > 0 ? q.tgt / q.stop : 0;
+    return `<div class="card"><div class="hd"><span class="ord">${ordName(k)}<small>${k === '1' ? 'first after a reversal' : k === '4' ? '4th and later' : (k === '2' ? '2nd' : '3rd') + ' after a reversal'}</small></span><span class="n">${q.n} stars</span></div>
+      <div class="big ${q.res >= 0 ? 'pos' : 'neg'}">${fx(q.res, d)} <span class="mut" style="font-size:13px">avg result · ${pct(q.win)} up</span></div>
+      <div class="bar"><i style="width:${Math.round(100 * q.win)}%"></i></div>
+      <dl class="kv">
+        <dt>Avg MFE / MAE</dt><dd><span class="pos">${fx(q.mfe, d)}</span> / <span class="neg">${fx(-q.mae, d)}</span></dd>
+        <dt>Target (6 in 10 reached)</dt><dd class="pos">${fx(q.tgt, d)}</dd>
+        <dt>Stop (8 in 10 inside)</dt><dd class="neg">${fx(-q.stop, d)}</dd>
+        <dt>R:R</dt><dd>${rr.toFixed(2)}</dd>
+        <dt>TP80 (before the stop)</dt><dd style="color:#7CFFB2">${fx(q.tp80 || 0, d)} <span class="mut">· hit ${pct(q.tp80hit || 0)}</span></dd>
+        <dt>10/10 → ≤8 / ≤7</dt><dd>~${Math.round(q.m8)}m / ~${Math.round(q.m7)}m</dd>
+      </dl></div>`;
+  }).join('');
+  // week by week: one strip per order, bars around zero (green up, red down), the last 26 weeks
+  const wk = S.weekly.slice(-26);
+  const mx = Math.max(1e-9, ...wk.flatMap(w => Object.values(w.orders).map(o => Math.abs(o.res))));
+  $('weeks').innerHTML = ['1', '2', '3', '4'].map(k => {
+    const cells = wk.map(w => { const o = w.orders[k]; if (!o) return `<i data-tip="w/c ${dmy(w.week)} · no stars"></i>`;
+      const h = Math.max(2, Math.round(21 * Math.abs(o.res) / mx));
+      return `<i data-tip="w/c ${dmy(w.week)} · ${ordName(k)} · ${o.n} stars · avg ${fx(o.res, d)} · MFE ${fx(o.mfe, d)} MAE ${fx(-o.mae, d)} · ≤7 ~${Math.round(o.m7)}m"><b style="height:${h}px;${o.res >= 0 ? `bottom:50%;background:var(--up)` : `top:50%;background:var(--down)`}"></b></i>`; }).join('');
+    const tot = wk.reduce((a, w) => a + (w.orders[k] ? w.orders[k].res * w.orders[k].n : 0), 0), n = wk.reduce((a, w) => a + (w.orders[k] ? w.orders[k].n : 0), 0);
+    const up = wk.filter(w => w.orders[k] && w.orders[k].res > 0).length, had = wk.filter(w => w.orders[k]).length;
+    return `<div class="card"><div class="hd"><span class="ord" style="font-size:17px">${ordName(k)}</span><span class="n">${had} weeks · ${up} up · avg ${n ? fx(tot / n, d) : '–'}</span></div><div class="strip">${cells}</div>
+      <div class="meta" style="display:flex;justify-content:space-between"><span>${wk.length ? dmy(wk[0].week) : ''}</span><span>${wk.length ? dmy(wk[wk.length - 1].week) : ''}</span></div></div>`;
+  }).join('');
+  $('recent').innerHTML = S.recent.slice().reverse().slice(0, 36).map(r => {
+    const side = r.side > 0 ? '<span class="s pos">LONG</span>' : '<span class="s neg">SHORT</span>';
+    const t = `${dmy(r.t)} ${r.t.slice(11, 16)} ET`;
+    const body = r.closed ? `<div class="row"><span>MFE <span class="pos">${fx(r.mfe, d)}</span> MAE <span class="neg">${fx(-r.mae, d)}</span></span><span class="${r.res >= 0 ? 'pos' : 'neg'}">${fx(r.res, d)}</span></div>
+      <div class="row mut"><span>≤8 ${Math.round(r.m8)}m · ≤7 ${Math.round(r.m7)}m</span></div>` : '<div class="row mut"><span>open: count still above 7</span></div>';
+    return `<div class="rs"><div class="row"><span class="t">${t}</span><span>${side} ${r.rank >= 1 ? ordName(String(Math.min(4, r.rank))) : '<span class="mut">' + (r.rank === 0 ? 'against' : 'pre') + '</span>'}</span></div>
+      <div class="row"><span class="mut">entry</span><span>${Number(r.entry).toFixed(d)}</span></div>${body}</div>`;
+  }).join('');
+  $('note').innerHTML = `<b>How to read this.</b> Points per one contract, before fees and slippage; a star is entered at its candle's close and measured
+    until that side's count first falls to 7 (MFE / MAE = best / worst move in that time). Target = 40th percentile of MFE, stop = 80th percentile of MAE,
+    TP80 = the largest move 8 in 10 stars reached before that stop. <b>Records, not a tested strategy:</b> the windows are in-sample and overlap;
+    expect less going forward. Data: ${S.span.map(s => s.replace(/(\d{4})-(\d\d)-(\d\d)/g, '$3/$2/$1')).join(' + ')}${sym === 'MYM' ? ' (the older Dec 2025 – Jun 2026 MYM file is left out: two contracts\' prints mixed at the rolls)' : ''}.
+    Charts on the RDX tab still use the prior 5 days.`;
+}
+document.addEventListener('mousemove', e => {
+  const t = e.target.closest('[data-tip]'), tip = $('tip');
+  if (!t) { tip.style.display = 'none'; return; }
+  tip.textContent = t.dataset.tip; tip.style.display = 'block';
+  tip.style.left = Math.min(innerWidth - tip.offsetWidth - 8, e.clientX + 12) + 'px'; tip.style.top = (e.clientY + 14) + 'px';
+});
+$('symSeg').innerHTML = SYMS.map(s => `<button type="button" data-sym="${s}">${s}</button>`).join('');
+fetch('data/rdx/stars.json?t=' + Date.now()).then(r => r.json()).then(j => { P = j; if (!P.symbols[sym]) sym = 'MNQ'; render(); })
+  .catch(() => { $('cards').innerHTML = '<div class="card mut">The star data did not load.</div>'; });
+})();
+</script>
+</body>
+</html>

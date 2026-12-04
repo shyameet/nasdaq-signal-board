@@ -1,0 +1,631 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nasdaq · Groups · Indra Quant Signal Board</title>
+<meta name="description" content="The tech stock perps in supporters / neutrals / laggards by their sync with MNQ, tonight's board, the groups against MNQ live, the tape, and whether it adds anything.">
+<meta name="theme-color" content="#0a0d12">
+<link rel="stylesheet" href="appbar.css?v=2">
+<link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="brand/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
+<link rel="manifest" href="brand/site.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<script src="lightweight-charts.js"></script>
+<script>window.LightweightCharts || document.write('<script src="lightweight-charts.js?retry=1"><\/script>');</script>
+<script src="labels.js?v=3"></script>
+<script src="cme.js?v=1"></script>
+<script src="macd.js?v=34"></script>
+<script src="live.js?v=5"></script>
+<script src="convergence.js?v=2"></script>
+<script src="groups.js?v=1"></script>
+<script>NsbGroups.GLOBEX_MIN = 1400;   /* LOCAL TEST ONLY: treat the session after 09:30 as live */</script>
+<script src="draw.js?v=14"></script>
+<script src="install.js?v=2"></script>
+<!--
+  Groups section of the Nasdaq tab (owner 02/12/2026, chat "RDX DeepSeek": "shift the tonights board on to a separate page ...
+  a detailed analytics of what u have already found for the index i.e. list of supporters / neutrals / laggards ... show real
+  time how a group of stocks are moving compared to the index ... analytical to see if it is a value add for a trade"; design
+  notes/MNQ_GROUPS_PAGE_DESIGN_2026-12-02.md in rdx-quant-lab, owner "Approved").
+  Groups and the 10-night reading: data/convergence/groups.json, written each evening by the daily review (review_daily.py).
+  Tonight: the universe's perps from Hyperliquid (candles, then its 1-minute stream), MNQ from the VPS's saved days + its stream.
+  The numbers come from groups.js, the same rules as the review's reading. A reference: no orders, no trades.
+-->
+<style>
+  :root { --bg: #0a0d12; --surface: #0e131a; --tile: #121922; --tile-2: #161e29; --line: #1c2430; --line-strong: #283240;
+          --text: #e8eef6; --muted: #8d99ab; --faint: #5c6879; --up: #2bb68a; --down: #f0555f; --accent: #5b8cff; --warn: #f2b33d;
+          --gS: #5b8cff; --gN: #b39ddb; --gL: #ffb74d;
+          --font-ui: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+          --font-num: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace; color-scheme: dark; }
+  html, body { min-height: 100%; }
+  body { margin: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--text);
+         font: 13px/1.4 var(--font-ui); -webkit-font-smoothing: antialiased;
+         padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+  button, select { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .iq-lock { height: 26px; width: auto; display: block; flex: none; }
+  .topbar { position: sticky; top: 0; z-index: 30; flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px;
+            padding: 6px 12px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .tabs { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+  .tabs a { padding: 4px 10px; border-radius: 6px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: 12.5px; }
+  .tabs a[aria-current="page"] { background: var(--tile); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .seg { display: inline-flex; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+  .seg button { padding: 3px 9px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer;
+                font-family: var(--font-num); font-size: 12px; }
+  .seg button[aria-pressed="true"] { background: var(--tile); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .tf-sel { padding: 4px 6px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text);
+            font: 500 12px var(--font-num); cursor: pointer; }
+  .spacer { flex: 1 1 0; min-width: 0; }
+  .status { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 5px 12px; background: var(--surface);
+            border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  .status b { color: var(--text); font-weight: 600; }
+  .pv { padding: 2px 8px; border-radius: 6px; background: rgba(242, 179, 61, .15); color: var(--warn); font-weight: 700; font-size: 11.5px; }
+  main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 8px; }
+  .panel { border: 1px solid var(--line); border-radius: 8px; background: var(--bg); min-width: 0; }
+  .ph { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 4px 10px; background: var(--surface);
+        border-bottom: 1px solid var(--line); font-size: 11.5px; color: var(--muted); border-radius: 8px 8px 0 0; }
+  .ph b { color: var(--text); font-weight: 600; font-size: 12px; }
+  .ph .k { display: inline-block; width: 14px; height: 2px; vertical-align: middle; margin-right: 4px; }
+  h4 { margin: 0; font: 600 11px var(--font-ui); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  /* tonight's board */
+  .board { display: flex; flex-wrap: wrap; gap: 10px 22px; padding: 8px 10px; align-items: flex-start; }
+  .board > div { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { padding: 4px 8px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--tile); font: 12px var(--font-num); color: var(--muted); white-space: nowrap; }
+  .chip b { font: 700 12.5px var(--font-ui); color: var(--text); margin-right: 6px; }
+  .chip.in { border-color: rgba(43, 182, 138, .6); }
+  .chip.wait { background: transparent; border-style: dashed; }
+  .log { font: 12px var(--font-num); color: var(--muted); }
+  /* chart + reading */
+  .row2 { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); gap: 8px; }
+  .cbox { display: grid; grid-template-rows: auto 300px auto 110px auto 120px; }
+  .chart { position: relative; min-height: 0; min-width: 0; overflow: hidden; }
+  .tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .legend { position: absolute; left: 8px; top: 4px; z-index: 3; font: 11.5px var(--font-num); color: var(--muted); pointer-events: none;
+            white-space: nowrap; text-shadow: 0 0 3px var(--bg); }
+  .legend b { color: var(--text); font-weight: 500; }
+  .sub { border-top: 1px solid var(--line); border-radius: 0; }
+  .reading { display: flex; flex-direction: column; }
+  .rd-body { padding: 8px 10px; display: flex; flex-direction: column; gap: 10px; }
+  .rd-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .rd { padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--tile); font-size: 12px; color: var(--muted); }
+  .rd h5 { margin: 0 0 3px; font: 600 12px var(--font-ui); color: var(--text); }
+  .rd .v { font: 600 15px var(--font-num); }
+  .rd .v.good { color: var(--up); } .rd .v.bad { color: var(--down); }
+  .rd .s { font: 11.5px var(--font-num); color: var(--muted); }
+  .fine { font-size: 11.5px; color: var(--faint); line-height: 1.45; }
+  .seg.small button { font-size: 11px; padding: 2px 7px; }
+  /* the groups */
+  .cols { display: grid; grid-template-columns: minmax(0, 20fr) minmax(0, 16fr) minmax(0, 9fr); gap: 8px; }
+  .col .ph { border-left: 3px solid var(--gc); }
+  .col .now { padding: 5px 10px; font: 12px var(--font-num); color: var(--muted); border-bottom: 1px solid var(--line); }
+  .col .now b { color: var(--text); font-weight: 500; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; padding: 6px; }
+  .gc { position: relative; padding: 6px 8px 6px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--tile);
+        display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; color: var(--muted); overflow: hidden; }
+  .gc::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--faint); }
+  .gc.up::before { background: var(--up); } .gc.dn::before { background: var(--down); }
+  .gc.thin { opacity: .62; }
+  .gc-h { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .gc-h b { font: 700 13px var(--font-ui); color: var(--text); }
+  .bdg { padding: 0 5px; border-radius: 4px; font: 600 10px/16px var(--font-ui); letter-spacing: .03em; background: var(--tile-2); color: var(--muted); border: 1px solid var(--line-strong); }
+  .bdg.board { color: var(--accent); border-color: rgba(91, 140, 255, .45); }
+  .tag { margin-left: auto; font: 600 10.5px var(--font-ui); }
+  .tag.in { color: var(--up); } .tag.out { color: var(--down); }
+  .gc-s { display: flex; align-items: center; gap: 6px; font: 600 13px var(--font-num); color: var(--text); }
+  .gc-s svg { flex: 1; min-width: 0; height: 18px; }
+  .gc-m { font: 11px var(--font-num); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gc-l { display: flex; align-items: center; gap: 6px; font: 11.5px var(--font-num); white-space: nowrap; }
+  .gc-l .mv.up { color: var(--up); } .gc-l .mv.dn { color: var(--down); }
+  .dots { display: inline-flex; gap: 2px; }
+  .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+  .dots i.u { background: var(--up); } .dots i.d { background: var(--down); }
+  .gc-l .w { margin-left: auto; }
+  .gc-l .w.against { color: var(--warn); }
+  /* the tape */
+  .tape { position: relative; padding: 6px 8px 8px; }
+  .tape canvas { display: block; width: 100%; }
+  .tip { position: fixed; z-index: 40; pointer-events: none; padding: 4px 8px; border-radius: 6px; background: var(--tile-2);
+         border: 1px solid var(--line-strong); font: 12px var(--font-num); color: var(--text); white-space: nowrap; }
+  .loading { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 50; padding: 6px 12px; border-radius: 8px;
+             background: var(--tile-2); border: 1px solid var(--line-strong); color: var(--muted); font-size: 12px; }
+  body.no-labels .legend { display: none !important; }
+  body.no-pane-labels .sub.ph { height: 0; padding: 0; border: 0; overflow: hidden; }
+  @media (max-width: 1100px) { .row2 { grid-template-columns: 1fr; } .cols { grid-template-columns: 1fr; } }
+  @media (max-width: 600px) { main { padding: 6px 4px; } .rd-grid { grid-template-columns: 1fr; } .cards { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="replay.html" title="Indra Quant Signal Board"><img class="iq-lock" src="brand/iq_lockup.svg" alt="Indra Quant" height="26"></a>
+  <nav class="tabs" aria-label="Pages"><a href="replay.html" aria-current="page">Nasdaq</a><a href="india-replay.html">India</a><a href="commodities.html">Commodities</a><a href="perps.html" title="Stock and crypto perps">Perps</a><a href="weekend-gap.html" title="The weekend gap: US markets beside Hyperliquid, and the gold strategy">Weekend Gap</a><a href="compare.html" title="One chart or two, any market of the board">Compare</a><a href="paper.html">Paper</a></nav>
+  <div class="grp" title="Section"><div class="seg" role="group" aria-label="Section"><button type="button" aria-pressed="false" data-href="replay.html" title="Your stocks beside XYZ100">XYZ100</button><button type="button" aria-pressed="false" data-href="mnq.html" title="MNQ, with two baskets of your stocks under it">MNQ</button><button type="button" aria-pressed="false" data-href="convergence.html" title="MNQ beside the chip composite: points of convergence">Convergence</button><button type="button" aria-pressed="true" title="The tech perps in supporters / neutrals / laggards, live against MNQ">Groups</button></div></div>
+  <div class="grp"><select class="tf-sel" id="night" aria-label="Globex night"></select></div>
+  <div class="spacer"></div>
+  <a class="devtab" href="devices.html" title="The machines and the bus">Devices</a>
+</header>
+<div class="status" id="status" aria-live="polite">Loading…</div>
+<main>
+  <section class="panel" aria-label="Tonight's board">
+    <div class="ph"><b>Tonight's board</b> <span id="boardWhen"></span></div>
+    <div class="board">
+      <div><h4>The ten (equal weight)</h4><div class="chips" id="members"></div></div>
+      <div><h4>Waiting to enter</h4><div class="chips" id="waiting"></div></div>
+      <div style="flex:1 1 260px"><h4>Swaps</h4><div class="log" id="swaps"></div></div>
+    </div>
+  </section>
+
+  <div class="row2">
+    <section class="panel cbox" aria-label="Groups vs MNQ">
+      <div class="ph"><b>Groups vs MNQ</b> % from each one's Globex open ·
+        <span><span class="k" style="background:#e8eef6"></span>MNQ</span>
+        <span><span class="k" style="background:var(--gS)"></span>supporters</span>
+        <span><span class="k" style="background:var(--gN)"></span>neutrals</span>
+        <span><span class="k" style="background:var(--gL)"></span>laggards</span>
+        <span class="seg small" role="group" aria-label="Scale"><button type="button" id="mBeta" aria-pressed="true" title="Each group's move divided by its beta to MNQ (from the review), so a line above MNQ = ahead of MNQ">÷ β</button><button type="button" id="mRaw" aria-pressed="false" title="Each group's own % move">raw %</button></span>
+        · <span style="color:#5b8cff">▲▼</span> gap · <span style="color:#ffd180">●</span> breadth</div>
+      <div class="chart" id="Gl"><div class="legend" id="Gll"></div></div>
+      <div class="ph sub"><b>Gap</b> supporters ÷ β minus MNQ, in % · green: further along MNQ's side, red: lagging · events past ±0.10%</div>
+      <div class="chart" id="Gg"><div class="legend" id="Ggl"></div></div>
+      <div class="ph sub"><b>Breadth</b> supporters above their own open (solid) · on MNQ's side (dotted) · events at 80% / 20%</div>
+      <div class="chart" id="Gb"><div class="legend" id="Gbl"></div></div>
+    </section>
+    <section class="panel reading" aria-label="Does it add anything?">
+      <div class="ph"><b>Does it add anything?</b> MNQ's move after each event, in points in the event's direction</div>
+      <div class="rd-body">
+        <div><h4 id="rdRevH">The last 10 nights</h4><div class="rd-grid" id="rdRev"></div></div>
+        <div><h4 id="rdNowH">This night</h4><div class="rd-grid" id="rdNow"></div></div>
+        <div class="fine" id="rdNote"></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="cols" id="cols"></div>
+
+  <section class="panel" aria-label="The tape">
+    <div class="ph"><b>The tape</b> each stock's side of its Globex open, every 5 minutes · <span style="color:var(--up)">green above</span>, <span style="color:var(--down)">red below</span>, deeper = further (each row on its own scale) · who turned first</div>
+    <div class="tape"><canvas id="tape" height="200"></canvas></div>
+  </section>
+</main>
+<div class="tip" id="tip" hidden></div>
+<div class="loading" id="loading" hidden></div>
+<script>
+(function () {
+'use strict';
+const $ = id => document.getElementById(id);
+const MIN = 60000, H = 3600000, DAY = 86400000, IST = 19800, API = 'https://api.hyperliquid.xyz/info', WS = 'wss://api.hyperliquid.xyz/ws';
+const PREVIEW = !!window.GROUPS_PREVIEW || new URLSearchParams(location.search).has('preview');
+const BOARD_URL = 'https://shyameet.github.io/nasdaq-signal-board/';
+const DATA = PREVIEW ? 'data/convergence/preview/' : 'data/convergence/';
+const WARM = 6 * H;                 // the perps' warm-up before the open (their MACD dots)
+const HL_KEEP = 4990 * MIN;         // Hyperliquid keeps the last 5000 one-minute candles of a market
+const BUDGET = 900;                 // of the 1200 request weight Hyperliquid allows an IP a minute (the rest: other tabs)
+const GC = { S: '#5b8cff', N: '#b39ddb', L: '#ffb74d' }, GNAME = { S: 'Supporters', N: 'Neutrals', L: 'Laggards' };
+const C = { up: '#2bb68a', down: '#f0555f', grid: '#121821', text: '#7d899b', line: '#1c2430', bg: '#0a0d12' };
+const KN = { gap_up: 'Gap up', gap_dn: 'Gap down', br80: 'Breadth up to 80%', br20: 'Breadth down to 20%' };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const busy = t => { const el = $('loading'); el.textContent = t || ''; el.hidden = !t; };
+const sg = (v, d) => v == null || isNaN(v) ? '–' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d);
+const f2 = v => v == null || isNaN(v) ? '–' : v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const utcKey = t => new Date(t).toISOString().slice(0, 10);
+const sgn = v => (v > 0 ? 1 : v < 0 ? -1 : 0);
+async function getJSON(u) { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); }
+for (const b of document.querySelectorAll('.seg [data-href]')) b.onclick = () => { location.href = (PREVIEW ? BOARD_URL : '') + b.dataset.href; };
+if (PREVIEW) for (const a of document.querySelectorAll('.topbar a[href]')) a.href = BOARD_URL + a.getAttribute('href');
+
+// ---- the charts ----
+function mk(el, timeVisible) {
+  return LightweightCharts.createChart(el, {
+    autoSize: true, layout: { background: { type: 'solid', color: C.bg }, textColor: C.text, fontFamily: 'IBM Plex Mono, monospace', fontSize: 11, attributionLogo: false },
+    grid: { vertLines: { color: C.grid }, horzLines: { color: C.grid } }, rightPriceScale: { borderColor: C.line, minimumWidth: 70 },
+    timeScale: { borderColor: C.line, timeVisible: true, secondsVisible: false, rightOffset: 4, visible: !!timeVisible }, crosshair: { mode: 0 },
+    handleScale: { axisPressedMouseMove: { price: false } } });
+}
+const pct = { type: 'custom', minMove: 0.001, formatter: v => v.toFixed(2) + '%' };
+const Gl = mk($('Gl')), Gg = mk($('Gg')), Gb = mk($('Gb'), true);
+const lineOf = (ch, o) => ch.addLineSeries(Object.assign({ lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, priceFormat: pct }, o || {}));
+const S = {
+  mnq: lineOf(Gl, { color: '#e8eef6', lineWidth: 2 }),
+  S: lineOf(Gl, { color: GC.S }), N: lineOf(Gl, { color: GC.N, lineWidth: 1 }), L: lineOf(Gl, { color: GC.L, lineWidth: 1 }),
+  gap: Gg.addHistogramSeries({ priceLineVisible: false, lastValueVisible: true, priceFormat: pct, base: 0 }),
+  br: lineOf(Gb, { color: GC.S, priceFormat: { type: 'custom', minMove: 1, formatter: v => v.toFixed(0) + '%' } }),
+  brSide: lineOf(Gb, { color: 'rgba(91,140,255,.55)', lineWidth: 1, lineStyle: 1, lastValueVisible: false, priceFormat: { type: 'custom', minMove: 1, formatter: v => v.toFixed(0) + '%' } }),
+};
+S.mnq.createPriceLine({ price: 0, color: 'rgba(232,238,246,.35)', lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+for (const v of [0.10, -0.10]) S.gap.createPriceLine({ price: v, color: 'rgba(91,140,255,.5)', lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+for (const v of [80, 20]) S.br.createPriceLine({ price: v, color: 'rgba(255,209,128,.55)', lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+S.br.createPriceLine({ price: 50, color: 'rgba(141,153,171,.25)', lineWidth: 1, lineStyle: 0, axisLabelVisible: false });
+Gb.priceScale('right').applyOptions({ autoScale: false, scaleMargins: { top: 0.08, bottom: 0.08 } });
+S.br.applyOptions({ autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) });
+S.brSide.applyOptions({ autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) });
+Gb.priceScale('right').applyOptions({ autoScale: true });
+let MODE = 'beta';
+$('mBeta').onclick = () => setMode('beta'); $('mRaw').onclick = () => setMode('raw');
+function setMode(m) { MODE = m; $('mBeta').setAttribute('aria-pressed', String(m === 'beta')); $('mRaw').setAttribute('aria-pressed', String(m === 'raw')); if (CUR && CUR.R) draw(true); }
+
+// ---- data ----
+let G = null, BOARD = null, futDays = new Set(), CUR = null, hlLast = 0;
+const futCache = new Map();
+const groupsOf = () => { const g = { S: [], N: [], L: [] }; for (const x of G.names) if (g[x.group]) g[x.group].push(x.tk); return g; };
+const coinOf = tk => (G.names.find(x => x.tk === tk) || {}).coin;
+async function hl(body) {
+  for (let a = 0; ; a++) {
+    try { const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (r.ok) { hlLast = Date.now(); return await r.json(); } } catch (e) { /* retried */ }
+    if (a >= 5) throw new Error('Hyperliquid could not be reached');
+    await sleep(Math.min(20000, 2000 * 2 ** a));
+  }
+}
+const spent = [];   // [time, weight] of this page's requests in the last minute
+async function budget(w) {
+  for (;;) { const now = Date.now(); while (spent.length && now - spent[0][0] > 60000) spent.shift();
+    if (spent.reduce((s, x) => s + x[1], 0) + w <= BUDGET) { spent.push([now, w]); return; } await sleep(1000); }
+}
+async function perpCloses(coin, from, to) {   // one close per minute from `from`, carried over minutes without trades; NaN before the first
+  const n = Math.max(0, Math.round((to - from) / MIN)), out = new Float64Array(n).fill(NaN);
+  await budget(20 + Math.ceil(n / 60));
+  const rows = await hl({ type: 'candleSnapshot', req: { coin, interval: '1m', startTime: from, endTime: to - 1 } });
+  for (const r of rows || []) { const j = Math.round((r.t - from) / MIN); if (j >= 0 && j < n) out[j] = +r.c; }
+  for (let j = 1; j < n; j++) if (isNaN(out[j]) && !isNaN(out[j - 1])) out[j] = out[j - 1];
+  return out;
+}
+async function pool(items, k, fn) { let i = 0; await Promise.all(Array.from({ length: k }, async () => { while (i < items.length) { const x = items[i++]; await fn(x); } })); }
+async function futDay(key) {
+  if (futCache.has(key)) return futCache.get(key);
+  try {
+    const j = await getJSON(`data/futures/1m/${key}.json`);
+    const rows = (j.MNQ || []).map(([t, o, h, l, c]) => ({ t: t * 1000, o, h, l, c }));
+    if (Date.now() > Date.parse(key + 'T00:00:00Z') + DAY + MIN) futCache.set(key, rows);
+    return rows;
+  } catch (e) { return []; }
+}
+const liveNight = night => { if (PREVIEW) return false; const A = NsbCme.open(night), now = Date.now(); return now >= A && now < A + NsbGroups.GLOBEX_MIN * MIN; };
+async function loadMnq(night, end) {   // MNQ from the session before (its MACDs' warm-up) to `end`
+  const A = NsbCme.open(night); let k = night, m0 = A;
+  for (let i = 0; i < 6; i++) { k = NsbCme.prev(k); const o = NsbCme.open(k); if (futDays.has(utcKey(o + 6 * H))) { m0 = o; break; } }
+  const keys = []; for (let t = m0 - DAY; t <= end + DAY; t += DAY) { const kk = utcKey(t); if (futDays.has(kk) && !keys.includes(kk)) keys.push(kk); }
+  const byT = new Map();
+  for (const rows of await Promise.all(keys.map(futDay))) for (const r of rows) if (r.t >= m0 && r.t < end) byT.set(r.t, r);
+  // the VPS stream's minutes (today's UTC day) for any night: a night that ended at 09:30 ET has its UTC day saved only in the evening
+  if (window.NsbLive) { const cur = NsbLive.cur('MNQ'); for (const b of NsbLive.bars('MNQ')) if (b !== cur && b.t >= m0 && b.t < end) byT.set(b.t, { t: b.t, o: b.o, h: b.h, l: b.l, c: b.c }); }
+  return [...byT.values()].sort((a, b) => a.t - b.t);
+}
+let LOADS = 0;   // the latest load: an older one still under way when another night is picked stops quietly
+async function loadNight(night) {
+  const A = NsbCme.open(night), token = ++LOADS;
+  let end, p0 = A - WARM, perps = {};
+  const gr = groupsOf(), order = [...gr.S, ...gr.N, ...gr.L];
+  if (PREVIEW) {
+    busy('Loading the saved night…');
+    const j = await getJSON(`${DATA}groups/night_${night}.json`);
+    end = j.end; p0 = j.grid0;
+    for (const tk of order) if (j.perps[tk]) perps[tk] = Float64Array.from(j.perps[tk], v => (v == null ? NaN : v));
+  } else {
+    const now = Date.now(); end = Math.min(now - now % MIN, A + NsbGroups.GLOBEX_MIN * MIN);
+    if (end <= A) { CUR = { night, A, end, R: null }; drawEmpty(night); return; }
+    if (liveNight(night)) wsStart(order.map(coinOf).filter(Boolean));   // from the start: no minute is missed while loading
+    // the supporters first (one burst of the request budget), drawn at once; then the neutrals and laggards (about a minute
+    // more on a full night: Hyperliquid allows 1200 request weight a minute an IP), drawn again when they are in
+    let done = 0;
+    const one = async tk => { const c = coinOf(tk); if (c) perps[tk] = await perpCloses(c, p0, end); busy(`Loading the perps from Hyperliquid: ${++done} / ${order.length}…`); };
+    busy(`Loading the perps from Hyperliquid: 0 / ${order.length}…`);
+    const mnqP = loadMnq(night, end);
+    await pool(gr.S, 4, one);
+    const mnq = await mnqP;
+    if (token !== LOADS) return;
+    CUR = { night, A, end, p0, perps, mnq, R: null, groups: gr, loading: true };
+    compute(); draw(false);
+    await pool([...gr.N, ...gr.L], 4, one);
+    if (token !== LOADS) return;   // another night was picked meanwhile
+    CUR.loading = false; compute(); draw(true); busy('');
+    return;
+  }
+  const mnq = await loadMnq(night, end);
+  if (token !== LOADS) return;
+  CUR = { night, A, end, p0, perps, mnq, R: null, groups: gr };
+  compute(); draw(false); busy('');
+}
+function compute() {
+  const n = Math.round((CUR.end - CUR.A) / MIN);
+  CUR.R = NsbGroups.night({ A: CUR.A, n, mnq: CUR.mnq, grid0: CUR.p0, perps: CUR.perps, groups: CUR.groups, beta: G.group_beta });
+}
+
+// ---- live: Hyperliquid's 1-minute candle stream for every name, MNQ from the VPS stream ----
+let ws = null, wsCoins = [], wsHeard = 0;
+const tick = {};   // coin -> Map(minute -> its latest close)
+function wsStart(coins) {
+  wsCoins = coins; if (ws) return;
+  const s = ws = new WebSocket(WS);
+  s.onopen = () => { for (const coin of wsCoins) s.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'candle', coin, interval: '1m' } })); };
+  s.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+    if (m.channel !== 'candle' || !m.data) return; wsHeard = hlLast = Date.now();
+    const d = m.data; (tick[d.s] || (tick[d.s] = new Map())).set(d.t, +d.c); queueTick(); };
+  s.onclose = () => { if (ws === s) { ws = null; setTimeout(() => { if (CUR && liveNight(CUR.night)) { wsStart(wsCoins); resync(); } }, 3000); } };
+  s.onerror = () => s.close();
+}
+async function resync() {   // after a reconnect: the last 30 minutes again from the candles (any missed by the stream)
+  if (!CUR || !liveNight(CUR.night)) return;
+  const from = CUR.end - 30 * MIN;
+  await pool(Object.keys(CUR.perps), 3, async tk => { const fresh = await perpCloses(coinOf(tk), from, CUR.end), off = Math.round((from - CUR.p0) / MIN), a = CUR.perps[tk];
+    for (let j = 0; j < fresh.length; j++) if (!isNaN(fresh[j]) && off + j >= 0 && off + j < a.length) a[off + j] = fresh[j]; });
+}
+function liveStep() {   // the minute just closed joins: on the VPS stream's closed MNQ bar, else 1.5 s past the minute
+  if (!CUR || !CUR.R || CUR.loading || !liveNight(CUR.night)) return;   // (while loading, the stream's minutes wait in `tick`)
+  const now = Date.now(), end = Math.min(now - now % MIN, CUR.A + NsbGroups.GLOBEX_MIN * MIN);
+  if (end <= CUR.end) return;
+  const len = Math.round((end - CUR.p0) / MIN);   // every name up to the same minute
+  for (const tk of Object.keys(CUR.perps)) {
+    const old = CUR.perps[tk]; if (old.length >= len) continue;
+    const grown = new Float64Array(len).fill(NaN), mp = tick[coinOf(tk)];
+    grown.set(old);
+    for (let j = old.length; j < grown.length; j++) { const t = CUR.p0 + j * MIN, v = mp && mp.get(t); grown[j] = v > 0 ? v : grown[j - 1]; }
+    if (mp) for (const t of [...mp.keys()]) if (t < end - 10 * MIN) mp.delete(t);
+    CUR.perps[tk] = grown;
+  }
+  if (window.NsbLive) { const cur = NsbLive.cur('MNQ'), seen = new Set(CUR.mnq.map(r => r.t));
+    for (const b of NsbLive.bars('MNQ')) if (b !== cur && b.t < end && !seen.has(b.t)) CUR.mnq.push({ t: b.t, o: b.o, h: b.h, l: b.l, c: b.c });
+    CUR.mnq.sort((a, b) => a.t - b.t); }
+  CUR.end = end; compute(); draw(true); queueTick();
+}
+function onSnapshot() {   // the stream's snapshot came after the night was built: its MNQ minutes (today's UTC day) join at once
+  if (!CUR || !CUR.R || CUR.loading || !window.NsbLive) return;
+  const cur = NsbLive.cur('MNQ'), seen = new Set(CUR.mnq.map(r => r.t)); let n = 0;
+  for (const b of NsbLive.bars('MNQ')) if (b !== cur && b.t >= CUR.A - DAY && b.t < CUR.end && !seen.has(b.t)) { CUR.mnq.push({ t: b.t, o: b.o, h: b.h, l: b.l, c: b.c }); n++; }
+  if (n) { CUR.mnq.sort((a, b) => a.t - b.t); compute(); draw(true); }
+}
+// ---- real time (owner 02/12/2026: "apply real time to every chart in every page of the board") ----
+// Between closes the forming minute is worked out again at most ~3 times a second, on MNQ's forming bar (VPS stream) and each
+// name's newest price (Hyperliquid's stream): the lines, the gap, breadth, the cards' moves and MACD dots and the tape move
+// with the price. Events (and the reading) are still counted only at the minute's close.
+let tickTimer = 0, tickLast = 0;
+function queueTick() {
+  if (tickTimer) return;
+  tickTimer = setTimeout(() => { tickTimer = 0; tickLast = Date.now(); try { formingStep(); } catch (e) { /* the next tick tries again */ } },
+                         Math.max(0, tickLast + 330 - Date.now()));
+}
+function formingStep() {
+  if (!CUR || !CUR.R || CUR.loading || !liveNight(CUR.night)) return;
+  const n = Math.round((CUR.end - CUR.A) / MIN);
+  if (n >= NsbGroups.GLOBEX_MIN) return;
+  const perps = {};
+  for (const tk of Object.keys(CUR.perps)) {
+    const a = CUR.perps[tk], g = new Float64Array(a.length + 1), mp = tick[coinOf(tk)], v = mp && mp.get(CUR.end); g.set(a);
+    g[a.length] = v > 0 ? v : a[a.length - 1];   // no trade yet this minute: its last close
+    perps[tk] = g;
+  }
+  const cur = window.NsbLive && NsbLive.cur('MNQ');
+  const mnq = cur && cur.t === CUR.end ? CUR.mnq.concat([{ t: cur.t, o: cur.o, h: cur.h, l: cur.l, c: cur.c }]) : CUR.mnq;
+  const R = NsbGroups.night({ A: CUR.A, n: n + 1, mnq, grid0: CUR.p0, perps, groups: CUR.groups, beta: G.group_beta }), i = n;
+  CUR.R = R; CUR.shown = R.n;
+  const t = tm(i), pt = v => (v === v && v != null ? { time: t, value: v } : { time: t });
+  S.mnq.update(pt(R.mpct[i]));
+  for (const g of ['S', 'N', 'L']) S[g].update(pt(MODE === 'beta' ? R.adj[g][i] : R.comp[g][i]));
+  const gp = pt(R.gap[i]);
+  S.gap.update(gp.value == null ? gp : { ...gp, color: R.gap[i] * sgn(R.mpct[i]) > 0 ? 'rgba(43,182,138,.75)' : R.gap[i] * sgn(R.mpct[i]) < 0 ? 'rgba(240,85,95,.75)' : 'rgba(141,153,171,.5)' });
+  S.br.update(pt(R.br[i] * 100)); S.brSide.update(pt(R.brSide[i] * 100));
+  tapeDraw();
+  if (CUR.hoverQ == null) show(i); else tapeCursor(CUR.hoverQ);
+}
+function everyMinute() { setTimeout(() => { try { liveStep(); } finally { everyMinute(); } }, MIN - Date.now() % MIN + 1500); }
+
+// ---- drawing ----
+const tm = i => (CUR.A + i * MIN) / 1000 + IST;
+const etOff = () => (NsbCme.open(CUR.night) % DAY === 23 * H ? -5 : -4) * 3600;
+const wall = (t, off) => { const d = new Date(t + off * 1000); return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); };
+function drawEmpty(night) {
+  for (const s of Object.values(S)) s.setData([]);
+  $('status').innerHTML = NsbCme.open(night) > Date.now() ? `<span>The ${night} night opens at <b>18:00 ET</b>.</span>`
+    : `<span>MNQ's minutes of the ${night} night are not in yet: they come from the VPS's live stream (its password in this browser) until the VPS saves the day in the evening.</span>`;
+}
+const pts = (n, f) => { const o = []; for (let i = 0; i < n; i++) { const v = f(i); o.push(v === v && v != null ? { time: tm(i), value: v } : { time: tm(i) }); } return o; };
+function draw(keepView) {
+  const R = CUR.R, n = R.n;
+  if (!n) { drawEmpty(CUR.night); return; }
+  const range = keepView ? Gl.timeScale().getVisibleLogicalRange() : null, prevN = CUR.shown || 0, atEdge = range && range.to >= prevN - 2;
+  CUR.shown = n;
+  S.mnq.setData(pts(n, i => R.mpct[i]));
+  for (const g of ['S', 'N', 'L']) S[g].setData(pts(n, i => (MODE === 'beta' ? R.adj[g][i] : R.comp[g][i])));
+  S.gap.setData(pts(n, i => R.gap[i]).map((p, i) => p.value == null ? p : { ...p, color: R.gap[i] * sgn(R.mpct[i]) > 0 ? 'rgba(43,182,138,.75)' : R.gap[i] * sgn(R.mpct[i]) < 0 ? 'rgba(240,85,95,.75)' : 'rgba(141,153,171,.5)' }));
+  S.br.setData(pts(n, i => R.br[i] * 100)); S.brSide.setData(pts(n, i => R.brSide[i] * 100));
+  const noLab = document.body.classList.contains('no-labels');
+  S.mnq.setMarkers(R.events.map(e => e.kind.startsWith('gap')
+    ? { time: tm(e.i), position: e.d > 0 ? 'belowBar' : 'aboveBar', color: '#5b8cff', shape: e.d > 0 ? 'arrowUp' : 'arrowDown', size: 0.9 }
+    : { time: tm(e.i), position: e.d > 0 ? 'belowBar' : 'aboveBar', color: '#ffd180', shape: 'circle', size: 0.7, text: noLab ? '' : (e.kind === 'br80' ? '80%' : '20%') }));
+  DRAW_BARS.L = Array.from({ length: n }, (_, i) => { const v = R.mpct[i]; return { time: CUR.A + i * MIN, open: v, high: v, low: v, close: v }; });
+  if (!range) { fitAll(); requestAnimationFrame(fitAll); }
+  else { const add = atEdge ? n - prevN : 0; rangeAll({ from: range.from + add, to: range.to + add }); }
+  buildCols(); reading(); tapeDraw();
+  show(n - 1);
+}
+function reading() {
+  const tile = (k, s) => {
+    if (!s || !s.n) return `<div class="rd"><h5>${KN[k]}</h5><div class="s">no events</div></div>`;
+    const v = s.p30, b = s.b30;
+    return `<div class="rd"><h5>${KN[k]}</h5><div><span class="v ${v > b ? 'good' : v < b ? 'bad' : ''}">${sg(v, 1)}</span> <span class="s">pts after 30 min · ${s.n} event${s.n > 1 ? 's' : ''}</span></div>` +
+      `<div class="s">15 min ${sg(s.p15, 1)} · random minute ${sg(b, 1)} (15: ${sg(s.b15, 1)}) · went its way ${Math.round(s.hit30 * 100)}%</div></div>`;
+  };
+  const rv = G.reading || {}, R = CUR.R;
+  $('rdRevH').textContent = `The last ${(rv.nights || []).length} nights · the review of ${G.asof} · each night's supporters picked on the 10 nights before it`;
+  $('rdRev').innerHTML = NsbGroups.KINDS.map(k => tile(k, (rv.kinds || {})[k])).join('');
+  const hind = (G.nights || []).includes(CUR.night);
+  $('rdNowH').textContent = `This night · ${hind ? 'the latest review’s supporters, picked on nights that include this one (hindsight)' : 'its supporters picked on the 10 nights before it'}` +
+    `${liveNight(CUR.night) ? ` · ${R.pending} event${R.pending === 1 ? '' : 's'} still under 30 min old` : ''}`;
+  $('rdNow').innerHTML = NsbGroups.KINDS.map(k => tile(k, R.summary[k])).join('');
+  $('rdNote').innerHTML = `A reading, not a test: ${(rv.nights || []).length} nights is small and one night can carry a tile (15 of the gap-down events can come from one thin holiday night). ` +
+    `Gap = supporters' move ÷ their beta (${G.group_beta.S}) minus MNQ's, both from the Globex open: an event when it passes ±0.10% (again only after it came back inside ±0.05%). ` +
+    `Breadth = the share of supporters above their own open: events at 80% (up) and 20% (down), re-armed back through 60% / 40%. All thresholds are mine. ` +
+    `The lab found no next-bar lead for single names and the chip board only as a filter lead; a verdict needs the test sheet.`;
+}
+// the three columns of cards
+function spark(h) {
+  const v = h.map(x => (x == null ? NaN : x)), lo = 0.6, hi = 0.95, W = 100, Hh = 18;
+  const p = v.map((x, i) => x === x ? `${(i / (v.length - 1) * W).toFixed(1)},${(Hh - (Math.min(hi, Math.max(lo, x)) - lo) / (hi - lo) * Hh).toFixed(1)}` : null).filter(Boolean);
+  const y84 = (Hh - (0.84 - lo) / (hi - lo) * Hh).toFixed(1), y75 = (Hh - (0.75 - lo) / (hi - lo) * Hh).toFixed(1);
+  return `<svg viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="${W}" y1="${y84}" y2="${y84}" stroke="rgba(91,140,255,.25)" stroke-width="1" vector-effect="non-scaling-stroke"/><line x1="0" x2="${W}" y1="${y75}" y2="${y75}" stroke="rgba(255,183,77,.2)" stroke-width="1" vector-effect="non-scaling-stroke"/><polyline points="${p.join(' ')}" fill="none" stroke="#8d99ab" stroke-width="1.4" vector-effect="non-scaling-stroke"/></svg>`;
+}
+function buildCols() {
+  const gr = CUR.groups;
+  $('cols').innerHTML = ['S', 'N', 'L'].map(g => {
+    const band = g === 'S' ? `≥ ${G.bands.supporters}` : g === 'N' ? `${G.bands.neutrals} – ${G.bands.supporters}` : `< ${G.bands.neutrals}`;
+    return `<section class="panel col" style="--gc:${GC[g]}"><div class="ph"><b style="color:${GC[g]}">${GNAME[g]}</b> sync ${band} · ${gr[g].length} names · group β ${G.group_beta[g]}</div>` +
+      `<div class="now" id="now${g}"></div><div class="cards">${gr[g].map(tk => {
+        const x = G.names.find(y => y.tk === tk);
+        return `<div class="gc${x.liquid ? '' : ' thin'}" id="gc_${tk}"><div class="gc-h"><b>${tk}</b>${x.board ? '<span class="bdg board" title="On tonight\'s board">board</span>' : ''}${x.liquid ? '' : '<span class="bdg" title="Under $1M a day or too few minutes traded on Hyperliquid">thin</span>'}` +
+          `${x.tag ? `<span class="tag ${x.tag}" title="Sync of the last 5 nights vs the 5 before: ${sg(x.trend, 3)}">${x.tag === 'in' ? '▲ weighing in' : '▼ fading'}</span>` : ''}</div>` +
+          `<div class="gc-s" title="10-night sync with MNQ: the share of Globex minutes its 1/5/7/9m MACD signs match MNQ's; lines at 0.84 and 0.75">${x.sync.toFixed(3)}${spark(x.hist)}</div>` +
+          `<div class="gc-m" title="Nasdaq-100 weight · beta to MNQ (5-minute moves, the same 10 nights) = the pull per 1% of weight · Hyperliquid volume a day">${x.w ? `NQ ${x.w.toFixed(2)}%` : 'not in NQ'} · β ${x.beta == null ? '–' : x.beta.toFixed(2)} · $${x.usd_m}M</div>` +
+          `<div class="gc-l"></div></div>`; }).join('')}</div></section>`;
+  }).join('');
+}
+function show(q) {
+  const R = CUR.R; if (!R || q == null || q < 0 || q >= R.n) return;
+  const off = etOff(), d = sgn(R.mpct[q]), t = CUR.A + q * MIN;
+  for (const g of ['S', 'N', 'L']) {
+    let on = 0, tot = 0;
+    for (const tk of CUR.groups[g]) {
+      const x = R.names[tk], el = $('gc_' + tk); if (!el) continue;
+      const v = x ? x.pct[q] : NaN, s = sgn(v);
+      if (v === v) { tot++; if (d && s === d) on++; }
+      el.classList.toggle('up', s > 0); el.classList.toggle('dn', s < 0);
+      const dots = [1, 5, 7, 9].map(tf => { const z = x ? x.sig[tf][q] : 0; return `<i class="${z > 0 ? 'u' : z < 0 ? 'd' : ''}" title="${tf}m MACD ${z > 0 ? 'above' : z < 0 ? 'below' : 'at'} 0"></i>`; }).join('');
+      const match = x ? [1, 5, 7, 9].filter(tf => x.sig[tf][q] && x.sig[tf][q] === R.msig[tf][q]).length : 0;
+      const w = !d || !s ? '' : s === d ? `with MNQ · ${match}/4` : `against · ${match}/4`;
+      el.querySelector('.gc-l').innerHTML = `<span class="mv ${s > 0 ? 'up' : s < 0 ? 'dn' : ''}">${sg(v, 2)}%</span><span class="dots" title="1m 5m 7m 9m MACD(12, 26) against 0">${dots}</span><span class="w${s && d && s !== d ? ' against' : ''}" title="Its side of its open vs MNQ's · how many of its four MACDs match MNQ's">${w}</span>`;
+    }
+    const raw = R.comp[g][q], adj = R.adj[g][q];
+    $('now' + g).innerHTML = `${wall(t, off)} ET · on MNQ's side <b>${on}/${tot}</b> · composite <b>${sg(raw, 2)}%</b> (÷β ${sg(adj, 2)}%)`;
+  }
+  const b = R.br[q], bs = R.brSide[q], gap = R.gap[q];
+  $('Gll').innerHTML = `${wall(t, off)} ET · MNQ <b>${sg(R.mpct[q], 2)}%</b> (${sg(R.m[q] - R.ref, 2)} pts) · ` + ['S', 'N', 'L'].map(g => `<span style="color:${GC[g]}">${GNAME[g].toLowerCase()} ${sg(MODE === 'beta' ? R.adj[g][q] : R.comp[g][q], 2)}%</span>`).join(' · ') + (MODE === 'beta' ? ' (÷β)' : '');
+  $('Ggl').innerHTML = `gap <b>${sg(gap, 3)}%</b> ${gap * d > 0 ? '· supporters further along MNQ\'s side' : gap * d < 0 ? '· supporters lagging' : ''}`;
+  $('Gbl').innerHTML = `above their open <b>${isNaN(b) ? '–' : Math.round(b * 100) + '%'}</b> · on MNQ's side ${isNaN(bs) ? '–' : Math.round(bs * 100) + '%'}`;
+  const live = liveNight(CUR.night) && q === R.n - 1;
+  $('status').innerHTML = (PREVIEW ? '<span class="pv">PREVIEW · saved data</span>' : '') +
+    `<span><b>${wall(t, off)} ET</b> · ${wall(t, IST)} IST${live ? ' · <b>live</b>' : ''}</span>` +
+    (isNaN(R.ref) ? `<span style="color:var(--warn)">MNQ's minutes of this night are not in yet (the VPS's live stream, or its evening save)</span>`
+      : `<span>MNQ ${d > 0 ? 'above' : d < 0 ? 'below' : 'at'} its Globex open (${f2(R.ref)}) by <b>${sg(R.m[q] - R.ref, 2)}</b> pts</span>`) +
+    `<span>supporters ÷β <b>${sg(R.adj.S[q], 2)}%</b> vs MNQ ${sg(R.mpct[q], 2)}%: gap <b>${sg(gap, 2)}%</b></span>` +
+    `<span>supporters above their open <b>${isNaN(b) ? '–' : Math.round(b * 100) + '%'}</b></span>` +
+    `<span>groups from the review of <b>${G.asof}</b> (${G.window_nights} nights)</span>` +
+    `<span>a reference: no orders, no trades · <a href="https://www.tradingview.com/" style="color:var(--faint)">Charts: TradingView Lightweight Charts™</a></span>`;
+  CUR.q = q; tapeCursor(q);
+}
+// the tape: one row per stock, one cell per 5 minutes
+let TAPE = null;
+function tapeDraw() {
+  const R = CUR.R, cv = $('tape'), gr = CUR.groups, rows = [{ tk: 'MNQ', v: R.mpct, g: '' }];
+  for (const g of ['S', 'N', 'L']) { rows.push({ sep: GNAME[g], g }); for (const tk of gr[g]) if (R.names[tk]) rows.push({ tk, v: R.names[tk].pct, g }); }
+  const cells = Math.ceil(R.n / 5), LAB = 64, RH = 9, SEP = 13, dpr = window.devicePixelRatio || 1;
+  const W = cv.clientWidth || 800, cw = Math.max(1, (W - LAB) / Math.max(cells, 186));
+  const Ht = rows.reduce((s, r) => s + (r.sep ? SEP : RH), 0) + 2;
+  cv.style.height = Ht + 'px'; cv.width = Math.round(W * dpr); cv.height = Math.round(Ht * dpr);
+  const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, Ht);
+  x.font = '10px IBM Plex Mono, monospace'; x.textBaseline = 'middle';
+  let y = 0; const layout = [];
+  for (const r of rows) {
+    if (r.sep) { x.fillStyle = GC[r.g]; x.fillText(r.sep, 2, y + SEP / 2 + 1); y += SEP; continue; }
+    const vals = []; for (let c = 0; c < cells; c++) vals.push(r.v[Math.min(c * 5 + 4, R.n - 1)]);
+    const abs = vals.filter(v => v === v).map(Math.abs).sort((a, b) => a - b), sc = Math.max(r.tk === 'MNQ' ? 0.08 : 0.15, abs[Math.floor(abs.length * 0.95)] || 0);
+    x.fillStyle = r.tk === 'MNQ' ? '#e8eef6' : '#8d99ab'; x.fillText(r.tk, 2, y + RH / 2);
+    for (let c = 0; c < cells; c++) { const v = vals[c]; if (!(v === v)) continue; const a = Math.min(1, Math.abs(v) / sc) * 0.9 + 0.08;
+      x.fillStyle = v > 0 ? `rgba(43,182,138,${a.toFixed(3)})` : v < 0 ? `rgba(240,85,95,${a.toFixed(3)})` : 'rgba(141,153,171,.2)'; x.fillRect(LAB + c * cw, y + 0.5, Math.max(1, cw - 0.6), RH - 1); }
+    layout.push({ y, tk: r.tk, v: r.v }); y += RH;
+  }
+  TAPE = { LAB, cw, RH, layout, Ht, W, cells, img: x.getImageData(0, 0, cv.width, cv.height) };
+}
+function tapeCursor(q) {
+  if (!TAPE) return; const cv = $('tape'), x = cv.getContext('2d'), dpr = window.devicePixelRatio || 1;
+  x.setTransform(1, 0, 0, 1, 0, 0); x.putImageData(TAPE.img, 0, 0); x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const cx = TAPE.LAB + Math.floor(q / 5) * TAPE.cw + TAPE.cw / 2; x.strokeStyle = 'rgba(232,238,246,.55)'; x.lineWidth = 1; x.beginPath(); x.moveTo(cx, 0); x.lineTo(cx, TAPE.Ht); x.stroke();
+}
+$('tape').addEventListener('mousemove', e => {
+  if (!TAPE || !CUR || !CUR.R) return; const r = $('tape').getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+  const c = Math.floor((px - TAPE.LAB) / TAPE.cw), row = TAPE.layout.find(l => py >= l.y && py < l.y + TAPE.RH), tip = $('tip');
+  if (c < 0 || c >= TAPE.cells || !row) { tip.hidden = true; return; }
+  const i = Math.min(c * 5 + 4, CUR.R.n - 1), v = row.v[i];
+  tip.textContent = `${row.tk} · ${wall(CUR.A + i * MIN, etOff())} ET · ${sg(v, 2)}% from its Globex open`; tip.style.left = (e.clientX + 12) + 'px'; tip.style.top = (e.clientY + 12) + 'px'; tip.hidden = false;
+});
+$('tape').addEventListener('mouseleave', () => { $('tip').hidden = true; });
+window.addEventListener('resize', () => { if (CUR && CUR.R) { tapeDraw(); tapeCursor(CUR.q || CUR.R.n - 1); } });
+
+// the three charts move together and share one crosshair; the cards, the tape and the legends follow it
+const CH = [{ c: Gl, s: () => S.mnq, v: i => CUR.R.mpct[i] }, { c: Gg, s: () => S.gap, v: i => CUR.R.gap[i] }, { c: Gb, s: () => S.br, v: i => CUR.R.br[i] * 100 }];
+let lock = false, lockX = false, raf = 0;
+function fitAll() { lock = true; for (const y of CH) y.c.timeScale().fitContent(); lock = false; }
+function rangeAll(r) { lock = true; for (const y of CH) y.c.timeScale().setVisibleLogicalRange(r); lock = false; }
+for (const x of CH) {
+  x.c.timeScale().subscribeVisibleLogicalRangeChange(r => { if (lock || !r) return; lock = true; for (const y of CH) if (y !== x) y.c.timeScale().setVisibleLogicalRange(r); lock = false; });
+  x.c.subscribeCrosshairMove(p => {
+    if (lockX || !CUR || !CUR.R) return; lockX = true;
+    let q = null; if (p.time != null) { q = Math.round(((p.time - IST) * 1000 - CUR.A) / MIN); if (q < 0 || q >= CUR.R.n) q = null; }
+    for (const y of CH) if (y !== x) { if (q != null) y.c.setCrosshairPosition(y.v(q), p.time, y.s()); else y.c.clearCrosshairPosition(); }
+    lockX = false;
+    CUR.hoverQ = q; cancelAnimationFrame(raf); const qq = q != null ? q : CUR.R.n - 1; raf = requestAnimationFrame(() => show(qq));
+  });
+}
+// the board's controls, as on the other chart pages: Labels / Pane labels (labels.js, before Devices), the drawing tools on the
+// lines chart (draw.js), A (fit) and L (the lines' values on the price scale) (macd.js)
+const DRAW_BARS = { L: [] };
+if (window.NsbDraw) {
+  NsbDraw.setup({ key: 'nsb.draw.groups', when: ms => new Date(ms).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) });
+  const dl = NsbDraw.add({ days: 'cme', id: 'groups', chart: Gl, series: S.mnq, el: $('Gl'), bars: () => DRAW_BARS.L, tf: () => 1, fmt: v => v.toFixed(2) + '%' });
+  dl.pane(Gg, S.gap); dl.pane(Gb, S.br);
+}
+const placeLabels = () => { const d = document.querySelector('.topbar .devtab'); if (d) for (const b of document.querySelectorAll('.topbar .lb-btn')) d.before(b); };
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', placeLabels); else placeLabels();
+let labelsWere = null;
+new MutationObserver(() => { const now = document.body.classList.contains('no-labels'); if (now !== labelsWere) { labelsWere = now; if (CUR && CUR.R) draw(true); } })
+  .observe(document.body, { attributes: true, attributeFilter: ['class'] });
+let valsBtns = [];
+const VALS = [S.mnq, S.S, S.N, S.L, S.gap, S.br];
+if (window.NsbMacd) {
+  NsbMacd.autoButton($('Gl'), () => { for (const y of CH) y.c.priceScale('right').applyOptions({ autoScale: true }); fitAll(); });
+  valsBtns = ['Gg', 'Gb'].map(id => { const b = document.createElement('button'); b.type = 'button'; b.className = 'nsb-vals'; b.textContent = 'L';
+    b.addEventListener('dblclick', e => e.stopPropagation()); b.addEventListener('click', e => { e.stopPropagation(); NsbMacd.toggle('vals'); }); $(id).appendChild(b); return b; });
+  NsbMacd.onToggle(k => { if (k === 'vals') applyVals(); });
+}
+function applyVals() {
+  const on = !window.NsbMacd || NsbMacd.show.vals;
+  for (const s of VALS) s.applyOptions({ lastValueVisible: on });
+  for (const b of valsBtns) { b.classList.toggle('off', !on); b.setAttribute('aria-pressed', String(on)); b.title = `L: the lines' values on the price scale, every pane (now ${on ? 'shown' : 'hidden'}): click to ${on ? 'hide' : 'show'} them`; }
+}
+applyVals();
+
+// ---- the page ----
+function boardCard() {
+  $('boardWhen').textContent = `from the daily review of ${BOARD.asof} · ${BOARD.window_nights}-night sync with MNQ · applies from the next 18:00 ET open · ${BOARD.rule}`;
+  $('members').innerHTML = BOARD.members.map(m => `<span class="chip in"><b>${m.tk}</b>${m.sync == null ? '–' : m.sync.toFixed(3)} · #${m.rank || '–'}</span>`).join('');
+  $('waiting').innerHTML = (BOARD.challengers || []).map(c => `<span class="chip wait" title="Top 8 on ${c.streak} review(s) running: it can enter after 2, when a member ranks below 15 (at most 2 swaps a review)"><b>${c.tk}</b>${c.sync.toFixed(3)} · #${c.rank} · ${c.streak}/2</span>`).join('') || '<span class="log">none</span>';
+  $('swaps').innerHTML = (BOARD.log || []).slice(-6).reverse().map(l => `<div>${l.night}: out ${l.out.join(', ')} → in ${l.inn.join(', ')} (from ${l.applies_from})</div>`).join('') || 'none yet';
+}
+async function boot() {
+  BOARD = await getJSON(DATA + 'board.json');
+  boardCard();
+  try { G = await getJSON(DATA + 'groups.json'); }
+  catch (e) { $('status').innerHTML = '<span>The groups come from the evening review (data/convergence/groups.json) and are not written yet: tonight’s board is below.</span>'; return; }
+  try { futDays = new Set(((await getJSON('data/futures/1m/index.json')).dates || []).map(String)); } catch (e) { futDays = new Set(); }
+  let nights = [];
+  if (PREVIEW) nights = (await getJSON(DATA + 'groups/nights.json')).nights.slice().reverse();
+  else {
+    if (window.NsbLive) { NsbLive.start('VPS live stream (MNQ)', () => ['MNQ'], () => ({ want: ['MNQ'] }));
+      NsbLive.on((kind, s) => { if (kind === 'snapshot') onSnapshot(); else if (s === 'MNQ') { if (kind === 'bar') setTimeout(() => liveStep(), 400); else queueTick(); } });
+      await NsbLive.ready(5000); }
+    if (window.NsbStatus) NsbStatus.add('Hyperliquid (the groups’ perps)', () => ({ state: Date.now() - hlLast < 3 * MIN ? 'live' : hlLast ? 'quiet' : 'reconnecting', last: hlLast }));
+    const now = Date.now(); let k = NsbCme.key(now); if (NsbCme.open(k) > now) k = NsbCme.prev(k);
+    for (let i = 0; i < 4; i++) { if (NsbCme.open(k) - WARM >= now - HL_KEEP && new Date(Date.parse(k + 'T12:00:00Z')).getUTCDay() % 6) nights.push(k); k = NsbCme.prev(k); }
+  }
+  const D = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const sel = $('night');
+  sel.innerHTML = nights.map(n => { const d = new Date(n + 'T12:00:00Z'); return `<option value="${n}">${liveNight(n) ? 'Tonight · live' : `${D[d.getUTCDay()]} ${d.getUTCDate()} ${M[d.getUTCMonth()]}`} · Globex night</option>`; }).join('');
+  sel.onchange = () => { if (ws) { const s = ws; ws = null; s.onclose = null; s.close(); } loadNight(sel.value).catch(e => { busy(''); $('status').textContent = 'This night did not load: ' + e.message; }); };
+  await loadNight(sel.value);
+  if (!PREVIEW) everyMinute();
+}
+boot().catch(e => { busy(''); $('status').textContent = 'The page did not load: ' + e.message; });
+})();
+</script>
+</body>
+</html>

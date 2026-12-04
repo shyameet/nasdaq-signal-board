@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Convergence parity test</title>
+<script src="cme.js"></script><script src="convergence.js"></script>
+<style>body{background:#0a0d12;color:#e8eef6;font:13px/1.5 "IBM Plex Mono",monospace;padding:16px}td,th{padding:2px 10px;text-align:right}th{color:#8d99ab}.bad{color:#f0555f}.ok{color:#2bb68a}</style>
+</head><body>
+<h3>convergence.js vs the lab's convergence.py (rdx-quant-lab) on saved nights</h3>
+<p>Inputs: the fixture's MNQ rows and best-fit 10 perps from 18 h before the Globex open (the live page's warm-up). Expected: the
+lab engine with its full history. "Tonight" = the night's Globex minutes 18:00 -> 09:29 ET; "earlier" = the previous night's
+tail inside the warm-up, where the page has had less history.</p>
+<table id="t"><tr><th style="text-align:left">night</th><th>minutes</th><th>state</th><th>PBR zone</th><th>PBR window</th><th>PBR arrow</th><th>chip PBR zone</th><th>chip PBR window</th><th>chip PBR arrow</th><th>earlier: state</th><th>earlier: arrow</th></tr></table>
+<pre id="miss"></pre>
+<script>
+(async () => {
+  const nights = ['2026-11-20', '2026-11-25', '2026-12-01'], out = [], miss = [];
+  for (const n of nights) {
+    const fx = await (await fetch('data/convergence/fixtures/fx_' + n + '.json')).json();
+    const perps = {}; for (const k of fx.names) perps[k] = Float64Array.from(fx.perps[k], v => (v == null ? NaN : v));
+    const mnq = fx.mnq.map(([t, o, h, l, c]) => ({ t, o, h, l, c }));
+    const R = NsbConv.run({ mnq, grid0: fx.grid0, perps, names: fx.names, weights: fx.weights });
+    const cnt = { tn: 0, s: 0, tr: 0, pb: 0, ar: 0, ctr: 0, cpb: 0, car: 0, en: 0, es: 0, ea: 0 };
+    for (let i = 0; i < R.n; i++) {
+      const k = Math.round((R.t[i] - fx.anchor) / 60000), e = fx.expected[k];
+      if (!e) continue;
+      const pb = R.pbr.pbl[i] ? 'L' : R.pbr.pbs[i] ? 'S' : '.';
+      if (k >= 0) {
+        cnt.tn++; cnt.s += R.state[i] === e.s; cnt.tr += R.pbr.trend[i] === e.tr; cnt.pb += pb === e.pb; cnt.ar += R.pbr.arrow[i] === e.ar;
+        const cpb = R.cpbr.pbl[i] ? 'L' : R.cpbr.pbs[i] ? 'S' : '.';
+        cnt.ctr += R.cpbr.trend[i] === e.ctr; cnt.cpb += cpb === e.cpb; cnt.car += R.cpbr.arrow[i] === e.car;
+        if (R.cpbr.arrow[i] !== e.car && miss.length < 40) miss.push(`${n} k=${k} chip PBR arrow js ${R.cpbr.arrow[i]} lab ${e.car}`);
+        if (R.state[i] !== e.s && miss.length < 25) miss.push(`${n} k=${k} state js ${R.state[i]} lab ${e.s}  (W ${R.W[i].toFixed(3)}  mnq ${[1,5,7,9].map(tf=>R.mm[tf][i]).join('')} board ${[1,5,7,9].map(tf=>R.cm[tf][i]).join('')} stack ${R.stack[i]} side ${R.side[i]})`);
+        if (R.pbr.arrow[i] !== e.ar && miss.length < 40) miss.push(`${n} k=${k} PBR arrow js ${R.pbr.arrow[i]} lab ${e.ar}`);
+      } else { cnt.en++; cnt.es += R.state[i] === e.s; cnt.ea += R.pbr.arrow[i] === e.ar; }
+    }
+    const p = (a, b) => `<span class="${a === b ? 'ok' : a / b > 0.99 ? '' : 'bad'}">${(100 * a / b).toFixed(2)}%</span>`;
+    document.getElementById('t').insertAdjacentHTML('beforeend', `<tr><td style="text-align:left">${n}</td><td>${cnt.tn}</td><td>${p(cnt.s, cnt.tn)}</td><td>${p(cnt.tr, cnt.tn)}</td><td>${p(cnt.pb, cnt.tn)}</td><td>${p(cnt.ar, cnt.tn)}</td><td>${p(cnt.ctr, cnt.tn)}</td><td>${p(cnt.cpb, cnt.tn)}</td><td>${p(cnt.car, cnt.tn)}</td><td>${p(cnt.es, cnt.en)}</td><td>${p(cnt.ea, cnt.en)}</td></tr>`);
+    out.push({ n, ...cnt });
+  }
+  document.getElementById('miss').textContent = miss.length ? 'First differences:\n' + miss.join('\n') : 'No differences on tonight\'s minutes.';
+  window.PARITY = out;
+})();
+</script>
+</body></html>
