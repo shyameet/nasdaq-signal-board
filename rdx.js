@@ -251,14 +251,14 @@ class Stars {
     for (let j = Math.max(0, Math.floor(r.from)); j <= Math.min(R.N - 1, Math.ceil(r.to)); j++) {
       const s = R.star[j]; if (!s || !c.closed(j)) continue;
       const x = ts.logicalToCoordinate(j), y = c.candles.priceToCoordinate(s > 0 ? R.l[j] : R.h[j]);
-      if (x !== null && y !== null) out.push([x, y + (s > 0 ? 11 : -11), STAR[s]]);
+      if (x !== null && y !== null) out.push([x, y + (s > 0 ? 18 : -18), STAR[s]]);   // (bigger: owner 05/12/2026, "the stars are quite small")
     }
     this.pts = out;
   }
   render(target) {
     target.useMediaCoordinateSpace(({ context: g }) => {
-      g.font = '15px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      for (const [x, y, color] of this.pts) { g.strokeStyle = '#0a0d12'; g.lineWidth = 3; g.strokeText('★', x, y); g.fillStyle = color; g.fillText('★', x, y); }
+      g.font = '26px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      for (const [x, y, color] of this.pts) { g.strokeStyle = '#0a0d12'; g.lineWidth = 4; g.strokeText('★', x, y); g.fillStyle = color; g.fillText('★', x, y); }
     });
   }
 }
@@ -283,8 +283,7 @@ class Column {
     this.candles.priceScale().applyOptions({ scaleMargins: { top: 0.08, bottom: 0.08 } });
     const pl = (chart, color, width, extra) => chart.addLineSeries(Object.assign({ color, lineWidth: width, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }, extra || {}));
     this.ma2 = pl(this.main, MAGIC.flat, MAGIC.w); this.ma1 = pl(this.main, MAGIC.flat, MAGIC.w); this.mid = pl(this.main, MAGIC.stk.flat, MAGIC.w);
-    this.tint = new Bands(() => this.main, () => this.n(), i => this.closed(i) ? TINT[this.R.tint[i]] || null : null);
-    this.candles.attachPrimitive(this.tint);
+    // (no price tint and no pane shading: owner 05/12/2026, "lets do away with the price pane tints and the indicator tints")
     this.candles.attachPrimitive(new DayLines(() => this.main, () => this.dayBars(), 30, 'cme'));
     this.strip = new Strip(() => this.main, () => this.n(), [
       i => this.closed(i) ? TIER[this.R.set1[i]] || null : null,
@@ -310,8 +309,6 @@ class Column {
     this.pP = mk('pp', false, false); this.zP = pl(this.pP, PBR.zero, 1, { priceFormat: pf });
     this.ncS = pl(this.pP, PBR.nc[3], 2, { priceFormat: pf, lastValueVisible: true });
     this.slS = PBR.slots.map(s => pl(this.pP, s.up, s.w, { priceFormat: pf, lastValueVisible: true }));
-    this.pshade = new Bands(() => this.pP, () => this.n(), i => this.closed(i) ? PBR.shade[this.R.pbrT[i]] || null : null);
-    this.zP.attachPrimitive(this.pshade);
     this.panes = [this.pA, this.pP, this.pB, this.pW];   // his TV order: MACD 2m 1m, RDX PBR, MACD 9m 5m 3m, Waves
     this.zeros = [this.zA, this.zB, this.zW, this.zP];
     this.main.timeScale().subscribeVisibleLogicalRangeChange(r => {
@@ -384,7 +381,6 @@ class Column {
     put(this.ncS, line(R.nc, j => R.ncCol[j]));
     PBR.slots.forEach((s, k) => { const { v, p } = R.slot[s.tf]; put(this.slS[k], line(v, j => v[j] >= (ok(p[j]) ? p[j] : v[j]) ? s.up : s.dn)); });
     this.drawnN = R.N; this.drawnT0 = R.t[0];
-    for (const b of [this.tint, this.pshade]) b.update();
     if (this.strip.requestUpdate) this.strip.requestUpdate();
     if (this.stars.requestUpdate) this.stars.requestUpdate();
     this.placeBlink();
