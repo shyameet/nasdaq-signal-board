@@ -20,7 +20,7 @@
    Every higher-timeframe value is live (the last closed bar's EMAs stepped with the current price), as his panes since 17/11.
    Drawn differently, by his ask (less noise): the trend tables -> one slim strip in each section's header; the three tints
    and two ribbons -> one faint price tint (Magic MA's) + three thin rows along the price chart's foot (Set 1, Set 2, PBR).
-   Marks (closed candles): his signal's star; PBR v6 reversal ✕ and weakening ● (owner 05/12/2026). Not carried: the MACD script's
+   Marks (closed candles): his signal's star; reversal ✕ = the 9m MACD and 9m wave both flip side (owner 05/12/2026). Not carried: the MACD script's
    1m / 3m trade marks and result boxes, PBR's text sign posts.
    States change only at a candle's close; the lines move with every price (board rule 02/12/2026). */
 (() => {
@@ -172,24 +172,13 @@ function compute(S) {
     }
     R.slot[s.tf] = { v, p };
   }
-  R.ncCol = []; R.pbrT = new Int8Array(N); R.rev = new Int8Array(N); R.wk = new Int8Array(N);
-  let pTr = 0, wkUp = false, wkDn = false;
+  R.ncCol = []; R.pbrT = new Int8Array(N); R.rev = new Int8Array(N);
   for (let j = 0; j < N; j++) {
     const avs = [avg[j], ...PBR.slots.map(s => R.slot[s.tf].v[j])].filter(ok), above = avs.filter(a => nc[j] > a).length;
     R.ncCol[j] = !avs.length ? PBR.nc[1] : above === avs.length ? PBR.nc[3] : above === 0 ? PBR.nc[0] : above * 2 > avs.length ? PBR.nc[2] : PBR.nc[1];
     const avUp = j > 0 && avg[j] > avg[j - 1];
     const sl = PBR.slots.map(s => { const { v, p } = R.slot[s.tf]; return ok(v[j]) ? (v[j] >= (ok(p[j]) ? p[j] : v[j]) ? 1 : -1) : 0; });
     R.pbrT[j] = avUp && sl.every(x => x === 1) ? 1 : !avUp && j > 0 && sl.every(x => x === -1) ? -1 : 0;
-    // his PBR v6 marks (owner 05/12/2026: "mark reversal points and trend weakening markers"): REVERSAL = every average flips to the
-    // other side's colour (the trend changes side); WEAKENING = the trend holds but two or more of the averages turned against it,
-    // marked on the first bar
-    const tUp = R.pbrT[j] === 1, tDn = R.pbrT[j] === -1;
-    const nRise = (avUp ? 1 : 0) + sl.filter(x => x === 1).length, nFall = (avUp || j === 0 ? 0 : 1) + sl.filter(x => x === -1).length;
-    if (tUp && pTr === -1) R.rev[j] = 1; else if (tDn && pTr === 1) R.rev[j] = -1;
-    const wu = pTr === 1 && !tDn && nFall >= 2, wd = pTr === -1 && !tUp && nRise >= 2;
-    if (wu && !wkUp) R.wk[j] = 1; else if (wd && !wkDn) R.wk[j] = -1;   // 1: up trend weakening, -1: down trend weakening
-    wkUp = wu; wkDn = wd;
-    if (tUp) pTr = 1; if (tDn) pTr = -1;
   }
   // his signal (owner 05/12/2026: "1/2m macd when we are in full up or down trend"; full trend = "9 5 3 waves and macd conditions in
   // our indicators + if 1m net change % above or below the 3 and 9 nt ch avg lines"): ten conditions per side, each its sign
@@ -202,6 +191,13 @@ function compute(S) {
     else if (j && s === SIG.length && R.sigS[j - 1] < SIG.length) R.star[j] = -1;
   }
   R.conds = conds;
+  // REVERSAL (owner 05/12/2026: "if the 9m macd and the 9m wave flip to one side.. that is a reversal ... remove the pbr definition"):
+  // both above 0 = up side, both below = down side; a mark at the minute the pair lands on the other side from the last one
+  let side = 0;
+  for (let j = 0; j < N; j++) {
+    const m = R.macd[9][j], w = R.wave[9][j], now = m > 0 && w > 0 ? 1 : m < 0 && w < 0 ? -1 : 0;
+    if (now && now !== side) { if (side) R.rev[j] = now; side = now; }
+  }
   return R;
 }
 
@@ -261,13 +257,12 @@ class Stars {
     const c = this.col, R = c.R, out = []; if (!R) { this.pts = out; return; }
     const ts = c.main.timeScale(), r = ts.getVisibleLogicalRange(); if (!r) { this.pts = out; return; }
     for (let j = Math.max(0, Math.floor(r.from)); j <= Math.min(R.N - 1, Math.ceil(r.to)); j++) {
-      if (!c.closed(j) || !(R.star[j] || R.rev[j] || R.wk[j])) continue;
+      if (!c.closed(j) || !(R.star[j] || R.rev[j])) continue;
       const x = ts.logicalToCoordinate(j); if (x === null) continue;
       const lo = c.candles.priceToCoordinate(R.l[j]), hi = c.candles.priceToCoordinate(R.h[j]); if (lo === null || hi === null) continue;
       let below = lo + 10, above = hi - 10;   // marks stack away from the candle: below it for the up side, above for the down side
       const put = (up, glyph, color, size) => { const y = up ? below + size / 2 : above - size / 2; if (up) below += size + 2; else above -= size + 2; out.push([x, y, glyph, color, size]); };
-      if (R.rev[j]) put(R.rev[j] > 0, '✕', R.rev[j] > 0 ? '#3FBF7F' : '#E8604C', 16);   // his PBR reversal colours
-      if (R.wk[j]) put(R.wk[j] < 0, '●', '#F5A623', 11);                              // up trend weakening: above the bar; down: below
+      if (R.rev[j]) put(R.rev[j] > 0, '✕', R.rev[j] > 0 ? '#3FBF7F' : '#E8604C', 28);   // (bigger: owner 05/12/2026; no weakening dots)
       if (R.star[j]) put(R.star[j] > 0, '★', STAR[R.star[j]], 26);   // (bigger: owner 05/12/2026, "the stars are quite small")
     }
     this.pts = out;
@@ -302,11 +297,7 @@ class Column {
     this.ma2 = pl(this.main, MAGIC.flat, MAGIC.w); this.ma1 = pl(this.main, MAGIC.flat, MAGIC.w); this.mid = pl(this.main, MAGIC.stk.flat, MAGIC.w);
     // (no price tint and no pane shading: owner 05/12/2026, "lets do away with the price pane tints and the indicator tints")
     this.candles.attachPrimitive(new DayLines(() => this.main, () => this.dayBars(), 30, 'cme'));
-    this.strip = new Strip(() => this.main, () => this.n(), [
-      i => this.closed(i) ? TIER[this.R.set1[i]] || null : null,
-      i => this.closed(i) ? TIER[this.R.set2[i]] || null : null,
-      i => this.closed(i) ? PBR.band[this.R.pbrT[i]] || null : null]);
-    this.candles.attachPrimitive(this.strip);
+    // (the Set 1 / Set 2 / PBR rows along the price chart's foot came off: owner 05/12/2026, "remove the strip rows too")
     this.stars = new Stars(this); this.candles.attachPrimitive(this.stars);
     this.blink = document.createElement('div'); this.blink.className = 'blink'; this.blink.hidden = true; $(`${key}-main`).appendChild(this.blink);
     this.main.timeScale().subscribeVisibleLogicalRangeChange(() => this.placeBlink());
@@ -398,7 +389,6 @@ class Column {
     put(this.ncS, line(R.nc, j => R.ncCol[j]));
     PBR.slots.forEach((s, k) => { const { v, p } = R.slot[s.tf]; put(this.slS[k], line(v, j => v[j] >= (ok(p[j]) ? p[j] : v[j]) ? s.up : s.dn)); });
     this.drawnN = R.N; this.drawnT0 = R.t[0];
-    if (this.strip.requestUpdate) this.strip.requestUpdate();
     if (this.stars.requestUpdate) this.stars.requestUpdate();
     this.placeBlink();
     // until you scroll or zoom, both charts keep to the newest minutes (a later stream snapshot can add a day after the first draw):
@@ -435,14 +425,8 @@ class Column {
     const ti = R.tint[js];
     $(`${this.key}-strip`).innerHTML =
       `<span class="px num">${px}</span><span class="num ${chg >= 0 ? 'up' : 'down'}">${fx(chg, 2)}%</span>` +
-      `<span class="sep"></span><span class="grpx" title="Price vs the EMA 8 on each timeframe (RDX Magic MA)"><b>MAX</b>${MAGIC.max.map((m, k) => `<span class="tfx"><small>${tf(m)}</small>${dot(R.maxSt[js][k])}</span>`).join('')}</span>` +
-      `<span class="grpx"><b>MID</b>${MAGIC.mid.map((m, k) => `<span class="tfx"><small>${tf(m)}</small>${dot(R.midSt[js][k])}</span>`).join('')}</span>` +
-      chip(ti === 1 ? 'ALL LONG' : ti === -1 ? 'ALL SHORT' : 'NO TREND', ti === 1 ? 'u' : ti === -1 ? 'd' : 'z', 'Magic MA tint: price above its EMA 8 and the EMA stack up on all eight timeframes (the mirror = short)') +
-      `<span class="sep"></span>` +
-      chip(`S1 ${TIER_NAME[R.set1[js]]}`, tierCls(R.set1[js]), 'MACD Set 1: 10m and 15m vs the 15m signal line') +
-      chip(`S2 ${TIER_NAME[R.set2[js]]}`, tierCls(R.set2[js]), 'MACD Set 2: 3m, 5m, 7m and 9m vs the 9m signal line') +
-      sigChip(R, j) +
-      chip(`PBR ${R.pbrT[js] === 1 ? '▲' : R.pbrT[js] === -1 ? '▼' : '–'}`, R.pbrT[js] === 1 ? 'u' : R.pbrT[js] === -1 ? 'd' : 'z', 'RDX PBR: the 1m, 3m and 9m averages all rising (▲) or all falling (▼)') +
+      `<span class="sep"></span>` + chip(ti === 1 ? 'ALL LONG' : ti === -1 ? 'ALL SHORT' : 'NO TREND', ti === 1 ? 'u' : ti === -1 ? 'd' : 'z', 'Magic MA tint: price above its EMA 8 and the EMA stack up on all eight timeframes (the mirror = short)') +
+      // (MAX / MID, S1 / S2, the signal count and the PBR status came off: owner 05/12/2026)
       `<span class="grpx" title="Waves: EMA 21 − EMA 47 above / below 0"><b>W</b>${WAVES.map(w => `<span class="tfx"><small>${w.tf}</small>${dot(Math.sign(R.wave[w.tf][j]) || 0)}</span>`).join('')}</span>`;
     const tag = (id, html) => { const e = $(`${this.key}-${id}`); if (e) e.innerHTML = html; };
     const v = (arr, d, up, dn) => `<b class="t-v" style="color:${arr[j] >= 0 ? up : dn}">${fx(arr[j], d)}</b>`;   // (the board's Labels button hides the values, Pane labels the whole label)
