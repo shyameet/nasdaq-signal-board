@@ -130,11 +130,53 @@ function closePicker() { stopMeter(); if (pop) pop.hidden = true; }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && pop && !pop.hidden) closePicker(); });
 
 function stop() { if (rec && rec.state !== 'inactive') rec.stop(); }
-function save() {
+// Chrome writes its MP4 in fragments with no total length in the header, so some players show 0:00 and cannot seek (owner's first
+// note 05/12/2026: 31 s of video read as 3.5 s). fixMp4 adds the length: the movie, each track's and an 'mehd' box from the fragments.
+function fixMp4(buf) {
+  const u = new Uint8Array(buf), dv = new DataView(buf), tag = o => String.fromCharCode(u[o + 4], u[o + 5], u[o + 6], u[o + 7]);
+  const kids = (o, end) => { const a = []; while (o + 8 <= end) { let sz = dv.getUint32(o); if (sz === 1) sz = Number(dv.getBigUint64(o + 8)); if (sz < 8 || o + sz > end) break; a.push({ t: tag(o), o, sz }); o += sz; } return a; };
+  const top = kids(0, u.length), moov = top.find(b => b.t === 'moov'); if (!moov) return buf;
+  const inMoov = kids(moov.o + 8, moov.o + moov.sz), mvhd = inMoov.find(b => b.t === 'mvhd'), mvex = inMoov.find(b => b.t === 'mvex');
+  if (!mvhd) return buf;
+  const v = u[mvhd.o + 8], movieTs = dv.getUint32(mvhd.o + 8 + (v ? 20 : 12));
+  const tr = {}; // track id -> { ts, dur, tkhd, mdhd }
+  for (const t of inMoov.filter(b => b.t === 'trak')) {
+    const k = kids(t.o + 8, t.o + t.sz), tk = k.find(b => b.t === 'tkhd'), md = k.find(b => b.t === 'mdia'); if (!tk || !md) continue;
+    const id = dv.getUint32(tk.o + 8 + (u[tk.o + 8] ? 20 : 12)), mh = kids(md.o + 8, md.o + md.sz).find(b => b.t === 'mdhd'); if (!mh) continue;
+    tr[id] = { ts: dv.getUint32(mh.o + 8 + (u[mh.o + 8] ? 20 : 12)), dur: 0, tk, mh, def: 0 };
+  }
+  if (mvex) for (const x of kids(mvex.o + 8, mvex.o + mvex.sz).filter(b => b.t === 'trex')) { const id = dv.getUint32(x.o + 12); if (tr[id]) tr[id].def = dv.getUint32(x.o + 20); }
+  let absBase = false;
+  for (const mf of top.filter(b => b.t === 'moof')) for (const tf of kids(mf.o + 8, mf.o + mf.sz).filter(b => b.t === 'traf')) {
+    const k = kids(tf.o + 8, tf.o + tf.sz), hd = k.find(b => b.t === 'tfhd'); if (!hd) continue;
+    const fl = dv.getUint32(hd.o + 8) & 0xffffff, id = dv.getUint32(hd.o + 12), T = tr[id]; if (!T) continue;
+    let o = hd.o + 16, dd = T.def; if (fl & 1) { absBase = true; o += 8; } if (fl & 2) o += 4; if (fl & 8) dd = dv.getUint32(o);
+    for (const rn of k.filter(b => b.t === 'trun')) {
+      const f = dv.getUint32(rn.o + 8) & 0xffffff, n = dv.getUint32(rn.o + 12); let q = rn.o + 16; if (f & 1) q += 4; if (f & 4) q += 4;
+      for (let i = 0; i < n; i++) { if (f & 0x100) { T.dur += dv.getUint32(q); q += 4; } else T.dur += dd; if (f & 0x200) q += 4; if (f & 0x400) q += 4; if (f & 0x800) q += 4; }
+    }
+  }
+  const secs = Math.max(0, ...Object.values(tr).map(T => T.ts ? T.dur / T.ts : 0)); if (!secs) return buf;
+  const mDur = Math.round(secs * movieTs);
+  const put = (o, ver, val, at0, at1) => { if (ver) dv.setBigUint64(o + at1, BigInt(val)); else dv.setUint32(o + at0, Math.min(val, 0xffffffff)); };
+  put(mvhd.o + 8, v, mDur, 16, 24);
+  for (const T of Object.values(tr)) { put(T.tk.o + 8, u[T.tk.o + 8], mDur, 20, 28); put(T.mh.o + 8, u[T.mh.o + 8], T.dur, 16, 24); }
+  if (!mvex || absBase || kids(mvex.o + 8, mvex.o + mvex.sz).some(b => b.t === 'mehd')) return buf;
+  // an 'mehd' (the fragmented movie's length) at the end of 'mvex': moov and mvex grow by 16 bytes; fragments address their data from
+  // their own moof (no absolute offsets, checked above), so nothing after needs to move
+  const out = new Uint8Array(u.length + 16), end = mvex.o + mvex.sz;
+  out.set(u.subarray(0, end), 0); const od = new DataView(out.buffer);
+  od.setUint32(end, 16); out.set([0x6d, 0x65, 0x68, 0x64], end + 4); od.setUint32(end + 8, 0); od.setUint32(end + 12, Math.min(mDur, 0xffffffff));
+  out.set(u.subarray(end), end + 16);
+  od.setUint32(mvex.o, mvex.sz + 16); od.setUint32(moov.o, moov.sz + 16);
+  return out.buffer;
+}
+async function save() {
   clearInterval(tick);
   for (const s of streams) for (const t of s.getTracks()) t.stop();
   if (ctx) { ctx.close(); ctx = null; }
-  const blob = new Blob(chunks, { type: recType }); rec = null; chunks = [];
+  let blob = new Blob(chunks, { type: recType }); rec = null; chunks = [];
+  if (recExt === 'mp4' && blob.size) try { blob = new Blob([fixMp4(await blob.arrayBuffer())], { type: recType }); } catch (e) { /* kept as recorded */ }
   if (!blob.size) { ui('off', 'Nothing recorded'); return; }
   const d = new Date(), page = (document.title.split('·')[0] || 'board').trim().replace(/[^A-Za-z0-9]+/g, '_');
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
@@ -158,5 +200,5 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 // a chart's own Rec button: the picker for that chart, or Stop while recording
 function toggleFor(el, at) { if (rec) stop(); else picker(el, at); }
 const busy = () => !!rec;
-window.NsbRec = { start, stop, picker, toggleFor, busy };
+window.NsbRec = { start, stop, picker, toggleFor, busy, fixMp4 };
 })();
