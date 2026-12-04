@@ -20,7 +20,8 @@
 <script src="cme.js?v=1"></script>
 <script src="macd.js?v=34"></script>
 <script src="engine.js?v=19"></script>
-<script src="rdx.js?v=13"></script>
+<script src="draw.js?v=12"></script>
+<script src="rdx.js?v=16"></script>
 <script src="live.js?v=5"></script>
 <style>
   .iq-lock { height: 26px; width: auto; display: block; flex: none; }
@@ -132,7 +133,7 @@
   .sym { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--bg); cursor: pointer; font-weight: 700; font-size: 13px; }
   .sym:hover { border-color: var(--accent); } .sym .caret { font-size: 9px; color: var(--muted); }
   .bl { color: var(--muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .maxb { flex: none; width: 26px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; font-size: 14px; }
+  .maxb { display: inline-grid; place-items: center; flex: none; width: 26px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; font-size: 14px; }
   .maxb:hover, .maxb[aria-pressed="true"] { color: var(--text); border-color: var(--line-strong); background: var(--tile); }
   /* the slim strip: his trend tables in one line */
   .strip { flex: none; display: flex; align-items: center; gap: 6px; padding: 3px 8px; min-height: 24px; border-bottom: 1px solid var(--line); font-size: 11px; white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
@@ -185,13 +186,14 @@
   <a class="brand" href="replay.html" title="Indra Quant Signal Board"><img class="iq-lock" src="brand/iq_lockup.svg" alt="Indra Quant" height="26"></a>
   <nav class="tabs" aria-label="Pages"><a href="replay.html">Nasdaq</a><a href="india-replay.html">India</a><a href="commodities.html">Commodities</a><a href="perps.html" title="Stock and crypto perps">Perps</a><a href="weekend-gap.html" title="The weekend gap: US markets beside Hyperliquid, and the gold strategy">Weekend Gap</a><a href="compare.html" title="One chart or two, any market of the board">Compare</a><a href="paper.html">Paper</a><a href="rdx.html" aria-current="page" title="Your NQ RDX Confluence setup: any two charts, every indicator">RDX</a><!-- What If link hidden (owner 17/11/2026: "remove the what if section from the website for now"; the page and its nightly stay) --></nav>
   <div class="grp"><span class="note" title="RDX Magic MA (5m), RDX MACD MTF Cross (2m 1m and 9m 5m 3m), RDX MTF EMA Waves (9m 5m 3m), RDX Pullback Reversal (3m 9m) - his settings, colours and widths. Marks: ★ his signal (all 10 conditions), ✕ reversal (the 9m MACD and 9m wave both flip side). States change at a candle's close; the lines move with every price.">NQ RDX Confluence · 1m</span></div>
+  <div class="grp"><button type="button" class="btn" id="shotAll" title="Screenshot of the charts on screen, side by side (PNG)">Screenshot</button></div>
   <div class="grp"><div class="seg" id="tzSeg" role="group" aria-label="Clock" title="The clock every time on the page is shown in"><button type="button" data-tz="ET">NY ET</button><button type="button" data-tz="IST">IST</button></div></div>
   <div class="spacer"></div>
   <a class="devtab" href="devices.html" title="The machines and the bus">Devices</a>
 </header>
 <main class="board" id="board">
   <section class="col" id="c1">
-    <div class="chead" id="c1-head"><button type="button" class="sym" id="c1-sym" title="Pick the symbol: a CME future, a Hyperliquid market, or a basket"><span class="sn" id="c1-symname">…</span><span class="caret">▼</span></button><span class="bl" id="c1-list"></span><span class="note" id="c1-note"></span><span class="spacer"></span><button type="button" class="maxb" id="c1-max" aria-pressed="false" title="This chart alone, full width">⤢</button></div>
+    <div class="chead" id="c1-head"><button type="button" class="sym" id="c1-sym" title="Pick the symbol: a CME future, a Hyperliquid market, or a basket"><span class="sn" id="c1-symname">…</span><span class="caret">▼</span></button><span class="bl" id="c1-list"></span><span class="note" id="c1-note"></span><span class="spacer"></span><button type="button" class="maxb" id="c1-shot" title="Screenshot of this chart (PNG)"><svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3 6.5h3l1.5-2h5l1.5 2h3v9H3z"/><circle cx="10" cy="11" r="3"/></svg></button><button type="button" class="maxb" id="c1-max" aria-pressed="false" title="This chart alone, full width">⤢</button></div>
     <div class="strip" id="c1-strip"></div>
     <div class="stack">
       <div class="pane main" id="c1-main"><div class="tag" id="c1-tm"></div></div>
@@ -202,7 +204,7 @@
     </div>
   </section>
   <section class="col" id="c2">
-    <div class="chead" id="c2-head"><button type="button" class="sym" id="c2-sym" title="Pick the symbol: a CME future, a Hyperliquid market, or a basket"><span class="sn" id="c2-symname">…</span><span class="caret">▼</span></button><span class="bl" id="c2-list"></span><span class="note" id="c2-note"></span><span class="spacer"></span><button type="button" class="maxb" id="c2-max" aria-pressed="false" title="This chart alone, full width">⤢</button></div>
+    <div class="chead" id="c2-head"><button type="button" class="sym" id="c2-sym" title="Pick the symbol: a CME future, a Hyperliquid market, or a basket"><span class="sn" id="c2-symname">…</span><span class="caret">▼</span></button><span class="bl" id="c2-list"></span><span class="note" id="c2-note"></span><span class="spacer"></span><button type="button" class="maxb" id="c2-shot" title="Screenshot of this chart (PNG)"><svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3 6.5h3l1.5-2h5l1.5 2h3v9H3z"/><circle cx="10" cy="11" r="3"/></svg></button><button type="button" class="maxb" id="c2-max" aria-pressed="false" title="This chart alone, full width">⤢</button></div>
     <div class="strip" id="c2-strip"></div>
     <div class="stack">
       <div class="pane main" id="c2-main"><div class="tag" id="c2-tm"></div></div>

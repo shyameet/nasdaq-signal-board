@@ -332,7 +332,7 @@ class Column {
   constructor(key) {
     this.key = key; this.dig = 2; this.unit = 'ticks'; this.R = null; this.drawnN = 0; this.drawnT0 = 0; this.forming = false; this.hover = null;
     const el = $(key), mk = (id, main, time) => { const c = LightweightCharts.createChart($(`${key}-${id}`), chartOpts(main, time)); return c; };
-    this.main = mk('main', true, false);
+    this.main = mk('main', true, true);   // its own time axis too (owner 05/12/2026: "show time on the price pane too")
     this.candles = this.main.addCandlestickSeries({ upColor: C.up, downColor: C.down, borderVisible: false, wickUpColor: C.up, wickDownColor: C.down,
       priceFormat: { type: 'price', precision: 2, minMove: 0.01 } });
     this.candles.priceScale().applyOptions({ scaleMargins: { top: 0.08, bottom: 0.08 } });
@@ -362,6 +362,19 @@ class Column {
     this.ncS = pl(this.pP, PBR.nc[3], 2, { priceFormat: pf, lastValueVisible: true });
     this.slS = PBR.slots.map(s => pl(this.pP, s.up, s.w, { priceFormat: pf, lastValueVisible: true }));
     this.panes = [this.pA, this.pP, this.pB, this.pW];   // his TV order: MACD 2m 1m, RDX PBR, MACD 9m 5m 3m, Waves
+    // drawing tools (owner 05/12/2026: "add basic drawing tools and notes text box to annotate the charts"): the board's rail
+    // (draw.js) with a trend line, rectangle and note added; drawings belong to the symbol the chart shows
+    this.drawing = NsbDraw.add({ id: () => this.spec ? (this.spec.k === 'cme' ? 'cme:' + this.spec.s : 'hl:' + this.spec.c.join('+')) : this.key,
+      chart: this.main, series: this.candles, el: $(`${key}-main`), bars: () => this.drawBars(), tf: () => 1, fmt: v => v.toFixed(this.dig), days: 'cme' });
+    for (const [p, z] of [[this.pA, this.zA], [this.pP, this.zP], [this.pB, this.zB], [this.pW, this.zW]]) this.drawing.pane(p, z);
+    // one price-scale width for the chart and its panes, so the candles line up (the price pane's bigger font made it wider)
+    this.scaleW = 70;
+    const level = () => setTimeout(() => {   // (a timer, not a frame: a background tab gets no frames)
+      const w = Math.max(70, ...[this.main, ...this.panes].map(ch => ch.priceScale('right').width()));
+      if (w !== this.scaleW) { this.scaleW = w; for (const ch of [this.main, ...this.panes]) ch.applyOptions({ rightPriceScale: { minimumWidth: w } }); }
+    }, 60);
+    this.level = level;
+    for (const ch of [this.main, ...this.panes]) ch.timeScale().subscribeVisibleLogicalRangeChange(level);
     this.zeros = [this.zA, this.zB, this.zW, this.zP];
     this.main.timeScale().subscribeVisibleLogicalRangeChange(r => {
       if (!r) return;
@@ -389,6 +402,22 @@ class Column {
     for (const s of [this.zA, ...this.mA, this.zB, ...this.mB]) s.applyOptions(f(mdig));
   }
   n() { return this.R ? this.R.N : 0; }
+  drawBars() { const R = this.R; if (!R) return []; if (!this._dw || this._dw.n !== R.N || this._dw.c !== R.c[R.N - 1]) this._dw = { n: R.N, c: R.c[R.N - 1], a: Array.from(R.t, (t, j) => ({ time: t, open: R.o[j], close: R.c[j] })) }; return this._dw.a; }
+  // a picture of this chart: its header, the price pane and the four panes (owner 05/12/2026: "an option to take screenshots")
+  shot() {
+    const parts = [this.main, ...this.panes].map(ch => ch.takeScreenshot()), W = Math.max(...parts.map(p => p.width)), head = 34;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = head + parts.reduce((a, p) => a + p.height, 0);
+    const g = cv.getContext('2d'); g.fillStyle = C.bg; g.fillRect(0, 0, cv.width, cv.height);
+    const R = this.R, j = R ? R.N - 1 : 0, z = R ? zp(R.t[j]) : null;
+    g.font = '700 16px "IBM Plex Sans", sans-serif'; g.fillStyle = '#e8eef6'; g.textBaseline = 'middle';
+    const name = $(`${this.key}-symname`).textContent, px = R ? R.c[j].toFixed(this.dig) : '';
+    g.fillText(`${name}  ${px}`, 10, head / 2);
+    g.font = '12px "IBM Plex Mono", monospace'; g.fillStyle = '#8d99ab';
+    g.fillText(z ? `${z.wd} ${z.d} ${MON[z.mo]} ${z.hh}:${z.mm} ${TZ} · 1m · NQ RDX Confluence` : '', 10 + g.measureText(`${name}  ${px}`).width * 1.35 + 20, head / 2);
+    g.font = 'italic 700 14px Candara, "Segoe UI", sans-serif'; g.fillStyle = '#E97132'; g.textAlign = 'right'; g.fillText('I/Q Indra/Quant', W - 10, head / 2);
+    let y = head; for (const p of parts) { g.drawImage(p, 0, y); y += p.height; }
+    return cv;
+  }
   closed(i) { return this.R && i < this.R.N - (this.forming ? 1 : 0); }  // states at a candle's close only (the forming one: none yet)
   dayBars() { if (!this.R) return []; if (!this._db || this._db.n !== this.R.N) this._db = { n: this.R.N, a: Array.from(this.R.t, t => ({ time: t })) }; return this._db.a; }
   idx(ts) { const t = ts * 1000, a = this.R.t; let lo = 0, hi = a.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (a[m] <= t) lo = m; else hi = m - 1; } return a.length ? lo : null; }
@@ -435,6 +464,8 @@ class Column {
     this.drawnN = R.N; this.drawnT0 = R.t[0];
     if (this.stars.requestUpdate) this.stars.requestUpdate();
     if (this.gxl.requestUpdate) this.gxl.requestUpdate();
+    if (this.level) this.level();
+    NsbDraw.redraw();
     this.placeBlink();
     // until you scroll or zoom, both charts keep to the newest minutes (a later stream snapshot can add a day after the first draw):
     // chart 1 sets the times, chart 2 follows it
@@ -725,9 +756,22 @@ function solo(key) {
   void other;
 }
 
+// ---- screenshots: one chart, or both side by side (the top bar's button); saved as a PNG ----------------------------------------
+function savePng(cv, name) { const a = document.createElement('a'); a.download = name; a.href = cv.toDataURL('image/png'); document.body.appendChild(a); a.click(); a.remove(); }
+const stamp = () => { const z = zp(Date.now()); return `${z.y}${two(z.mo + 1)}${two(z.d)}_${z.hh}${z.mm}${TZ}`; };
+function shotBoth() {
+  const shown = Object.values(cols).filter(c => getComputedStyle($(c.key)).display !== 'none'), cvs = shown.map(c => c.shot());
+  const cv = document.createElement('canvas'); cv.width = cvs.reduce((a, x) => a + x.width, 0) + (cvs.length - 1) * 2; cv.height = Math.max(...cvs.map(x => x.height));
+  const g = cv.getContext('2d'); g.fillStyle = '#283240'; g.fillRect(0, 0, cv.width, cv.height);
+  let x = 0; for (const c of cvs) { g.drawImage(c, x, 0); x += c.width + 2; }
+  savePng(cv, `RDX_${shown.map(c => $(`${c.key}-symname`).textContent.replace(/[^A-Za-z0-9]+/g, '')).join('_')}_${stamp()}.png`);
+}
+
 // ---- start --------------------------------------------------------------------------------------------------------------------
 async function start() {
+  NsbDraw.setup({ key: 'nsb.rdx.draw', extra: true, when: ms => { const z = zp(ms); return `${z.wd} ${z.d} ${MON[z.mo]} ${z.hh}:${z.mm}`; } });
   cols.c1 = new Column('c1'); cols.c2 = new Column('c2');
+  $('shotAll').addEventListener('click', shotBoth);
   const tzSeg = $('tzSeg'), tzPaint = () => { for (const b of tzSeg.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.tz === TZ)); };
   tzSeg.addEventListener('click', e => { const z = e.target.dataset.tz; if (!z || z === TZ) return; TZ = z; try { localStorage.setItem('nsb.rdx.tz', z); } catch (x) {}
     tzPaint(); for (const c of Object.values(cols)) for (const ch of [c.main, ...c.panes]) { const o = chartOpts(true, true); ch.applyOptions({ timeScale: { tickMarkFormatter: o.timeScale.tickMarkFormatter }, localization: o.localization }); } });
@@ -735,6 +779,7 @@ async function start() {
   for (const k of ['c1', 'c2']) {
     $(`${k}-sym`).addEventListener('click', () => pickerOpen(cols[k]));
     $(`${k}-max`).addEventListener('click', () => solo(k));
+    $(`${k}-shot`).addEventListener('click', () => savePng(cols[k].shot(), `RDX_${$(`${k}-symname`).textContent.replace(/[^A-Za-z0-9]+/g, '')}_${stamp()}.png`));
     $(`${k}-head`).addEventListener('dblclick', e => { if (!e.target.closest('button')) solo(k); });
   }
   NsbLive.start('VPS live stream (CME)', () => [...new Set(Object.values(cols).filter(c => c.spec && c.spec.k === 'cme').map(c => c.spec.s))], () => ({ want: Object.keys(CME) }));

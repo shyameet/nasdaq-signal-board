@@ -12,7 +12,11 @@
 // active() (false: shows the drawings but can't draw, like the small tiles), days (where its days begin, as the page's
 // day lines: 'cme', ms after 00:00 UTC, or t -> the day's number; none: the viewer's midnight: a cross's horizontal line
 // stays on its own day, owner 5/11/2026) }.
+// (05/12/2026, the RDX tab only - setup({ extra: true }): a trend line, a rectangle and a text note, each kept on the chart it was drawn on;
+// a note's text is typed in a small box where it is placed, double-click a note to change it; every other page is unchanged)
 (function () {
+  const TWO = ['measure', 'trend', 'rect'];   // the two-point drawings: own chart, a corner each end
+  const NOTE_BG = 'rgba(14, 19, 26, 0.92)';
   const INK = '#a78bfa', INK_TAG = '#7457d6', DOWN = '#f0555f', BG = '#0a0d12';
   const MEAS = 'rgba(232, 238, 246, 0.9)', MEAS_FILL = 'rgba(232, 238, 246, 0.09)', MEAS_TAG = '#5c6879';  // the measure: whitish (owner 25/10)
   const ok = v => typeof v === 'number' && isFinite(v);
@@ -20,7 +24,7 @@
   const copy = v => JSON.parse(JSON.stringify(v));
   const charts = [];
   const S = { key: null, when: ms => new Date(ms).toLocaleString(), tool: null, items: [], sel: null, hover: null,
-              temp: null, tempChart: null, gesture: null, press: false, pan: null, undo: [] };
+              temp: null, tempChart: null, gesture: null, press: false, pan: null, undo: [], extra: false };
 
   // ---- time <-> candle position, and the price of a chart at a time ----
   function indexAt(bars, tf, t) {  // fractional candle position of time t (extrapolated past either end)
@@ -89,19 +93,31 @@
     if (d.type === 'cross') { const sp = daySpan(c, m, d.a.t); return { x: m.x(d.a.t), y: sp ? y1 : null, xl: sp && sp[0], xr: sp && sp[1] }; }  // (y null: its price is off this chart, or its day has no candle on it; the time line still shows)
     if (y1 === null) return null;
     if (d.type === 'hline') return { y: y1 };
+    if (d.type === 'note') return { x1: m.x(d.a.t), y1 };
     const y2 = m.y(priceOn(c, d.b, d.src));
     return y2 === null ? null : { x1: m.x(d.a.t), y1, x2: m.x(d.b.t), y2 };
   }
   // A measure belongs to the chart it was drawn on (owner 25/10/2026: "separate, independent"); the lines show on all
   // A line or cross shows while the chart it was drawn on is on the page (owner 29/10/2026: switching the India stock left
   // the old stock's lines on the new one): lines drawn on the index stay, the old stock's come back with it
-  const shows = (c, d) => d.type === 'measure' ? d.src === c.id : !d.src || charts.some(x => x.id === d.src);
+  const shows = (c, d) => TWO.includes(d.type) || d.type === 'note' ? d.src === c.id : !d.src || charts.some(x => x.id === d.src);
   function hit(c, m, x, y) {  // the drawing under (x, y), and the part grabbed: a measure's corner ('a', 'b', 'ab', 'ba') or the 'body'
     const sel = S.items.find(d => d.id === S.sel), near = (px, py) => Math.hypot(px - x, py - y) <= 8;
     for (const d of [sel, ...S.items.slice().reverse()]) {
       const s = d && shows(c, d) && shape(c, m, d);
       if (!s) continue;
-      if (d.type === 'measure') {
+      if (d.type === 'note') {
+        const w = noteSize(d).w, h = noteSize(d).h;
+        if (x >= s.x1 - 2 && x <= s.x1 + w + 2 && y >= s.y1 - h - 2 && y <= s.y1 + 2) return { item: d, part: 'body' };
+        continue;
+      }
+      if (d.type === 'trend') {
+        if (d === sel) { if (near(s.x1, s.y1)) return { item: d, part: 'a' }; if (near(s.x2, s.y2)) return { item: d, part: 'b' }; }
+        const dx = s.x2 - s.x1, dy = s.y2 - s.y1, L = dx * dx + dy * dy, u = L ? Math.max(0, Math.min(1, ((x - s.x1) * dx + (y - s.y1) * dy) / L)) : 0;
+        if (Math.hypot(s.x1 + u * dx - x, s.y1 + u * dy - y) <= 5) return { item: d, part: 'body' };
+        continue;
+      }
+      if (d.type === 'measure' || d.type === 'rect') {
         if (d === sel) {  // the selected one's corners: drag one to change the measure (owner 25/10: edit it, no need to draw it again)
           if (near(s.x1, s.y1)) return { item: d, part: 'a' };
           if (near(s.x2, s.y2)) return { item: d, part: 'b' };
@@ -113,6 +129,13 @@
       else if (d.type === 'hline' ? Math.abs(s.y - y) <= 5 : Math.abs(s.x - x) <= 5) return { item: d, part: 'body' };
     }
     return null;
+  }
+  const noteCtx = document.createElement('canvas').getContext('2d');
+  function noteSize(d) {   // a note's box in px: its lines (up to 40 characters each) and size
+    noteCtx.font = '500 12px "IBM Plex Sans", "Segoe UI", sans-serif';
+    const lines = []; for (const para of String(d.text || '').split('\n')) { let ln = ''; for (const wd of para.split(' ')) { if ((ln + ' ' + wd).trim().length > 40 && ln) { lines.push(ln); ln = wd; } else ln = (ln + ' ' + wd).trim(); } lines.push(ln); }
+    const w = Math.max(24, ...lines.map(l => noteCtx.measureText(l).width)) + 12;
+    return { lines, w, h: lines.length * 15 + 8 };
   }
   const lasting = ms => { const all = Math.round(ms / 60000), d = Math.floor(all / 1440), h = Math.floor(all % 1440 / 60), mm = all % 60;
     return d ? `${d}d ${h}h` : h ? `${h}h ${String(mm).padStart(2, '0')}m` : `${mm}m`; };
@@ -160,6 +183,7 @@
         if (d.type === 'hline') priceTag(priceOn(c, d.a, d.src));
         else if (d.type === 'vline') { if (!c.pane) timeTag(d.a.t); }
         else if (d.type === 'cross') { if (!c.pane) { timeTag(d.a.t); if (s.y !== null && s.xr >= 0 && s.xl <= m.w) priceTag(priceOn(c, d.a, d.src)); } }  // its time and its price (while its day shows)
+        else if (d.type === 'note') { /* no axis tags */ }
         else if (it.sel || it.hover || d === S.temp) { priceTag(d.a.p, MEAS_TAG); priceTag(d.b.p, MEAS_TAG); timeTag(d.a.t, MEAS_TAG); timeTag(d.b.t, MEAS_TAG); }
       }
     }
@@ -200,6 +224,20 @@
             const w = px(bold ? 2 : 1.5), x = crisp(s.x, hr, w);
             g.lineWidth = w; seg(x, 0, x, H);
             if (!c.pane && s.y !== null && s.xr >= 0 && s.xl <= m.w) { const y = crisp(s.y, vr, w); seg(Math.max(0, X(s.xl)), y, Math.min(W, X(s.xr)), y); if (sel) handle(s.x, s.y); }
+          } else if (d.type === 'trend') {
+            g.lineWidth = px(bold ? 2.5 : 2); seg(X(s.x1), Y(s.y1), X(s.x2), Y(s.y2));
+            if (sel) { handle(s.x1, s.y1); handle(s.x2, s.y2); }
+          } else if (d.type === 'rect') {
+            const l = Math.min(s.x1, s.x2), r = Math.max(s.x1, s.x2), t = Math.min(s.y1, s.y2), b = Math.max(s.y1, s.y2);
+            g.fillStyle = 'rgba(167, 139, 250, 0.12)'; g.fillRect(X(l), Y(t), X(r - l), Y(b - t));
+            g.lineWidth = px(bold ? 2 : 1.5); g.strokeRect(X(l), Y(t), X(r - l), Y(b - t));
+            if (sel) for (const [hx, hy] of [[s.x1, s.y1], [s.x2, s.y2], [s.x1, s.y2], [s.x2, s.y1]]) handle(hx, hy);
+          } else if (d.type === 'note') {
+            const { w, h, lines } = noteSize(d), bx = X(s.x1), by = Y(s.y1 - h);
+            box(bx, by, w * hr, h * vr, 4 * hr); g.fillStyle = NOTE_BG; g.fill(); g.lineWidth = px(bold ? 1.5 : 1); g.stroke();
+            g.fillStyle = '#e8eef6'; g.font = `500 ${Math.round(12 * vr)}px "IBM Plex Sans", "Segoe UI", sans-serif`; g.textAlign = 'left'; g.textBaseline = 'top';
+            lines.forEach((ln, k) => g.fillText(ln, bx + 6 * hr, by + (4 + k * 15) * vr));
+            g.beginPath(); g.arc(X(s.x1), Y(s.y1), 2.5 * hr, 0, 2 * Math.PI); g.fillStyle = INK; g.fill();   // its anchor: the time and price it is pinned to
           } else {  // measure: the change in price and %, and how many candles and how long (whitish, owner 25/10)
             const pa = d.a.p, pb = d.b.p, dp = pb - pa, up = dp >= 0, col = MEAS;
             const l = Math.min(s.x1, s.x2), r = Math.max(s.x1, s.x2), t = Math.min(s.y1, s.y2), b = Math.max(s.y1, s.y2);
@@ -237,7 +275,8 @@
   // now was deleted here, so it stays deleted), and each tab picks up the other's saves as they happen (storage event).
   let known = new Set();
   const valid = d => d && d.a && ok(d.a.t) && (d.type === 'vline' || ((d.type === 'hline' || d.type === 'cross') && ok(d.a.p) && ok(d.a.r))
-    || (d.type === 'measure' && ok(d.a.p) && ok(d.a.r) && d.b && ok(d.b.t) && ok(d.b.p) && ok(d.b.r)));
+    || (d.type === 'note' && ok(d.a.p) && ok(d.a.r) && typeof d.text === 'string')
+    || (TWO.includes(d.type) && ok(d.a.p) && ok(d.a.r) && d.b && ok(d.b.t) && ok(d.b.p) && ok(d.b.r)));
   function stored() {
     try { const a = JSON.parse(localStorage.getItem(S.key) || '[]'); return Array.isArray(a) ? a.filter(valid) : []; } catch (e) { return []; }
   }
@@ -279,10 +318,15 @@
       S.sel = d.id;
       S.gesture = { ...start, kind: 'drag', item: d, part: h.part, orig: copy(d), before: JSON.stringify(S.items), from: { i: m.index(x), p: m.price(y) } };
     } else {
-      const pt = tool === 'cross' ? atClose(c, m, x) : at(c, m, x, y, tool === 'measure');
+      const pt = tool === 'cross' ? atClose(c, m, x) : at(c, m, x, y, TWO.includes(tool) || tool === 'note');
       if (!pt) return;
-      if (tool === 'measure') {  // drag from one point to the other, or click one, move, click the other
-        S.temp = { type: 'measure', src: c.id, a: pt, b: { ...pt } }; S.tempChart = c;
+      if (tool === 'note') {   // placed where clicked, its text typed at once
+        remember(); const item = { id: uid(), type: 'note', src: c.id, a: pt, text: '' };
+        S.items.push(item); S.sel = item.id; setTool(null); save(); redraw();
+        setTimeout(() => editNote(c, item, true), 150); return;   // once the click that placed it is over (it would take the focus back)
+      }
+      if (TWO.includes(tool)) {  // drag from one point to the other, or click one, move, click the other
+        S.temp = { type: tool, src: c.id, a: pt, b: { ...pt } }; S.tempChart = c;
         S.gesture = { ...start, kind: 'create' };
       } else {  // a line is placed at once; dragging before letting go moves it
         const before = JSON.stringify(S.items), item = { id: uid(), type: tool, src: c.id, a: pt };
@@ -303,7 +347,10 @@
     } else if (d.type === 'cross') {  // moved along the candles, always on the close of the one under the mouse
       const pt = atClose(c, m, x);
       if (pt) { d.src = c.id; d.a = pt; }  // kept as drawn on this chart
-    } else if (d.type === 'measure') {  // on its own chart: a corner, or the whole box, smoothly with the mouse
+    } else if (d.type === 'note') {
+      const di = m.index(x) - g.from.i, dp = m.price(y) - g.from.p;
+      if (ok(dp)) d.a = point(c, timeAt(m.bars, m.tf, indexAt(m.bars, m.tf, o.a.t) + di), o.a.p + dp);
+    } else if (TWO.includes(d.type)) {  // on its own chart: a corner, or the whole box, smoothly with the mouse
       const pt = at(c, m, x, y, true);
       if (!pt) return;
       if (g.part === 'a') d.a = pt;
@@ -364,6 +411,28 @@
     }
     setTool(null);
   }
+  function editNote(c, d, fresh) {   // a small text box over the chart at the note's place; Enter keeps it, Esc (or empty) drops a new one
+    const m = map(c); if (!m) return;
+    const s = shape(c, m, d); if (!s) return;
+    const ta = document.createElement('textarea');
+    ta.value = d.text || ''; ta.rows = 3; ta.placeholder = 'Note… (Enter to keep, Shift+Enter new line)';
+    Object.assign(ta.style, { position: 'absolute', left: `${Math.max(0, s.x1)}px`, top: `${Math.max(0, s.y1 - 60)}px`, zIndex: 30, width: '240px',
+      font: '12px "IBM Plex Sans", "Segoe UI", sans-serif', color: '#e8eef6', background: NOTE_BG, border: `1px solid ${INK}`, borderRadius: '6px', padding: '5px 6px', resize: 'both' });
+    const host = c.el; if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+    host.appendChild(ta); ta.focus();
+    let done = false;
+    const close = keep => {
+      if (done) return; done = true; ta.remove();
+      const txt = ta.value.trim();
+      if (!keep || !txt) { if (fresh || !txt) { S.items = S.items.filter(x => x.id !== d.id); S.sel = null; } }
+      else d.text = txt;
+      save(); redraw();
+    };
+    ta.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); close(true); } else if (e.key === 'Escape') close(!fresh); });
+    const born = Date.now();
+    ta.addEventListener('blur', () => { if (Date.now() - born < 400) { ta.focus(); return; } close(true); });
+    ta.addEventListener('pointerdown', e => e.stopPropagation());
+  }
   function del() {
     if (!S.sel) return;
     remember(); S.items = S.items.filter(d => d.id !== S.sel); S.sel = null;
@@ -387,6 +456,9 @@
     hline: '<svg viewBox="0 0 20 20"><path d="M2.5 10h15"/><circle class="fill" cx="10" cy="10" r="1.9"/></svg>',
     cross: '<svg viewBox="0 0 20 20"><path d="M10 2.5v15M2.5 10h15"/><circle class="fill" cx="10" cy="10" r="1.9"/></svg>',
     measure: '<svg viewBox="0 0 20 20"><path d="M2.9 13.1l10.2-10.2 4 4-10.2 10.2z"/><path d="M5.6 10.4l1.5 1.5M7.8 8.2l1 1M10 6l1.5 1.5"/></svg>',
+    trend: '<svg viewBox="0 0 20 20"><path d="M3.5 15.5l13-11"/><circle class="fill" cx="3.5" cy="15.5" r="1.9"/><circle class="fill" cx="16.5" cy="4.5" r="1.9"/></svg>',
+    rect: '<svg viewBox="0 0 20 20"><rect x="3.5" y="5" width="13" height="10" rx="1"/></svg>',
+    note: '<svg viewBox="0 0 20 20"><path d="M4 4.5h12v8.5H9.5L6 16v-3H4z"/><path d="M7 8h6M7 10.5h4"/></svg>',
     del: '<svg viewBox="0 0 20 20"><path d="M4 6h12M8.5 6V4h3v2M5.8 6l.8 10.5h6.8l.8-10.5"/></svg>',
     clear: '<svg viewBox="0 0 20 20"><path d="M11.4 3.7l4.9 4.9-7.6 7.6H5.4l-2-2a1.2 1.2 0 0 1 0-1.7z"/><path d="M7.6 7.5l4.9 4.9M9 16.2h7.5"/></svg>',
     fold: '<svg viewBox="0 0 20 20"><path d="M12 5l-5 5 5 5"/></svg>',
@@ -434,6 +506,9 @@
       btn('', ICON.hline, 'Horizontal line: click a price', 'data-tool="hline"') +
       btn('', ICON.cross, 'Cross: a vertical and a horizontal line through one point, with its time and price', 'data-tool="cross"') +
       btn('', ICON.measure, 'Measure price, % and time: drag, or click two points (Shift+drag measures anytime)', 'data-tool="measure"') +
+      (S.extra ? btn('', ICON.trend, 'Trend line: drag, or click two points', 'data-tool="trend"') +
+                 btn('', ICON.rect, 'Rectangle: drag, or click two corners', 'data-tool="rect"') +
+                 btn('', ICON.note, 'Note: click where it goes and type (double-click a note to change it)', 'data-tool="note"') : '') +
       '<span class="dr-sep" aria-hidden="true"></span>' +
       btn('dr-del', ICON.del, 'Delete the selected drawing (Del)') +
       btn('dr-clear', ICON.clear, 'Remove all drawings (Ctrl+Z brings them back)') +
@@ -475,8 +550,8 @@
   });
 
   window.NsbDraw = {
-    setup({ key, when }) {
-      S.key = key; if (when) S.when = when;
+    setup({ key, when, extra }) {
+      S.key = key; if (when) S.when = when; S.extra = !!extra;
       load();
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
     },
@@ -495,6 +570,10 @@
       c.el.addEventListener('mousedown', onMouse, true);
       c.el.addEventListener('touchstart', onTouch, { capture: true, passive: true });
       c.el.addEventListener('mouseleave', onLeave);
+      c.el.addEventListener('dblclick', e => {   // a note: change its text
+        const m = map(c); if (!m) return; const [x, y] = local(c, e), h = hit(c, m, x, y);
+        if (h && h.item.type === 'note') { e.stopPropagation(); S.sel = h.item.id; editNote(c, h.item, false); }
+      }, true);
       if (S.tool) c.el.classList.add('dr-on');
       charts.push(c);
       return {
