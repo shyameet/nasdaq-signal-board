@@ -354,7 +354,7 @@ class Stars {
       const put = (up, glyph, color, size) => { const y = up ? below + size / 2 : above - size / 2; if (up) below += size + 2; else above -= size + 2; out.push([x, y, glyph, color, size]); };
       if (R.rev[j]) put(R.rev[j] > 0, '✕', R.rev[j] > 0 ? '#3FBF7F' : '#E8604C', 28);   // (bigger: owner 05/12/2026; no weakening dots)
       if (R.star[j]) { put(R.star[j] > 0, '★', STAR[R.star[j]], 26);   // (bigger: owner 05/12/2026, "the stars are quite small")
-        const rk = R.rank[j]; if (rk >= 1) { const up = R.star[j] > 0, y = up ? below - 26 / 2 - 2 : above + 26 / 2 + 2; out.push([x + 13, y + (up ? 8 : -8), rk >= 4 ? '4+' : String(rk), '#e8eef6', 11]);
+        const rk = R.rank[j]; if (rk >= 1) { const up = R.star[j] > 0, y = up ? below - 26 / 2 - 2 : above + 26 / 2 + 2; out.push([x + 19, y + (up ? 9 : -9), rk >= 4 ? '4+' : String(rk), '#e8eef6', 19]);   // (bigger: owner 05/12/2026)
           // the risk / reward suggestion from the entry (owner 05/12/2026: "draw the risk reward recommendation from the point of entry instead of
           // the callouts"): to the next star or 45 candles on, whichever is sooner
           const q = R.rankStats[Math.min(4, rk)];
@@ -372,9 +372,9 @@ class Stars {
       for (const [x, y, glyph, color, size] of this.pts) { g.font = `bold ${size}px sans-serif`; g.strokeStyle = '#0a0d12'; g.lineWidth = 4; g.strokeText(glyph, x, y); g.fillStyle = color; g.fillText(glyph, x, y); }
       // the risk / reward suggestion from each numbered star's entry: green to the order's target, red to its stop, the label above
       const c = this.col, f = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(c.dig >= 2 ? 1 : c.dig);
-      g.font = '600 10.5px "IBM Plex Mono", monospace'; g.textAlign = 'left'; g.textBaseline = 'middle';
+      g.font = '600 14px "IBM Plex Mono", monospace'; g.textAlign = 'left'; g.textBaseline = 'middle';   // (bigger: owner 05/12/2026)
       const calls = this.calls || [], labelled = new Set(); let lastLx = 1e9;
-      for (let i = calls.length - 1; i >= 0; i--) { if (lastLx - calls[i].x > 230) { labelled.add(i); lastLx = calls[i].x; } }   // one label per cluster: the newest
+      for (let i = calls.length - 1; i >= 0; i--) { if (lastLx - calls[i].x > 320) { labelled.add(i); lastLx = calls[i].x; } }   // one label per cluster: the newest
       for (const [i, k] of calls.entries()) {
         const l = Math.min(k.x, k.x2), w = Math.max(6, Math.abs(k.x2 - k.x));
         g.fillStyle = 'rgba(63, 191, 127, .16)'; g.fillRect(l, Math.min(k.ye, k.yt), w, Math.abs(k.yt - k.ye));
@@ -384,11 +384,11 @@ class Stars {
         g.strokeStyle = 'rgba(232, 238, 246, .7)'; g.beginPath(); g.moveTo(l, k.ye); g.lineTo(l + w, k.ye); g.stroke();
         if (k.y80 !== null && k.q.tp80 > 0) {   // TP80: dashed, bright
           g.strokeStyle = '#7CFFB2'; g.lineWidth = 2; g.setLineDash([5, 3]); g.beginPath(); g.moveTo(l, k.y80); g.lineTo(l + w, k.y80); g.stroke(); g.setLineDash([]);
-          if (labelled.has(i)) { const t8 = `TP80 ${f(k.q.tp80)}`, w8 = g.measureText(t8).width + 6; g.fillStyle = 'rgba(14, 19, 26, .85)'; g.fillRect(l + w + 3, k.y80 - 7, w8, 14); g.fillStyle = '#7CFFB2'; g.fillText(t8, l + w + 6, k.y80); } }
+          if (labelled.has(i)) { const t8 = `TP80 ${f(k.q.tp80)}`, w8 = g.measureText(t8).width + 6; g.fillStyle = 'rgba(14, 19, 26, .85)'; g.fillRect(l + w + 3, k.y80 - 10, w8, 20); g.fillStyle = '#7CFFB2'; g.fillText(t8, l + w + 6, k.y80); } }
         if (!labelled.has(i)) continue;
         const rr = k.q.stop > 0 ? k.q.tgt / k.q.stop : 0, lab = `${k.rk >= 4 ? '#4+' : '#' + k.rk} R:R ${rr.toFixed(2)} · T ${f(k.q.tgt)} · S ${f(-k.q.stop)} · TP80 ${f(k.q.tp80 || 0)} · ≤8 ~${Math.round(k.q.m8)}m ≤7 ~${Math.round(k.q.m7)}m`;
-        const tw = g.measureText(lab).width + 8, top = Math.min(k.yt, k.ys), lx = Math.max(2, Math.min(ms.width - tw - 2, l)), ly = Math.max(2, top - 16);
-        g.fillStyle = 'rgba(14, 19, 26, .9)'; g.fillRect(lx, ly, tw, 14); g.fillStyle = '#FFD600'; g.fillText(lab, lx + 4, ly + 7);
+        const tw = g.measureText(lab).width + 8, top = Math.min(k.yt, k.ys), lx = Math.max(2, Math.min(ms.width - tw - 2, l)), ly = Math.max(2, top - 23);
+        g.fillStyle = 'rgba(14, 19, 26, .9)'; g.fillRect(lx, ly, tw, 20); g.fillStyle = '#FFD600'; g.fillText(lab, lx + 4, ly + 10);
       }
     });
   }
