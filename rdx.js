@@ -340,8 +340,13 @@ class Stars {
       if (R.rev[j]) put(R.rev[j] > 0, '✕', R.rev[j] > 0 ? '#3FBF7F' : '#E8604C', 28);   // (bigger: owner 05/12/2026; no weakening dots)
       if (R.star[j]) { put(R.star[j] > 0, '★', STAR[R.star[j]], 26);   // (bigger: owner 05/12/2026, "the stars are quite small")
         const rk = R.rank[j]; if (rk >= 1) { const up = R.star[j] > 0, y = up ? below - 26 / 2 - 2 : above + 26 / 2 + 2; out.push([x + 13, y + (up ? 8 : -8), rk >= 4 ? '4+' : String(rk), '#e8eef6', 11]);
+          // the risk / reward suggestion from the entry (owner 05/12/2026: "draw the risk reward recommendation from the point of entry instead of
+          // the callouts"): to the next star or 45 candles on, whichever is sooner
           const q = R.rankStats[Math.min(4, rk)];
-          if (q && q.n >= 3) this.calls.push({ x, y: up ? below + 4 : above - 4, up, rk, q }); } }
+          if (q && q.n >= 3) { let e = j + 1; while (e < R.N - 1 && e < j + 45 && !R.star[e]) e++;
+            const x2 = ts.logicalToCoordinate(e), sd = R.star[j], p0 = R.c[j];
+            const ye = c.candles.priceToCoordinate(p0), yt = c.candles.priceToCoordinate(p0 + sd * q.tgt), ys = c.candles.priceToCoordinate(p0 - sd * q.stop);
+            if (x2 !== null && ye !== null && yt !== null && ys !== null) this.calls.push({ x, x2, ye, yt, ys, rk, q }); } } }
     }
     this.pts = out;
   }
@@ -349,18 +354,22 @@ class Stars {
     target.useMediaCoordinateSpace(({ context: g, mediaSize: ms }) => {
       g.textAlign = 'center'; g.textBaseline = 'middle';
       for (const [x, y, glyph, color, size] of this.pts) { g.font = `bold ${size}px sans-serif`; g.strokeStyle = '#0a0d12'; g.lineWidth = 4; g.strokeText(glyph, x, y); g.fillStyle = color; g.fillText(glyph, x, y); }
-      // the callouts: this order's 5-day MFE / MAE and the suggested target / stop; one at a time where they would overlap
+      // the risk / reward suggestion from each numbered star's entry: green to the order's target, red to its stop, the label above
       const c = this.col, f = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(c.dig >= 2 ? 1 : c.dig);
       g.font = '600 10.5px "IBM Plex Mono", monospace'; g.textAlign = 'left'; g.textBaseline = 'middle';
-      let lastX = -1e9;
-      for (const k of (this.calls || []).slice().reverse()) {   // the newest first, so it is the one kept
-        const lab = k.rk >= 4 ? '#4+' : `#${k.rk}`, l1 = `${lab} · MFE ${f(k.q.mfe)} / MAE ${f(-k.q.mae)}`, l2 = `target ${f(k.q.tgt)} · stop ${f(-k.q.stop)}`;
-        const w = Math.max(g.measureText(l1).width, g.measureText(l2).width) + 12, h = 32;
-        if (Math.abs(k.x - lastX) < w + 6) continue; lastX = k.x;
-        const bx = Math.round(Math.max(2, Math.min(ms.width - w - 2, k.x - w / 2))), by = Math.round(Math.max(2, Math.min(ms.height - h - 2, k.up ? k.y + 22 : k.y - 22 - h)));   // kept inside the chart
-        g.strokeStyle = 'rgba(232, 238, 246, .35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(k.x, k.y); g.lineTo(k.x, k.up ? by : by + h); g.stroke();
-        g.fillStyle = 'rgba(14, 19, 26, .92)'; g.fillRect(bx, by, w, h); g.strokeStyle = k.up ? '#3FBF7F' : '#E8604C'; g.strokeRect(bx + .5, by + .5, w - 1, h - 1);
-        g.fillStyle = '#e8eef6'; g.fillText(l1, bx + 6, by + 10); g.fillStyle = '#FFD600'; g.fillText(l2, bx + 6, by + 23);
+      const calls = this.calls || [], labelled = new Set(); let lastLx = 1e9;
+      for (let i = calls.length - 1; i >= 0; i--) { if (lastLx - calls[i].x > 230) { labelled.add(i); lastLx = calls[i].x; } }   // one label per cluster: the newest
+      for (const [i, k] of calls.entries()) {
+        const l = Math.min(k.x, k.x2), w = Math.max(6, Math.abs(k.x2 - k.x));
+        g.fillStyle = 'rgba(63, 191, 127, .16)'; g.fillRect(l, Math.min(k.ye, k.yt), w, Math.abs(k.yt - k.ye));
+        g.fillStyle = 'rgba(232, 96, 76, .16)'; g.fillRect(l, Math.min(k.ye, k.ys), w, Math.abs(k.ys - k.ye));
+        g.lineWidth = 1.5; g.strokeStyle = '#3FBF7F'; g.beginPath(); g.moveTo(l, k.yt); g.lineTo(l + w, k.yt); g.stroke();
+        g.strokeStyle = '#E8604C'; g.beginPath(); g.moveTo(l, k.ys); g.lineTo(l + w, k.ys); g.stroke();
+        g.strokeStyle = 'rgba(232, 238, 246, .7)'; g.beginPath(); g.moveTo(l, k.ye); g.lineTo(l + w, k.ye); g.stroke();
+        if (!labelled.has(i)) continue;
+        const rr = k.q.stop > 0 ? k.q.tgt / k.q.stop : 0, lab = `${k.rk >= 4 ? '#4+' : '#' + k.rk} R:R ${rr.toFixed(2)} · T ${f(k.q.tgt)} · S ${f(-k.q.stop)}`;
+        const tw = g.measureText(lab).width + 8, top = Math.min(k.yt, k.ys), lx = Math.max(2, Math.min(ms.width - tw - 2, l)), ly = Math.max(2, top - 16);
+        g.fillStyle = 'rgba(14, 19, 26, .9)'; g.fillRect(lx, ly, tw, 14); g.fillStyle = '#FFD600'; g.fillText(lab, lx + 4, ly + 7);
       }
     });
   }
