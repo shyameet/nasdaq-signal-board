@@ -333,11 +333,12 @@ class Column {
     if (this.strip.requestUpdate) this.strip.requestUpdate();
     // until you scroll or zoom, both charts keep to the newest minutes (a later stream snapshot can add a day after the first draw):
     // chart 1 sets the times, chart 2 follows it
-    if (first || (full && !touched)) {
-      const o = this.other(), lead = this.key === 'c1' || !o || !o.R;
-      if (lead) { this.main.timeScale().setVisibleLogicalRange({ from: Math.max(0, R.N - 360), to: R.N + 4 }); if (o && o.R) o.follow(this, this.main.timeScale().getVisibleLogicalRange()); }
+    if (first || (full && !touched)) requestAnimationFrame(() => requestAnimationFrame(() => {   // once the chart has taken the new candles
+      if (touched && !first) return;
+      const o = this.other(), lead = this.key === 'c1' || !o || !o.R, N = this.R.N;
+      if (lead) { const r = { from: Math.max(0, N - 360), to: N + 4 }; this.main.timeScale().setVisibleLogicalRange(r); if (o && o.R) o.follow(this, r); }
       else this.follow(o, o.main.timeScale().getVisibleLogicalRange());
-    }
+    }));
     this.legend();
   }
   // the slim strip in the header (his trend tables, redrawn) and the panes' labels: the hovered minute, else the newest
