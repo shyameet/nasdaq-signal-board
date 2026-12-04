@@ -21,7 +21,7 @@
 <script src="macd.js?v=34"></script>
 <script src="engine.js?v=19"></script>
 <script src="draw.js?v=14"></script>
-<script src="rdx.js?v=27"></script>
+<script src="rdx.js?v=29"></script>
 <script src="live.js?v=5"></script>
 <style>
   .iq-lock { height: 26px; width: auto; display: block; flex: none; }
@@ -218,6 +218,16 @@
   .clock small { font-size: 10px; color: var(--muted); font-weight: 600; }
   .clock .co { font-size: 11px; color: var(--faint); margin-left: 4px; }
   body.nrec-on .maxb .kit-dot { animation: rdxpulse 1s steps(2) infinite; }
+  /* the look back in the header: each exit number's idea trades over the loaded days (owner 05/12/2026) */
+  .strip .sl { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+  .tstats { display: inline-flex; align-items: center; gap: 3px; margin-left: auto; padding-left: 8px; min-width: 0; white-space: nowrap; }
+  .tstats .fe { margin-left: 4px; font: 600 10.5px var(--font-num); color: var(--muted); } .tstats .fe .u { color: #3FBF7F; } .tstats .fe .d { color: #E8604C; }
+  .tstats .sd { font: 600 10px var(--font-num); color: var(--faint); margin-right: 2px; }
+  .tstats .st { padding: 1px 5px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--muted); cursor: pointer; font: 600 10.5px var(--font-num); }
+  .tstats .st b { font-weight: 700; } .tstats .st.u b { color: #3FBF7F; } .tstats .st.d b { color: #E8604C; }
+  .tstats .st small { font-size: 9.5px; color: var(--faint); }
+  .tstats .st:hover { border-color: var(--line-strong); color: var(--text); }
+  .tstats .st.on { border-color: #f2b33d; background: rgba(242, 179, 61, .12); color: var(--text); }
   #loading { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: var(--bg); color: var(--muted); }
   #loading[hidden] { display: none; } #loading img { width: 56px; height: 56px; }
 </style>
@@ -237,7 +247,7 @@
 <main class="board" id="board">
   <section class="col" id="c1">
     <div class="chead" id="c1-head"><button type="button" class="sym" id="c1-sym" title="Pick the symbol: a CME future, a Hyperliquid market, or a basket"><span class="sn" id="c1-symname">…</span><span class="caret">▼</span></button><span class="bl" id="c1-list"></span><span class="gauge" id="c1-gauge" title="The signal: how many of its 10 conditions agree - needle left SHORT, right LONG; glows at 9/10 (the blink), gold at 10/10 (the star)"></span><span class="note" id="c1-note"></span><span class="spacer"></span><button type="button" class="maxb" id="c1-shot" title="Screenshot of this chart (JPEG)"><svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3 6.5h3l1.5-2h5l1.5 2h3v9H3z"/><circle cx="10" cy="11" r="3"/></svg></button><button type="button" class="maxb" id="c1-rec" title="Record a video note of this chart (with your voice)"><i class="kit-dot" style="width:9px;height:9px;border-radius:50%;background:#f0555f;display:block"></i></button><button type="button" class="maxb" id="c1-max" aria-pressed="false" title="This chart alone, full width">⤢</button></div>
-    <div class="strip" id="c1-strip"></div>
+    <div class="strip" id="c1-strip"><span class="sl" id="c1-sl"></span><span class="tstats" id="c1-stats"></span></div>
     <div class="stack">
       <div class="pane main" id="c1-main"><div class="tag" id="c1-tm"></div></div>
       <div class="pane" id="c1-pa"><div class="tag mix" id="c1-ta"></div></div>
@@ -249,7 +259,7 @@
   <div class="split" id="split" title="Drag to resize the charts · double-click: 50/50"><button type="button" id="split50" title="Both charts the same width">50/50</button></div>
   <section class="col" id="c2">
     <div class="chead" id="c2-head"><button type="button" class="sym" id="c2-sym" title="Pick the symbol: a CME future, a Hyperliquid market, or a basket"><span class="sn" id="c2-symname">…</span><span class="caret">▼</span></button><span class="bl" id="c2-list"></span><span class="gauge" id="c2-gauge" title="The signal: how many of its 10 conditions agree - needle left SHORT, right LONG; glows at 9/10 (the blink), gold at 10/10 (the star)"></span><span class="note" id="c2-note"></span><span class="spacer"></span><button type="button" class="maxb" id="c2-shot" title="Screenshot of this chart (JPEG)"><svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3 6.5h3l1.5-2h5l1.5 2h3v9H3z"/><circle cx="10" cy="11" r="3"/></svg></button><button type="button" class="maxb" id="c2-rec" title="Record a video note of this chart (with your voice)"><i class="kit-dot" style="width:9px;height:9px;border-radius:50%;background:#f0555f;display:block"></i></button><button type="button" class="maxb" id="c2-max" aria-pressed="false" title="This chart alone, full width">⤢</button></div>
-    <div class="strip" id="c2-strip"></div>
+    <div class="strip" id="c2-strip"><span class="sl" id="c2-sl"></span><span class="tstats" id="c2-stats"></span></div>
     <div class="stack">
       <div class="pane main" id="c2-main"><div class="tag" id="c2-tm"></div></div>
       <div class="pane" id="c2-pa"><div class="tag mix" id="c2-ta"></div></div>

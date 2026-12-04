@@ -80,7 +80,8 @@ const READY = SIG.length - 1;
 // the idea trade (owner 05/12/2026, ideation: "after a star appears...we can draw a line for the entry and then until the speedo goes to
 // another lower number..we can continue in the trade", "lets go with 7 to exit"; house rules kept out for now): in at the star candle's
 // close, out at the first candle close where that side's count is 7 or less. Display only, not a tested rule.
-const EXIT_AT = 7;
+let EXIT_AT = (() => { try { const v = +localStorage.getItem('nsb.rdx.exit'); return v >= 4 && v <= 9 ? v : 7; } catch (e) { return 7; } })();
+const EXITS = [9, 8, 7, 6, 5];   // the header's comparison (owner 05/12/2026: "use this space to provide insights on prior data")
 const STAR = { 1: '#3FBF7F', '-1': '#E8604C' };
 const PREFIX_H = 45 * 24;          // hours of hourly candles before the 1-minute window (the 1D / 4h EMAs and EMA 601 warm up on them)
 const C = { bg: '#0a0d12', grid: '#121821', text: '#7d899b', line: '#1c2430', up: '#2bb68a', down: '#f0555f', cross: 'rgba(232, 238, 246, 0.85)', label: '#283240' };
@@ -213,12 +214,24 @@ function compute(S) {
     else if (j && s === SIG.length && R.sigS[j - 1] < SIG.length) R.star[j] = -1;
   }
   R.conds = conds;
-  // the idea trades: { i0, side, p0, i1 (null while open), p1 }
-  R.trades = []; let open = null;
-  for (let j = 0; j < N; j++) {
-    if (open) { const n = open.side > 0 ? R.sigL[j] : R.sigS[j]; if (n <= EXIT_AT) { open.i1 = j; open.p1 = R.c[j]; open = null; continue; } }
-    if (!open && R.star[j]) { open = { i0: j, side: R.star[j], p0: R.c[j], i1: null, p1: null }; R.trades.push(open); }
-  }
+  // the idea trades: { i0, side, p0, i1 (null while open), p1 } for an exit number; the drawn set is EXIT_AT's, the header compares them all
+  const tradesAt = ex => { const out = []; let open = null;
+    for (let j = 0; j < N; j++) {
+      if (open) { const n = open.side > 0 ? R.sigL[j] : R.sigS[j]; if (n <= ex) { open.i1 = j; open.p1 = R.c[j]; open = null; continue; } }
+      if (!open && R.star[j]) { open = { i0: j, side: R.star[j], p0: R.c[j], i1: null, p1: null }; out.push(open); }
+    }
+    return out; };
+  R.trades = tradesAt(EXIT_AT);
+  R.tstats = {};
+  for (const ex of EXITS) { const T = (ex === EXIT_AT ? R.trades : tradesAt(ex)).filter(t => t.i1 !== null && t.i1 < N - 1);   // closed trades only
+    const pts = T.map(t => (t.p1 - t.p0) * t.side), pct = T.map(t => (t.p1 - t.p0) * t.side / t.p0 * 100);
+    // MFE / MAE (owner 05/12/2026: "or even mfe mae"): the furthest each trade went its way and against it, from the entry close to the exit
+    const fe = T.map(t => { let up = 0, dn = 0; for (let j = t.i0 + 1; j <= t.i1; j++) { const a = t.side > 0 ? R.h[j] - t.p0 : t.p0 - R.l[j], b = t.side > 0 ? t.p0 - R.l[j] : R.h[j] - t.p0; if (a > up) up = a; if (b > dn) dn = b; } return [up, dn]; });
+    R.tstats[ex] = { n: T.length, wins: pts.filter(x => x > 0).length, pts: pts.reduce((a, b) => a + b, 0), pct: pct.reduce((a, b) => a + b, 0),
+      best: pts.length ? Math.max(...pts) : 0, worst: pts.length ? Math.min(...pts) : 0, mins: T.length ? T.reduce((a, t) => a + (R.t[t.i1] - R.t[t.i0]) / MIN, 0) / T.length : 0,
+      mfe: fe.length ? fe.reduce((a, x) => a + x[0], 0) / fe.length : 0, mae: fe.length ? fe.reduce((a, x) => a + x[1], 0) / fe.length : 0,
+      mfeMed: fe.length ? fe.map(x => x[0]).sort((a, b) => a - b)[fe.length >> 1] : 0, maeMed: fe.length ? fe.map(x => x[1]).sort((a, b) => a - b)[fe.length >> 1] : 0 }; }
+  R.days = new Set(Array.from(R.t, x => NsbCme.dayNo(x))).size;
   // each CME day's Globex open (18:00 ET): the open of its first minute, for days that start inside the loaded minutes
   R.gx = new Float64Array(N).fill(NaN);
   for (let j = 0, k0 = 0; j < N; j++) {
@@ -608,9 +621,30 @@ class Column {
     el.querySelector('.gt').textContent = n === all ? `★ ${side} ${n}/${all}` : `${side} ${n}/${all}`;
     el.classList.toggle('rdy', n === READY); el.classList.toggle('full', n === all);
   }
+  // the header's look back (owner 05/12/2026): each exit number's idea trades over the loaded days - total points and win %, the one drawn
+  // highlighted; a click picks the exit the chart draws (both charts, kept in this browser)
+  stats() {
+    const el = $(`${this.key}-stats`), R = this.R; if (!el || !R || !R.tstats) return;
+    const f = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(this.dig >= 2 ? 1 : this.dig);
+    const key = EXITS.map(ex => { const q = R.tstats[ex]; return [ex, q.n, q.wins, q.pts.toFixed(4)].join(); }).join('|') + EXIT_AT;
+    if (key === this._statsKey) return; this._statsKey = key;
+    el.innerHTML = `<span class="sd">${R.days}d · exit</span>` + EXITS.map(ex => { const q = R.tstats[ex], w = q.n ? Math.round(q.wins / q.n * 100) : 0;
+      const tip = `Exit when the count falls to ${ex} or less (entry at each star), last ${R.days} days of this chart:
+${q.n} trades · ${q.wins} won (${w}%)
+` +
+        `total ${f(q.pts)} pts (${q.pct >= 0 ? '+' : '−'}${Math.abs(q.pct).toFixed(2)}%) · average ${q.n ? f(q.pts / q.n) : '–'} · ${Math.round(q.mins)} min on average
+` +
+        `best ${f(q.best)} · worst ${f(q.worst)}
+MFE (furthest in its favour) average ${f(q.mfe)}, middle ${f(q.mfeMed)}
+MAE (furthest against) average ${f(-q.mae)}, middle ${f(-q.maeMed)}
+Before costs. Click to draw this exit on the charts.`;
+      return `<button type="button" class="st${ex === EXIT_AT ? ' on' : ''}${q.pts >= 0 ? ' u' : ' d'}" data-ex="${ex}" title="${tip}">≤${ex} <b>${f(q.pts)}</b> <small>${w}%</small></button>`; }).join('') +
+      (() => { const q = R.tstats[EXIT_AT]; return `<span class="fe" title="The drawn exit (≤${EXIT_AT}): on average each trade went ${f(q.mfe)} its way (MFE) and ${f(-q.mae)} against it (MAE) before its exit">MFE <b class="u">${f(q.mfe)}</b> MAE <b class="d">${f(-q.mae)}</b></span>`; })();
+  }
   // the slim strip in the header (his trend tables, redrawn) and the panes' labels: the hovered minute, else the newest
   legend() {
     const R = this.R; if (!R || !R.N) return;
+    this.stats();
     const j = this.hover !== null && this.hover < R.N ? this.hover : R.N - 1, js = Math.min(j, R.N - 1 - (this.forming && j === R.N - 1 ? 1 : 0));
     const fx = (v, d) => ok(v) ? (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(d) : '–';
     const dot = v => v === 1 ? '<i class="u">▲</i>' : v === -1 ? '<i class="d">▼</i>' : '<i class="z">•</i>';
@@ -621,7 +655,7 @@ class Column {
     const d0 = R.c[R.t.length ? (() => { let k = j; const dn = NsbCme.dayNo(R.t[j]); while (k > 0 && NsbCme.dayNo(R.t[k - 1]) === dn) k--; return k; })() : 0];
     const chg = (R.c[j] / d0 - 1) * 100;
     const ti = R.tint[js];
-    $(`${this.key}-strip`).innerHTML =
+    $(`${this.key}-sl`).innerHTML =
       `<span class="px num">${px}</span><span class="num ${chg >= 0 ? 'up' : 'down'}">${fx(chg, 2)}%</span>` +
       `<span class="sep"></span>` +   // (the ALL LONG / NO TREND chip came off: owner 05/12/2026)
       // (MAX / MID, S1 / S2, the signal count and the PBR status came off: owner 05/12/2026)
@@ -897,6 +931,9 @@ async function start() {
   NsbDraw.setup({ key: 'nsb.rdx.draw', extra: true, when: ms => { const z = zp(ms); return `${z.wd} ${z.d} ${MON[z.mo]} ${z.hh}:${z.mm}`; } });
   cols.c1 = new Column('c1'); cols.c2 = new Column('c2');
   $('shotAll').addEventListener('click', shotBoth);
+  for (const k of ['c1', 'c2']) $(`${k}-stats`).addEventListener('click', e => { const b = e.target.closest('[data-ex]'); if (!b) return;
+    EXIT_AT = +b.dataset.ex; try { localStorage.setItem('nsb.rdx.exit', String(EXIT_AT)); } catch (x) {}
+    for (const c of Object.values(cols)) { c.full = true; c._statsKey = ''; c.tick(); } });
   // the divider (owner 05/12/2026: "a proper chart separater and also the ability to increase the size of one chart and ... back to
   // 50/50"): drag between 15% and 85%, double-click or 50/50 to split evenly; kept in this browser
   const board = $('board'), split = $('split');
