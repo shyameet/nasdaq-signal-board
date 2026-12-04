@@ -335,6 +335,22 @@ class OpenLines {
   }
 }
 
+// a light chime (owner 05/12/2026: "dont know if a light chime can go with it without annoying me"): one soft note when a blink has
+// held for 5 s, a gentle two-note chime when a star lands at the close; at most one per chart a minute; the top bar's bell turns it
+// on / off (kept in this browser). Made by the browser (no sound files); it can only sound after a first click on the page.
+const CHIME = { on: (() => { try { return localStorage.getItem('nsb.rdx.chime') !== '0'; } catch (e) { return true; } })(), ac: null };
+function chime(kind) {
+  if (!CHIME.on) return;
+  try {
+    const ac = CHIME.ac || (CHIME.ac = new AudioContext()); if (ac.state === 'suspended') ac.resume();
+    const note = (f, at, dur, vol) => { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at;
+      o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + 0.05); };
+    if (kind === 'star') { note(659, 0, 0.9, 0.07); note(988, 0.16, 1.1, 0.06); } else note(880, 0, 0.6, 0.045);
+  } catch (e) { /* no sound here: fine */ }
+}
+document.addEventListener('pointerdown', () => { if (CHIME.ac && CHIME.ac.state === 'suspended') CHIME.ac.resume(); }, { capture: true });
+
 const cols = {};
 let syncing = false, touched = false;   // touched: you scrolled or zoomed a chart
 class Column {
@@ -352,6 +368,7 @@ class Column {
     // (the Set 1 / Set 2 / PBR rows along the price chart's foot came off: owner 05/12/2026, "remove the strip rows too")
     this.stars = new Stars(this); this.candles.attachPrimitive(this.stars);
     this.gxl = new OpenLines(this); this.candles.attachPrimitive(this.gxl);
+    this.born = Date.now();
     this.blink = document.createElement('div'); this.blink.className = 'blink'; this.blink.hidden = true; $(`${key}-main`).appendChild(this.blink);
     this.main.timeScale().subscribeVisibleLogicalRangeChange(() => this.placeBlink());
     const fmt = { type: 'price', precision: 2, minMove: 0.01 };
@@ -491,6 +508,9 @@ class Column {
     this.placeBlink();
     // until you scroll or zoom, both charts keep to the newest minutes (a later stream snapshot can add a day after the first draw):
     // chart 1 sets the times, chart 2 follows it
+    { const k = R.N - 1 - (forming ? 1 : 0), t = R.t[k];   // a star on the candle that just closed: the chime (not on loading, not twice)
+      if (k >= 0 && R.star[k] && t !== this.starT && Date.now() - this.born > 15000 && Date.now() - t < 3 * MIN && Date.now() - (this.lastChime || 0) > 20000) { chime('star'); this.lastChime = Date.now(); }
+      if (k >= 0 && R.star[k]) this.starT = t; }
     if (first || (full && !touched)) requestAnimationFrame(() => requestAnimationFrame(() => {   // once the chart has taken the new candles
       if (touched && !first) return;
       const o = this.other(), lead = this.key === 'c1' || !o || !o.R, N = this.R.N;
@@ -503,6 +523,10 @@ class Column {
   placeBlink() {
     const R = this.R, b = this.blink; if (!R || !R.N) { b.hidden = true; return; }
     const j = R.N - 1, side = R.sigL[j] === READY ? 1 : R.sigS[j] === READY ? -1 : 0;
+    // the chime: once the blink has held 5 s (not the in-minute flicker), at most once a minute per chart
+    const now = Date.now();
+    if (side && side === this.blinkSide) { if (!this.blinkChimed && now - this.blinkT > 5000 && now - (this.lastChime || 0) > 60000 && now - this.born > 15000) { chime('ready'); this.blinkChimed = true; this.lastChime = now; } }
+    else { this.blinkSide = side; this.blinkT = now; this.blinkChimed = false; }
     const x = side ? this.main.timeScale().logicalToCoordinate(j) : null, y = side ? this.candles.priceToCoordinate(R.c[j]) : null;
     if (x === null || y === null) { b.hidden = true; return; }
     b.hidden = false; b.className = 'blink ' + (side > 0 ? 'u' : 'd');
@@ -801,6 +825,10 @@ async function start() {
   tzSeg.addEventListener('click', e => { const z = e.target.dataset.tz; if (!z || z === TZ) return; TZ = z; try { localStorage.setItem('nsb.rdx.tz', z); } catch (x) {}
     tzPaint(); for (const c of Object.values(cols)) for (const ch of [c.main, ...c.panes]) { const o = chartOpts(true, true); ch.applyOptions({ timeScale: { tickMarkFormatter: o.timeScale.tickMarkFormatter }, localization: o.localization }); } });
   tzPaint();
+  const bell = $('chimeBtn'), bellPaint = () => { bell.setAttribute('aria-pressed', String(CHIME.on)); bell.textContent = CHIME.on ? '🔔' : '🔕';
+    bell.title = CHIME.on ? 'Chime on: a soft note when a signal blink holds, a chime on a star - click to mute' : 'Chime off - click to hear a soft note on a held blink and a chime on a star'; };
+  bell.addEventListener('click', () => { CHIME.on = !CHIME.on; try { localStorage.setItem('nsb.rdx.chime', CHIME.on ? '1' : '0'); } catch (e) {} bellPaint(); if (CHIME.on) chime('star'); });
+  bellPaint();
   // a live 24-hour clock and the date beside the switch (owner 05/12/2026: "put an actual 24hr clock along with the clock switches",
   // "and date"): the chosen zone large, the other one small
   const fmtOf = tz => new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZone: tz });
