@@ -77,6 +77,10 @@ const SIG = [
   { name: 'net vs 3m avg', v: (R, j) => R.nc[j] - R.slot[3].v[j] }, { name: 'net vs 9m avg', v: (R, j) => R.nc[j] - R.slot[9].v[j] },
   { name: 'MACD 2m', v: (R, j) => R.macd[2][j] }, { name: 'MACD 1m', v: (R, j) => R.macd[1][j] }].map(c => ({ ...c, v: (R, j) => { const x = c.v(R, j); return ok(x) ? Math.sign(x) : 0; } }));
 const READY = SIG.length - 1;
+// the idea trade (owner 05/12/2026, ideation: "after a star appears...we can draw a line for the entry and then until the speedo goes to
+// another lower number..we can continue in the trade", "lets go with 7 to exit"; house rules kept out for now): in at the star candle's
+// close, out at the first candle close where that side's count is 7 or less. Display only, not a tested rule.
+const EXIT_AT = 7;
 const STAR = { 1: '#3FBF7F', '-1': '#E8604C' };
 const PREFIX_H = 45 * 24;          // hours of hourly candles before the 1-minute window (the 1D / 4h EMAs and EMA 601 warm up on them)
 const C = { bg: '#0a0d12', grid: '#121821', text: '#7d899b', line: '#1c2430', up: '#2bb68a', down: '#f0555f', cross: 'rgba(232, 238, 246, 0.85)', label: '#283240' };
@@ -209,6 +213,12 @@ function compute(S) {
     else if (j && s === SIG.length && R.sigS[j - 1] < SIG.length) R.star[j] = -1;
   }
   R.conds = conds;
+  // the idea trades: { i0, side, p0, i1 (null while open), p1 }
+  R.trades = []; let open = null;
+  for (let j = 0; j < N; j++) {
+    if (open) { const n = open.side > 0 ? R.sigL[j] : R.sigS[j]; if (n <= EXIT_AT) { open.i1 = j; open.p1 = R.c[j]; open = null; continue; } }
+    if (!open && R.star[j]) { open = { i0: j, side: R.star[j], p0: R.c[j], i1: null, p1: null }; R.trades.push(open); }
+  }
   // each CME day's Globex open (18:00 ET): the open of its first minute, for days that start inside the loaded minutes
   R.gx = new Float64Array(N).fill(NaN);
   for (let j = 0, k0 = 0; j < N; j++) {
@@ -354,6 +364,44 @@ function chime(kind) {
 }
 document.addEventListener('pointerdown', () => { if (CHIME.ac && CHIME.ac.state === 'suspended') CHIME.ac.resume(); }, { capture: true });
 
+// the idea trades on the price chart: a dashed entry line from the star to the exit (or to now while open), the exit mark and the result
+class TradeLines {
+  constructor(col) { this.col = col; this.items = []; this.views = [{ zOrder: () => 'top', renderer: () => ({ draw: t => this.render(t) }) }]; }
+  attached({ requestUpdate }) { this.requestUpdate = requestUpdate; }
+  detached() { this.requestUpdate = null; }
+  paneViews() { return this.views; }
+  updateAllViews() {
+    const c = this.col, R = c.R, out = []; this.items = out; if (!R || !R.trades) return;
+    const ts = c.main.timeScale(), r = ts.getVisibleLogicalRange(); if (!r) return;
+    for (const t of R.trades) {
+      if (!c.closed(t.i0)) continue;   // the star itself only at its close
+      const done = t.i1 !== null && c.closed(t.i1), i1 = done ? t.i1 : R.N - 1;
+      if (i1 < r.from - 2 || t.i0 > r.to + 2) continue;
+      const x0 = ts.logicalToCoordinate(t.i0), x1 = ts.logicalToCoordinate(i1), y = c.candles.priceToCoordinate(t.p0);
+      if (x0 === null || x1 === null || y === null) continue;
+      const px = done ? t.p1 : R.c[R.N - 1], pts = (px - t.p0) * t.side, pct = pts / t.p0 * 100, mins = Math.round((R.t[i1] - R.t[t.i0]) / MIN);
+      out.push({ x0, x1, y, ye: c.candles.priceToCoordinate(px), side: t.side, done, pts, pct, mins });
+    }
+  }
+  render(target) {
+    const c = this.col;
+    target.useMediaCoordinateSpace(({ context: g }) => {
+      for (const it of this.items) {
+        const col = it.side > 0 ? '#3FBF7F' : '#E8604C', good = it.pts >= 0;
+        g.strokeStyle = col; g.lineWidth = 2; g.setLineDash([6, 4]); g.beginPath(); g.moveTo(it.x0, it.y); g.lineTo(it.x1, it.y); g.stroke(); g.setLineDash([]);
+        if (it.ye !== null) { g.strokeStyle = good ? 'rgba(63, 191, 127, .55)' : 'rgba(232, 96, 76, .55)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(it.x1, it.y); g.lineTo(it.x1, it.ye); g.stroke(); }
+        if (it.done && it.ye !== null) {   // the exit: a diamond at the exit close
+          g.fillStyle = '#e8eef6'; g.strokeStyle = '#0a0d12'; g.lineWidth = 2; g.beginPath(); g.moveTo(it.x1, it.ye - 7); g.lineTo(it.x1 + 7, it.ye); g.lineTo(it.x1, it.ye + 7); g.lineTo(it.x1 - 7, it.ye); g.closePath(); g.stroke(); g.fill();
+        }
+        const txt = `${it.done ? '' : 'LIVE '}${it.pts >= 0 ? '+' : '−'}${Math.abs(it.pts).toFixed(c.dig)} (${it.pct >= 0 ? '+' : '−'}${Math.abs(it.pct).toFixed(2)}%) · ${it.mins}m`;
+        g.font = '600 11px "IBM Plex Mono", monospace'; const w = g.measureText(txt).width + 10, lx = it.x1 + 8, ly = (it.ye !== null ? it.ye : it.y) - 9;
+        g.fillStyle = good ? 'rgba(20, 60, 45, .92)' : 'rgba(70, 25, 25, .92)'; g.fillRect(lx, ly, w, 18);
+        g.fillStyle = good ? '#7ee2b0' : '#ff9b8f'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillText(txt, lx + 5, ly + 9);
+      }
+    });
+  }
+}
+
 const cols = {};
 let syncing = false, touched = false;   // touched: you scrolled or zoomed a chart
 class Column {
@@ -371,6 +419,7 @@ class Column {
     // (the Set 1 / Set 2 / PBR rows along the price chart's foot came off: owner 05/12/2026, "remove the strip rows too")
     this.stars = new Stars(this); this.candles.attachPrimitive(this.stars);
     this.gxl = new OpenLines(this); this.candles.attachPrimitive(this.gxl);
+    this.trl = new TradeLines(this); this.candles.attachPrimitive(this.trl);
     this.born = Date.now();
     this.blink = document.createElement('div'); this.blink.className = 'blink'; this.blink.hidden = true; $(`${key}-main`).appendChild(this.blink);
     this.main.timeScale().subscribeVisibleLogicalRangeChange(() => this.placeBlink());
@@ -512,6 +561,7 @@ class Column {
     this.drawnN = R.N; this.drawnT0 = R.t[0];
     if (this.stars.requestUpdate) this.stars.requestUpdate();
     if (this.gxl.requestUpdate) this.gxl.requestUpdate();
+    if (this.trl.requestUpdate) this.trl.requestUpdate();
     if (this.level) this.level();
     NsbDraw.redraw();
     this.placeBlink();
