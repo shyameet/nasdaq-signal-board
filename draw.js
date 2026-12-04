@@ -12,7 +12,7 @@
 // active() (false: shows the drawings but can't draw, like the small tiles), days (where its days begin, as the page's
 // day lines: 'cme', ms after 00:00 UTC, or t -> the day's number; none: the viewer's midnight: a cross's horizontal line
 // stays on its own day, owner 5/11/2026) }.
-// (05/12/2026, the RDX tab only - setup({ extra: true }): a trend line, a rectangle and a text note, each kept on the chart it was drawn on;
+// (05/12/2026, every page since the owner's "on every chart" - setup({ extra: false }) leaves them out): a trend line, a rectangle and a text note, each kept on the chart it was drawn on;
 // a note's text is typed in a small box where it is placed, double-click a note to change it; every other page is unchanged)
 (function () {
   const TWO = ['measure', 'trend', 'rect'];   // the two-point drawings: own chart, a corner each end
@@ -551,7 +551,7 @@
 
   window.NsbDraw = {
     setup({ key, when, extra }) {
-      S.key = key; if (when) S.when = when; S.extra = !!extra;
+      S.key = key; if (when) S.when = when; S.extra = extra !== false;   // (05/12/2026: trend line, rectangle and note on every page - owner: "add the drawing tools ... on every chart")
       load();
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
     },
