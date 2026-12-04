@@ -238,6 +238,40 @@ function compute(S) {
     if (j === 0 || NsbCme.dayNo(R.t[j]) !== NsbCme.dayNo(R.t[j - 1])) k0 = R.t[j] - NsbCme.day0(R.t[j]) < 5 * MIN ? j : -1;
     if (k0 >= 0) R.gx[j] = R.o[k0];
   }
+  // CONTEXT TRADES (owner 05/12/2026: "apply ur analytics in only plotting the trades that fit ur rules on the mnq chart"). The lab's
+  // context study (notes/rdx_stars/RDX_STAR_CONTEXT_2026-12-05.md: chosen on 2025, held up on 2026 for MNQ only): a star counts when 5 of
+  // these 6 are with it - price on its side of the Globex open; the PBR 3m average on its side of 0; Magic EMA 8 and EMA 21 in its colour
+  // (green long / red short); price on its side of the 5m EMA 601; price not within 20% of the day's extreme (its low for a short, high
+  // for a long). Trade: the star's close, one at a time, no entry 15:30-18:00 ET; stop 0.12 x the last 10 CME days' average range; out at
+  // the first close with that side's count <= 7, at 15:35 ET, or at the stop. No target (targets cut the winners).
+  R.ctx = null;
+  if (S.sym === 'MNQ') {
+    const dn = Int32Array.from(R.t, x => NsbCme.dayNo(x)), rngOf = new Map();
+    for (let i = 0; i < t.length; i++) { const d = NsbCme.dayNo(t[i]), q = rngOf.get(d); if (q) { if (S.h[i] > q[0]) q[0] = S.h[i]; if (S.l[i] < q[1]) q[1] = S.l[i]; } else rngOf.set(d, [S.h[i], S.l[i]]); }
+    const dlist = [...rngOf.keys()].sort((a, b) => a - b), r10 = new Map();
+    dlist.forEach((d, k) => { if (k >= 10) { let sm = 0; for (let q = k - 10; q < k; q++) { const r = rngOf.get(dlist[q]); sm += r[0] - r[1]; } r10.set(d, sm / 10); } });
+    const e601 = e5.v.subarray(n1), dh = new Float64Array(N), dl = new Float64Array(N), go = new Float64Array(N);
+    for (let j = 0; j < N; j++) { const nd = j === 0 || dn[j] !== dn[j - 1];
+      go[j] = nd ? R.o[j] : go[j - 1]; dh[j] = nd ? R.h[j] : Math.max(dh[j - 1], R.h[j]); dl[j] = nd ? R.l[j] : Math.min(dl[j - 1], R.l[j]); }
+    const s3 = R.slot[3].v, score = new Int8Array(N).fill(-1), tr = []; let busy = -1;
+    for (let j = 1; j < N; j++) {
+      const sd = R.star[j]; if (!sd) continue;
+      const p = R.c[j], gx = ok(R.gx[j]) ? R.gx[j] : go[j], ext = dh[j] > dl[j] ? (sd > 0 ? dh[j] - p : p - dl[j]) / (dh[j] - dl[j]) : 0;
+      const fl = [(p - gx) * sd > 0, s3[j] * sd > 0, R.ma1c[j] === (sd > 0 ? MAGIC.up : MAGIC.down), R.ma2c[j] === (sd > 0 ? MAGIC.up : MAGIC.down),
+                  (p - e601[j]) * sd > 0, ext > 0.2];
+      score[j] = fl.filter(Boolean).length;
+      const rr = r10.get(dn[j]), since = R.t[j] - NsbCme.day0(R.t[j]);
+      if (score[j] < 5 || j <= busy || !rr || since >= 21.5 * HOUR) continue;
+      const stop = 0.12 * rr, sp = p - sd * stop, T = { i0: j, side: sd, p0: p, stop: sp, score: score[j], flags: fl, i1: null, p1: null, why: '' };
+      for (let k = j + 1; k < N; k++) {
+        if ((sd > 0 ? R.l[k] <= sp : R.h[k] >= sp)) { T.i1 = k; T.p1 = sp; T.why = 'stop'; break; }
+        if ((sd > 0 ? R.sigL[k] : R.sigS[k]) <= EXIT_AT) { T.i1 = k; T.p1 = R.c[k]; T.why = '≤7'; break; }
+        if (dn[k] !== dn[j] || R.t[k] - NsbCme.day0(R.t[k]) >= 21.5 * HOUR + 5 * MIN) { T.i1 = k; T.p1 = R.c[k]; T.why = '15:35'; break; }
+      }
+      tr.push(T); busy = T.i1 === null ? N : T.i1;
+    }
+    R.ctx = { score, trades: tr };
+  }
   // REVERSAL (owner 05/12/2026: "if the 9m macd and the 9m wave flip to one side.. that is a reversal ... remove the pbr definition"):
   // both above 0 = up side, both below = down side; a mark at the minute the pair lands on the other side from the last one
   let side = 0;
@@ -346,15 +380,16 @@ class Stars {
   updateAllViews() {
     const c = this.col, R = c.R, out = []; this.calls = []; if (!R) { this.pts = out; return; }
     const ts = c.main.timeScale(), r = ts.getVisibleLogicalRange(); if (!r) { this.pts = out; return; }
+    const taken = R.ctx ? new Set(R.ctx.trades.map(x => x.i0)) : null;   // MNQ: only the context trades' stars (owner 05/12/2026)
     for (let j = Math.max(0, Math.floor(r.from)); j <= Math.min(R.N - 1, Math.ceil(r.to)); j++) {
-      if (!c.closed(j) || !(R.star[j] || R.rev[j])) continue;
+      if (!c.closed(j) || !((R.star[j] && (!taken || taken.has(j))) || R.rev[j])) continue;
       const x = ts.logicalToCoordinate(j); if (x === null) continue;
       const lo = c.candles.priceToCoordinate(R.l[j]), hi = c.candles.priceToCoordinate(R.h[j]); if (lo === null || hi === null) continue;
       let below = lo + 10, above = hi - 10;   // marks stack away from the candle: below it for the up side, above for the down side
       const put = (up, glyph, color, size) => { const y = up ? below + size / 2 : above - size / 2; if (up) below += size + 2; else above -= size + 2; out.push([x, y, glyph, color, size]); };
       if (R.rev[j]) put(R.rev[j] > 0, '✕', R.rev[j] > 0 ? '#3FBF7F' : '#E8604C', 28);   // (bigger: owner 05/12/2026; no weakening dots)
-      if (R.star[j]) { put(R.star[j] > 0, '★', STAR[R.star[j]], 26);   // (bigger: owner 05/12/2026, "the stars are quite small")
-        const rk = R.rank[j]; if (rk >= 1) { const up = R.star[j] > 0, y = up ? below - 26 / 2 - 2 : above + 26 / 2 + 2; out.push([x + 19, y + (up ? 9 : -9), rk >= 4 ? '4+' : String(rk), '#e8eef6', 19]);   // (bigger: owner 05/12/2026)
+      if (R.star[j] && (!taken || taken.has(j))) { put(R.star[j] > 0, '★', STAR[R.star[j]], 26);   // (bigger: owner 05/12/2026, "the stars are quite small")
+        const rk = R.rank[j]; if (rk >= 1 && !taken) { const up = R.star[j] > 0, y = up ? below - 26 / 2 - 2 : above + 26 / 2 + 2; out.push([x + 19, y + (up ? 9 : -9), rk >= 4 ? '4+' : String(rk), '#e8eef6', 19]);   // (bigger: owner 05/12/2026)
           // the risk / reward suggestion from the entry (owner 05/12/2026: "draw the risk reward recommendation from the point of entry instead of
           // the callouts"): to the next star or 45 candles on, whichever is sooner
           const q = R.rankStats[Math.min(4, rk)];
@@ -449,6 +484,45 @@ function chime(kind) {
 }
 document.addEventListener('pointerdown', () => { if (CHIME.ac && CHIME.ac.state === 'suspended') CHIME.ac.resume(); }, { capture: true });
 
+// the context trades on MNQ (owner 05/12/2026): the entry line from the star to the exit, the stop shaded red, the exit dot and the result
+class CtxTrades {
+  constructor(col) { this.col = col; this.items = []; this.views = [{ zOrder: () => 'top', renderer: () => ({ draw: t => this.render(t) }) }]; }
+  attached({ requestUpdate }) { this.requestUpdate = requestUpdate; }
+  detached() { this.requestUpdate = null; }
+  paneViews() { return this.views; }
+  updateAllViews() {
+    const c = this.col, R = c.R, out = []; this.items = out; if (!R || !R.ctx) return;
+    const ts = c.main.timeScale(), r = ts.getVisibleLogicalRange(); if (!r) return;
+    for (const T of R.ctx.trades) {
+      if (!c.closed(T.i0)) continue;
+      const done = T.i1 !== null && c.closed(T.i1), i1 = done ? T.i1 : R.N - 1;
+      if (i1 < r.from - 2 || T.i0 > r.to + 2) continue;
+      const x0 = ts.logicalToCoordinate(T.i0), x1 = ts.logicalToCoordinate(i1), y = c.candles.priceToCoordinate(T.p0), ys = c.candles.priceToCoordinate(T.stop);
+      if (x0 === null || x1 === null || y === null || ys === null) continue;
+      const px = done ? T.p1 : R.c[R.N - 1], pts = (px - T.p0) * T.side;
+      out.push({ x0, x1, y, ys, ye: c.candles.priceToCoordinate(px), done, pts, usd: pts * 2, mins: Math.round((R.t[i1] - R.t[T.i0]) / MIN), why: T.why, score: T.score });
+    }
+  }
+  render(target) {
+    target.useMediaCoordinateSpace(({ context: g }) => {
+      for (const it of this.items) {
+        const w = Math.max(4, it.x1 - it.x0), good = it.pts >= 0;
+        g.fillStyle = 'rgba(232, 96, 76, .14)'; g.fillRect(it.x0, Math.min(it.y, it.ys), w, Math.abs(it.ys - it.y));
+        g.strokeStyle = '#E8604C'; g.lineWidth = 1.5; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(it.x0, it.ys); g.lineTo(it.x0 + w, it.ys); g.stroke();
+        g.strokeStyle = '#e8eef6'; g.setLineDash([6, 4]); g.lineWidth = 2; g.beginPath(); g.moveTo(it.x0, it.y); g.lineTo(it.x0 + w, it.y); g.stroke(); g.setLineDash([]);
+        if (it.ye !== null) {
+          g.strokeStyle = good ? '#3FBF7F' : '#E8604C'; g.lineWidth = 2; g.beginPath(); g.moveTo(it.x0 + w, it.y); g.lineTo(it.x0 + w, it.ye); g.stroke();
+          g.fillStyle = good ? '#3FBF7F' : '#E8604C'; g.beginPath(); g.arc(it.x0 + w, it.ye, 5, 0, 7); g.fill();
+        }
+        const txt = `${it.done ? '' : 'LIVE '}${it.pts >= 0 ? '+' : '−'}${Math.abs(it.pts).toFixed(2)} pts · ${it.usd >= 0 ? '+' : '−'}$${Math.abs(it.usd).toFixed(0)} · ${it.mins}m${it.done ? ' · ' + it.why : ''} · ctx ${it.score}/6`;
+        g.font = '600 13px "IBM Plex Mono", monospace'; const tw = g.measureText(txt).width + 10, lx = it.x0 + w + 8, ly = (it.ye !== null ? it.ye : it.y) - 10;
+        g.fillStyle = good ? 'rgba(20, 60, 45, .92)' : 'rgba(70, 25, 25, .92)'; g.fillRect(lx, ly, tw, 20);
+        g.fillStyle = good ? '#7ee2b0' : '#ff9b8f'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillText(txt, lx + 5, ly + 10);
+      }
+    });
+  }
+}
+
 // the idea trades on the price chart: a dashed entry line from the star to the exit (or to now while open), the exit mark and the result
 class TradeLines {
   constructor(col) { this.col = col; this.items = []; this.views = [{ zOrder: () => 'top', renderer: () => ({ draw: t => this.render(t) }) }]; }
@@ -503,6 +577,7 @@ class Column {
     this.candles.attachPrimitive(new DayLines(() => this.main, () => this.dayBars(), 30, 'cme'));
     // (the Set 1 / Set 2 / PBR rows along the price chart's foot came off: owner 05/12/2026, "remove the strip rows too")
     this.stars = new Stars(this); this.candles.attachPrimitive(this.stars);
+    this.ctxt = new CtxTrades(this); this.candles.attachPrimitive(this.ctxt);
     this.gxl = new OpenLines(this); this.candles.attachPrimitive(this.gxl);
     // (the idea trade's entry lines, exit diamonds and results came off: owner 05/12/2026, "remove the exit info from the charts and all exit data")
     this.born = Date.now();
@@ -699,7 +774,9 @@ class Column {
     const f = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(this.dig >= 2 ? 1 : this.dig);
     const key = EXITS.map(ex => { const q = R.tstats[ex]; return [ex, q.n, q.wins, q.pts.toFixed(4)].join(); }).join('|') + EXIT_AT + JSON.stringify(R.rankStats) + (R.trades.length ? R.trades[R.trades.length - 1].i1 : '');
     if (key === this._statsKey) return; this._statsKey = key;
-    el.innerHTML = `<span class="sd">${R.days}d</span>` +   // (the exit chips and the exit's MFE / MAE came off: owner 05/12/2026)
+    const cx = R.ctx ? (() => { const T = R.ctx.trades.filter(x => x.i1 !== null && NsbCme.dayNo(R.t[x.i0]) > NsbCme.dayNo(R.t[R.N - 1]) - 5), p = T.map(x => (x.p1 - x.p0) * x.side), tot = p.reduce((a, b) => a + b, 0);
+      return `<span class="rk on" title="Context trades (stars with 5 of 6 context conditions - lab study 05/12/2026), last ${R.days} days, 1 MNQ, before fees: stop 0.12 x 10-day range, out at count <= 7 / 15:35 ET">ctx trades <b class="${tot >= 0 ? 'u' : 'd'}">${f(tot)} pts</b> <small>${T.length} · ${p.filter(x => x > 0).length} won · $${(tot * 2).toFixed(0)}</small></span>`; })() : '';
+    el.innerHTML = `<span class="sd">${R.days}d</span>` + cx +   // (the exit chips and the exit's MFE / MAE came off: owner 05/12/2026)
       (() => {   // by the star's order in its trend; the order of the trade now drawn highlighted
         const cur = (() => { const t = R.trades[R.trades.length - 1]; return t && t.i1 === null ? R.rank[t.i0] : null; })();
         return `<span class="ro">★ by order</span>` + [1, 2, 3, 4, 0].map(rk => { const q = R.rankStats[rk]; if (!q) return '';
@@ -785,7 +862,7 @@ function cmeSeries(sym, d) {
     for (const r of rows) if (r.t < W0 && r.t >= W0 - PREFIX_H * HOUR) hrs.push({ t: r.t, o: r.o + off, h: r.h + off, l: r.l + off, c: r.c + off });
   }
   const all = hrs.concat(mins), n = all.length;
-  const S = { t: new Float64Array(n), o: new Float64Array(n), h: new Float64Array(n), l: new Float64Array(n), c: new Float64Array(n), n1: hrs.length, tick: CME[sym] };
+  const S = { t: new Float64Array(n), o: new Float64Array(n), h: new Float64Array(n), l: new Float64Array(n), c: new Float64Array(n), n1: hrs.length, tick: CME[sym], sym };
   all.forEach((b, i) => { S.t[i] = b.t; S.o[i] = b.o; S.h[i] = b.h; S.l[i] = b.l; S.c[i] = b.c; });
   return S;
 }
