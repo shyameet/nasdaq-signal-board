@@ -267,6 +267,10 @@ function compute(S) {
       const q = R.rankStats[R.rank[j]] || (R.rankStats[R.rank[j]] = { n: 0, mfe: 0, mae: 0, res: 0, wins: 0, ups: [], dns: [] });
       const res = (R.c[k] - p0) * sd; q.n++; q.mfe += up; q.mae += dn; q.res += res; if (res > 0) q.wins++; q.ups.push(up); q.dns.push(dn);
       (q.at || (q.at = [])).push([j, k]);
+      // how long the 10/10 lasts (owner 05/12/2026: "how long does it take for it to go back to say 8 or 7 stars"): minutes to the first close
+      // at 8 or less, and at 7 or less
+      { let k8 = k; for (let m = j + 1; m <= k; m++) if ((sd > 0 ? R.sigL[m] : R.sigS[m]) <= 8) { k8 = m; break; }
+        (q.t8 || (q.t8 = [])).push((R.t[k8] - R.t[j]) / MIN); (q.t7 || (q.t7 = [])).push((R.t[k] - R.t[j]) / MIN); }
     }
     // the callouts' suggestions (owner 05/12/2026: "callouts over the 1 2 3 4 of their dynamic 5 day MFE MAE and recommended targets"):
     // target = the move 6 in 10 of that order's stars reached their way (the 40th percentile of MFE); stop = the room 8 in 10 stayed inside
@@ -279,7 +283,8 @@ function compute(S) {
         for (let m = j + 1; m <= k; m++) { const adv = sd > 0 ? p0 - R.l[m] : R.h[m] - p0, fav = sd > 0 ? R.h[m] - p0 : p0 - R.l[m];
           if (adv >= q.stop) break; if (fav > up) up = fav; }
         return up; });
-      q.tp80 = qtl(best, 0.2); q.tp80hit = best.filter(x => x >= q.tp80).length / best.length; }
+      q.tp80 = qtl(best, 0.2); q.tp80hit = best.filter(x => x >= q.tp80).length / best.length;
+      q.m8 = qtl(q.t8, 0.5); q.m7 = qtl(q.t7, 0.5); q.m8lo = qtl(q.t8, 0.25); q.m8hi = qtl(q.t8, 0.75); q.m7lo = qtl(q.t7, 0.25); q.m7hi = qtl(q.t7, 0.75); }
   }
   return R;
 }
@@ -379,7 +384,7 @@ class Stars {
           g.strokeStyle = '#7CFFB2'; g.lineWidth = 2; g.setLineDash([5, 3]); g.beginPath(); g.moveTo(l, k.y80); g.lineTo(l + w, k.y80); g.stroke(); g.setLineDash([]);
           if (labelled.has(i)) { const t8 = `TP80 ${f(k.q.tp80)}`, w8 = g.measureText(t8).width + 6; g.fillStyle = 'rgba(14, 19, 26, .85)'; g.fillRect(l + w + 3, k.y80 - 7, w8, 14); g.fillStyle = '#7CFFB2'; g.fillText(t8, l + w + 6, k.y80); } }
         if (!labelled.has(i)) continue;
-        const rr = k.q.stop > 0 ? k.q.tgt / k.q.stop : 0, lab = `${k.rk >= 4 ? '#4+' : '#' + k.rk} R:R ${rr.toFixed(2)} · T ${f(k.q.tgt)} · S ${f(-k.q.stop)} · TP80 ${f(k.q.tp80 || 0)}`;
+        const rr = k.q.stop > 0 ? k.q.tgt / k.q.stop : 0, lab = `${k.rk >= 4 ? '#4+' : '#' + k.rk} R:R ${rr.toFixed(2)} · T ${f(k.q.tgt)} · S ${f(-k.q.stop)} · TP80 ${f(k.q.tp80 || 0)} · ≤8 ~${Math.round(k.q.m8)}m ≤7 ~${Math.round(k.q.m7)}m`;
         const tw = g.measureText(lab).width + 8, top = Math.min(k.yt, k.ys), lx = Math.max(2, Math.min(ms.width - tw - 2, l)), ly = Math.max(2, top - 16);
         g.fillStyle = 'rgba(14, 19, 26, .9)'; g.fillRect(lx, ly, tw, 14); g.fillStyle = '#FFD600'; g.fillText(lab, lx + 4, ly + 7);
       }
@@ -700,8 +705,9 @@ class Column {
           const tip = `${rk === 0 ? 'Stars against the 9m trend' : `The ${lab} star after the trend (9m MACD + wave) turned that way`} - last ${R.days} days, each measured from its close until its count fell to ${EXIT_AT}:
 ` +
             `${q.n} stars · TP80 ${f(q.tp80 || 0)} (reached before the stop ${f(-q.stop)} by ${Math.round((q.tp80hit || 0) * 100)}%)
+10/10 lasts: to 8 or less in ~${Math.round(q.m8)} min (half within ${Math.round(q.m8lo)}-${Math.round(q.m8hi)}), to 7 or less in ~${Math.round(q.m7)} min (half within ${Math.round(q.m7lo)}-${Math.round(q.m7hi)})
 MFE average ${f(q.mfe)} (the most it offered) · MAE average ${f(-q.mae)} (the most it went against)`;
-          return `<span class="rk${rk === cur ? ' on' : ''}" title="${tip}">${lab} <b class="u">${f(q.mfe)}</b>/<b class="d">${f(-q.mae)}</b> <small>n${q.n}</small></span>`; }).join(''); })();
+          return `<span class="rk${rk === cur ? ' on' : ''}" title="${tip}">${lab} <b class="u">${f(q.mfe)}</b>/<b class="d">${f(-q.mae)}</b> <small>n${q.n} · ≤7 ~${Math.round(q.m7)}m</small></span>`; }).join(''); })();
   }
   // the slim strip in the header (his trend tables, redrawn) and the panes' labels: the hovered minute, else the newest
   legend() {
