@@ -266,12 +266,20 @@ function compute(S) {
       if (!done) continue;   // still open: not counted
       const q = R.rankStats[R.rank[j]] || (R.rankStats[R.rank[j]] = { n: 0, mfe: 0, mae: 0, res: 0, wins: 0, ups: [], dns: [] });
       const res = (R.c[k] - p0) * sd; q.n++; q.mfe += up; q.mae += dn; q.res += res; if (res > 0) q.wins++; q.ups.push(up); q.dns.push(dn);
+      (q.at || (q.at = [])).push([j, k]);
     }
     // the callouts' suggestions (owner 05/12/2026: "callouts over the 1 2 3 4 of their dynamic 5 day MFE MAE and recommended targets"):
     // target = the move 6 in 10 of that order's stars reached their way (the 40th percentile of MFE); stop = the room 8 in 10 stayed inside
     // (the 80th percentile of MAE)
     const qtl = (a, p) => { const b = a.slice().sort((x, y) => x - y); if (!b.length) return 0; const i = (b.length - 1) * p, lo = Math.floor(i); return b[lo] + (b[Math.min(b.length - 1, lo + 1)] - b[lo]) * (i - lo); };
-    for (const q of Object.values(R.rankStats)) { q.mfe /= q.n; q.mae /= q.n; q.res /= q.n; q.tgt = qtl(q.ups, 0.4); q.stop = qtl(q.dns, 0.8); }
+    for (const q of Object.values(R.rankStats)) { q.mfe /= q.n; q.mae /= q.n; q.res /= q.n; q.tgt = qtl(q.ups, 0.4); q.stop = qtl(q.dns, 0.8);
+      // TP80 (owner 05/12/2026: "a recommended TP which has the highest probability of hitting ... then it is upto me the trader to figure out
+      // what leverage to use"): the largest target 8 in 10 of this order's stars reached BEFORE touching the suggested stop
+      const best = q.at.map(([j, k]) => { const sd = R.star[j], p0 = R.c[j]; let up = 0;
+        for (let m = j + 1; m <= k; m++) { const adv = sd > 0 ? p0 - R.l[m] : R.h[m] - p0, fav = sd > 0 ? R.h[m] - p0 : p0 - R.l[m];
+          if (adv >= q.stop) break; if (fav > up) up = fav; }
+        return up; });
+      q.tp80 = qtl(best, 0.2); q.tp80hit = best.filter(x => x >= q.tp80).length / best.length; }
   }
   return R;
 }
@@ -346,7 +354,8 @@ class Stars {
           if (q && q.n >= 3) { let e = j + 1; while (e < R.N - 1 && e < j + 45 && !R.star[e]) e++;
             const x2 = ts.logicalToCoordinate(e), sd = R.star[j], p0 = R.c[j];
             const ye = c.candles.priceToCoordinate(p0), yt = c.candles.priceToCoordinate(p0 + sd * q.tgt), ys = c.candles.priceToCoordinate(p0 - sd * q.stop);
-            if (x2 !== null && ye !== null && yt !== null && ys !== null) this.calls.push({ x, x2, ye, yt, ys, rk, q }); } } }
+            const y80 = c.candles.priceToCoordinate(p0 + sd * (q.tp80 || 0));
+            if (x2 !== null && ye !== null && yt !== null && ys !== null) this.calls.push({ x, x2, ye, yt, ys, y80, rk, q }); } } }
     }
     this.pts = out;
   }
@@ -366,8 +375,11 @@ class Stars {
         g.lineWidth = 1.5; g.strokeStyle = '#3FBF7F'; g.beginPath(); g.moveTo(l, k.yt); g.lineTo(l + w, k.yt); g.stroke();
         g.strokeStyle = '#E8604C'; g.beginPath(); g.moveTo(l, k.ys); g.lineTo(l + w, k.ys); g.stroke();
         g.strokeStyle = 'rgba(232, 238, 246, .7)'; g.beginPath(); g.moveTo(l, k.ye); g.lineTo(l + w, k.ye); g.stroke();
+        if (k.y80 !== null && k.q.tp80 > 0) {   // TP80: dashed, bright
+          g.strokeStyle = '#7CFFB2'; g.lineWidth = 2; g.setLineDash([5, 3]); g.beginPath(); g.moveTo(l, k.y80); g.lineTo(l + w, k.y80); g.stroke(); g.setLineDash([]);
+          if (labelled.has(i)) { const t8 = `TP80 ${f(k.q.tp80)}`, w8 = g.measureText(t8).width + 6; g.fillStyle = 'rgba(14, 19, 26, .85)'; g.fillRect(l + w + 3, k.y80 - 7, w8, 14); g.fillStyle = '#7CFFB2'; g.fillText(t8, l + w + 6, k.y80); } }
         if (!labelled.has(i)) continue;
-        const rr = k.q.stop > 0 ? k.q.tgt / k.q.stop : 0, lab = `${k.rk >= 4 ? '#4+' : '#' + k.rk} R:R ${rr.toFixed(2)} · T ${f(k.q.tgt)} · S ${f(-k.q.stop)}`;
+        const rr = k.q.stop > 0 ? k.q.tgt / k.q.stop : 0, lab = `${k.rk >= 4 ? '#4+' : '#' + k.rk} R:R ${rr.toFixed(2)} · T ${f(k.q.tgt)} · S ${f(-k.q.stop)} · TP80 ${f(k.q.tp80 || 0)}`;
         const tw = g.measureText(lab).width + 8, top = Math.min(k.yt, k.ys), lx = Math.max(2, Math.min(ms.width - tw - 2, l)), ly = Math.max(2, top - 16);
         g.fillStyle = 'rgba(14, 19, 26, .9)'; g.fillRect(lx, ly, tw, 14); g.fillStyle = '#FFD600'; g.fillText(lab, lx + 4, ly + 7);
       }
@@ -687,7 +699,7 @@ class Column {
           const lab = rk === 0 ? 'vs trend' : rk === 4 ? '4th+' : ['', '1st', '2nd', '3rd'][rk], w = Math.round(q.wins / q.n * 100);
           const tip = `${rk === 0 ? 'Stars against the 9m trend' : `The ${lab} star after the trend (9m MACD + wave) turned that way`} - last ${R.days} days, each measured from its close until its count fell to ${EXIT_AT}:
 ` +
-            `${q.n} stars
+            `${q.n} stars · TP80 ${f(q.tp80 || 0)} (reached before the stop ${f(-q.stop)} by ${Math.round((q.tp80hit || 0) * 100)}%)
 MFE average ${f(q.mfe)} (the most it offered) · MAE average ${f(-q.mae)} (the most it went against)`;
           return `<span class="rk${rk === cur ? ' on' : ''}" title="${tip}">${lab} <b class="u">${f(q.mfe)}</b>/<b class="d">${f(-q.mae)}</b> <small>n${q.n}</small></span>`; }).join(''); })();
   }
