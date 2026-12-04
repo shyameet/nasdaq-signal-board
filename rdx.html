@@ -21,7 +21,7 @@
 <script src="macd.js?v=34"></script>
 <script src="engine.js?v=19"></script>
 <script src="draw.js?v=13"></script>
-<script src="rdx.js?v=17"></script>
+<script src="rdx.js?v=18"></script>
 <script src="live.js?v=5"></script>
 <style>
   .iq-lock { height: 26px; width: auto; display: block; flex: none; }
@@ -182,6 +182,11 @@
   @keyframes rdxpulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .15; transform: scale(1.6); } }
   .chip.sig.rdy { background: rgba(242, 179, 61, .16); color: #f2b33d; animation: rdxchip 1s ease-in-out infinite; }
   @keyframes rdxchip { 50% { opacity: .35; } }
+  .clock { display: inline-flex; align-items: baseline; gap: 5px; margin-left: 6px; white-space: nowrap; }
+  .clock .cd { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .clock b { font-size: 15px; font-weight: 700; color: var(--text); letter-spacing: .02em; }
+  .clock small { font-size: 10px; color: var(--muted); font-weight: 600; }
+  .clock .co { font-size: 11px; color: var(--faint); margin-left: 4px; }
   #loading { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: var(--bg); color: var(--muted); }
   #loading[hidden] { display: none; } #loading img { width: 56px; height: 56px; }
 </style>
@@ -192,7 +197,7 @@
   <nav class="tabs" aria-label="Pages"><a href="replay.html">Nasdaq</a><a href="india-replay.html">India</a><a href="commodities.html">Commodities</a><a href="perps.html" title="Stock and crypto perps">Perps</a><a href="weekend-gap.html" title="The weekend gap: US markets beside Hyperliquid, and the gold strategy">Weekend Gap</a><a href="compare.html" title="One chart or two, any market of the board">Compare</a><a href="paper.html">Paper</a><a href="rdx.html" aria-current="page" title="Your NQ RDX Confluence setup: any two charts, every indicator">RDX</a><!-- What If link hidden (owner 17/11/2026: "remove the what if section from the website for now"; the page and its nightly stay) --></nav>
   <div class="grp"><span class="note" title="RDX Magic MA (5m), RDX MACD MTF Cross (2m 1m and 9m 5m 3m), RDX MTF EMA Waves (9m 5m 3m), RDX Pullback Reversal (3m 9m) - his settings, colours and widths. Marks: ★ his signal (all 10 conditions), ✕ reversal (the 9m MACD and 9m wave both flip side). States change at a candle's close; the lines move with every price.">NQ RDX Confluence · 1m</span></div>
   <div class="grp"><button type="button" class="btn" id="shotAll" title="Screenshot of the charts on screen, side by side (PNG)">Screenshot</button></div>
-  <div class="grp"><div class="seg" id="tzSeg" role="group" aria-label="Clock" title="The clock every time on the page is shown in"><button type="button" data-tz="ET">NY ET</button><button type="button" data-tz="IST">IST</button></div></div>
+  <div class="grp"><div class="seg" id="tzSeg" role="group" aria-label="Clock" title="The clock every time on the page is shown in"><button type="button" data-tz="ET">NY ET</button><button type="button" data-tz="IST">IST</button></div><span class="clock" id="clock" title="Now: the chosen clock, and the other one beside it"></span></div>
   <div class="spacer"></div>
   <a class="devtab" href="devices.html" title="The machines and the bus">Devices</a>
 </header>

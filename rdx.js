@@ -801,6 +801,15 @@ async function start() {
   tzSeg.addEventListener('click', e => { const z = e.target.dataset.tz; if (!z || z === TZ) return; TZ = z; try { localStorage.setItem('nsb.rdx.tz', z); } catch (x) {}
     tzPaint(); for (const c of Object.values(cols)) for (const ch of [c.main, ...c.panes]) { const o = chartOpts(true, true); ch.applyOptions({ timeScale: { tickMarkFormatter: o.timeScale.tickMarkFormatter }, localization: o.localization }); } });
   tzPaint();
+  // a live 24-hour clock and the date beside the switch (owner 05/12/2026: "put an actual 24hr clock along with the clock switches",
+  // "and date"): the chosen zone large, the other one small
+  const fmtOf = tz => new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZone: tz });
+  const fET = fmtOf('America/New_York'), fIST = fmtOf('Asia/Kolkata');
+  const part = (f, d) => { const o = {}; for (const p of f.formatToParts(d)) o[p.type] = p.value; return { date: `${o.weekday} ${o.day} ${o.month}`, time: `${o.hour}:${o.minute}:${o.second}` }; };
+  const tick = () => { const d = new Date(), et = part(fET, d), ist = part(fIST, d), m = TZ === 'IST' ? ist : et, o = TZ === 'IST' ? et : ist, on = TZ === 'IST' ? 'ET' : 'IST';
+    $('clock').innerHTML = `<span class="cd">${m.date}</span><b class="num">${m.time}</b><small>${TZ}</small><span class="co num">${o.date === m.date ? '' : o.date + ' '}${o.time} ${on}</span>`; };
+  tick(); setInterval(tick, 1000);
+  tzSeg.addEventListener('click', tick);
   for (const k of ['c1', 'c2']) {
     $(`${k}-sym`).addEventListener('click', () => pickerOpen(cols[k]));
     $(`${k}-max`).addEventListener('click', () => solo(k));
