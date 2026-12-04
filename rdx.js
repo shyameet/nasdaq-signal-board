@@ -525,6 +525,7 @@ class Column {
   // the blink: the newest candle when 9 of the 10 conditions hold for a side (live, moves with the price), not once all 10 hold
   placeBlink() {
     const R = this.R, b = this.blink; if (!R || !R.N) { b.hidden = true; return; }
+    this.gauge(R.sigL[R.N - 1], R.sigS[R.N - 1]);
     const j = R.N - 1, side = R.sigL[j] === READY ? 1 : R.sigS[j] === READY ? -1 : 0;
     // the chime: once the blink has held 5 s (not the in-minute flicker), at most once a minute per chart
     const now = Date.now();
@@ -534,6 +535,22 @@ class Column {
     if (x === null || y === null) { b.hidden = true; return; }
     b.hidden = false; b.className = 'blink ' + (side > 0 ? 'u' : 'd');
     b.style.left = `${x}px`; b.style.top = `${y}px`;
+  }
+  // the signal gauge (owner 05/12/2026: "a bit more pronounced with additional effect like a scale or speedometer"): needle from SHORT
+  // (all 10 below) to LONG (all 10 above), live; glows at 9/10, gold at 10/10
+  gauge(L, S) {
+    const el = $(`${this.key}-gauge`); if (!el) return;
+    if (!el.firstChild) {
+      const arc = (a0, a1, col) => { const p = a => [27 + 22 * Math.cos(Math.PI - a), 27 - 22 * Math.sin(Math.PI - a)], [x0, y0] = p(a0), [x1, y1] = p(a1);
+        return `<path d="M${x0.toFixed(1)} ${y0.toFixed(1)} A22 22 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}" stroke="${col}" stroke-width="5" fill="none"/>`; };
+      const P = Math.PI;
+      el.innerHTML = `<svg viewBox="0 0 54 30">${arc(0, P * .3, '#E8604C')}${arc(P * .32, P * .45, '#a85a52')}${arc(P * .47, P * .53, '#5c6879')}${arc(P * .55, P * .68, '#4f8f6f')}${arc(P * .7, P, '#3FBF7F')}` +
+        `<g class="ndl"><line x1="27" y1="27" x2="27" y2="8" stroke="#e8eef6" stroke-width="2" stroke-linecap="round"/></g><circle cx="27" cy="27" r="3" fill="#e8eef6"/></svg><span class="gt"></span>`;
+    }
+    const v = (L - S) / SIG.length, n = Math.max(L, S), side = L >= S ? 'LONG' : 'SHORT', all = SIG.length;
+    el.querySelector('.ndl').style.transform = `rotate(${(v * 90).toFixed(1)}deg)`;
+    el.querySelector('.gt').textContent = n === all ? `★ ${side} ${n}/${all}` : `${side} ${n}/${all}`;
+    el.classList.toggle('rdy', n === READY); el.classList.toggle('full', n === all);
   }
   // the slim strip in the header (his trend tables, redrawn) and the panes' labels: the hovered minute, else the newest
   legend() {
