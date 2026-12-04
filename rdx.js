@@ -20,7 +20,8 @@
    Every higher-timeframe value is live (the last closed bar's EMAs stepped with the current price), as his panes since 17/11.
    Drawn differently, by his ask (less noise): the trend tables -> one slim strip in each section's header; the three tints
    and two ribbons -> one faint price tint (Magic MA's) + three thin rows along the price chart's foot (Set 1, Set 2, PBR).
-   Not carried: the MACD script's 1m / 3m trade marks and result boxes, PBR's R / W sign posts (shown only on TradingView).
+   Marks (closed candles): his signal's star; PBR v6 reversal ✕ and weakening ● (owner 05/12/2026). Not carried: the MACD script's
+   1m / 3m trade marks and result boxes, PBR's text sign posts.
    States change only at a candle's close; the lines move with every price (board rule 02/12/2026). */
 (() => {
 'use strict';
@@ -171,13 +172,24 @@ function compute(S) {
     }
     R.slot[s.tf] = { v, p };
   }
-  R.ncCol = []; R.pbrT = new Int8Array(N);
+  R.ncCol = []; R.pbrT = new Int8Array(N); R.rev = new Int8Array(N); R.wk = new Int8Array(N);
+  let pTr = 0, wkUp = false, wkDn = false;
   for (let j = 0; j < N; j++) {
     const avs = [avg[j], ...PBR.slots.map(s => R.slot[s.tf].v[j])].filter(ok), above = avs.filter(a => nc[j] > a).length;
     R.ncCol[j] = !avs.length ? PBR.nc[1] : above === avs.length ? PBR.nc[3] : above === 0 ? PBR.nc[0] : above * 2 > avs.length ? PBR.nc[2] : PBR.nc[1];
     const avUp = j > 0 && avg[j] > avg[j - 1];
     const sl = PBR.slots.map(s => { const { v, p } = R.slot[s.tf]; return ok(v[j]) ? (v[j] >= (ok(p[j]) ? p[j] : v[j]) ? 1 : -1) : 0; });
     R.pbrT[j] = avUp && sl.every(x => x === 1) ? 1 : !avUp && j > 0 && sl.every(x => x === -1) ? -1 : 0;
+    // his PBR v6 marks (owner 05/12/2026: "mark reversal points and trend weakening markers"): REVERSAL = every average flips to the
+    // other side's colour (the trend changes side); WEAKENING = the trend holds but two or more of the averages turned against it,
+    // marked on the first bar
+    const tUp = R.pbrT[j] === 1, tDn = R.pbrT[j] === -1;
+    const nRise = (avUp ? 1 : 0) + sl.filter(x => x === 1).length, nFall = (avUp || j === 0 ? 0 : 1) + sl.filter(x => x === -1).length;
+    if (tUp && pTr === -1) R.rev[j] = 1; else if (tDn && pTr === 1) R.rev[j] = -1;
+    const wu = pTr === 1 && !tDn && nFall >= 2, wd = pTr === -1 && !tUp && nRise >= 2;
+    if (wu && !wkUp) R.wk[j] = 1; else if (wd && !wkDn) R.wk[j] = -1;   // 1: up trend weakening, -1: down trend weakening
+    wkUp = wu; wkDn = wd;
+    if (tUp) pTr = 1; if (tDn) pTr = -1;
   }
   // his signal (owner 05/12/2026: "1/2m macd when we are in full up or down trend"; full trend = "9 5 3 waves and macd conditions in
   // our indicators + if 1m net change % above or below the 3 and 9 nt ch avg lines"): ten conditions per side, each its sign
@@ -249,16 +261,21 @@ class Stars {
     const c = this.col, R = c.R, out = []; if (!R) { this.pts = out; return; }
     const ts = c.main.timeScale(), r = ts.getVisibleLogicalRange(); if (!r) { this.pts = out; return; }
     for (let j = Math.max(0, Math.floor(r.from)); j <= Math.min(R.N - 1, Math.ceil(r.to)); j++) {
-      const s = R.star[j]; if (!s || !c.closed(j)) continue;
-      const x = ts.logicalToCoordinate(j), y = c.candles.priceToCoordinate(s > 0 ? R.l[j] : R.h[j]);
-      if (x !== null && y !== null) out.push([x, y + (s > 0 ? 18 : -18), STAR[s]]);   // (bigger: owner 05/12/2026, "the stars are quite small")
+      if (!c.closed(j) || !(R.star[j] || R.rev[j] || R.wk[j])) continue;
+      const x = ts.logicalToCoordinate(j); if (x === null) continue;
+      const lo = c.candles.priceToCoordinate(R.l[j]), hi = c.candles.priceToCoordinate(R.h[j]); if (lo === null || hi === null) continue;
+      let below = lo + 10, above = hi - 10;   // marks stack away from the candle: below it for the up side, above for the down side
+      const put = (up, glyph, color, size) => { const y = up ? below + size / 2 : above - size / 2; if (up) below += size + 2; else above -= size + 2; out.push([x, y, glyph, color, size]); };
+      if (R.rev[j]) put(R.rev[j] > 0, '✕', R.rev[j] > 0 ? '#3FBF7F' : '#E8604C', 16);   // his PBR reversal colours
+      if (R.wk[j]) put(R.wk[j] < 0, '●', '#F5A623', 11);                              // up trend weakening: above the bar; down: below
+      if (R.star[j]) put(R.star[j] > 0, '★', STAR[R.star[j]], 26);   // (bigger: owner 05/12/2026, "the stars are quite small")
     }
     this.pts = out;
   }
   render(target) {
     target.useMediaCoordinateSpace(({ context: g }) => {
-      g.font = '26px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      for (const [x, y, color] of this.pts) { g.strokeStyle = '#0a0d12'; g.lineWidth = 4; g.strokeText('★', x, y); g.fillStyle = color; g.fillText('★', x, y); }
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      for (const [x, y, glyph, color, size] of this.pts) { g.font = `bold ${size}px sans-serif`; g.strokeStyle = '#0a0d12'; g.lineWidth = 4; g.strokeText(glyph, x, y); g.fillStyle = color; g.fillText(glyph, x, y); }
     });
   }
 }
