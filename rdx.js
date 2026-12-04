@@ -50,6 +50,15 @@ const PBR = { lr: 27, e1: 27, e2: 34, slots: [{ tf: 3, up: '#66BB6A', dn: '#E573
   avgUp: '#2962ff', avgDn: '#9c27b0', nc: ['#FFEB3B', '#FFF59D', '#B2EBF2', '#00E5FF'], zero: '#b0b0b0',
   shade: { 1: 'rgba(63, 191, 127, 0.13)', '-1': 'rgba(232, 96, 76, 0.13)' }, band: { 1: '#3FBF7F', '-1': '#E8604C' } };
 const MACD_ZERO = '#787b86';
+// the signal's ten conditions: each > 0 counts for LONG, < 0 for SHORT (owner 05/12/2026). Blink at 9 of 10 (his "90% ready"),
+// a star at the candle close where all ten are first met
+const SIG = [
+  { name: 'wave 9m', v: (R, j) => R.wave[9][j] }, { name: 'wave 5m', v: (R, j) => R.wave[5][j] }, { name: 'wave 3m', v: (R, j) => R.wave[3][j] },
+  { name: 'MACD 9m', v: (R, j) => R.macd[9][j] }, { name: 'MACD 5m', v: (R, j) => R.macd[5][j] }, { name: 'MACD 3m', v: (R, j) => R.macd[3][j] },
+  { name: 'net vs 3m avg', v: (R, j) => R.nc[j] - R.slot[3].v[j] }, { name: 'net vs 9m avg', v: (R, j) => R.nc[j] - R.slot[9].v[j] },
+  { name: 'MACD 2m', v: (R, j) => R.macd[2][j] }, { name: 'MACD 1m', v: (R, j) => R.macd[1][j] }].map(c => ({ ...c, v: (R, j) => { const x = c.v(R, j); return ok(x) ? Math.sign(x) : 0; } }));
+const READY = SIG.length - 1;
+const STAR = { 1: '#3FBF7F', '-1': '#E8604C' };
 const PREFIX_H = 45 * 24;          // hours of hourly candles before the 1-minute window (the 1D / 4h EMAs and EMA 601 warm up on them)
 const C = { bg: '#0a0d12', grid: '#121821', text: '#7d899b', line: '#1c2430', up: '#2bb68a', down: '#f0555f', cross: 'rgba(232, 238, 246, 0.85)', label: '#283240' };
 
@@ -170,6 +179,17 @@ function compute(S) {
     const sl = PBR.slots.map(s => { const { v, p } = R.slot[s.tf]; return ok(v[j]) ? (v[j] >= (ok(p[j]) ? p[j] : v[j]) ? 1 : -1) : 0; });
     R.pbrT[j] = avUp && sl.every(x => x === 1) ? 1 : !avUp && j > 0 && sl.every(x => x === -1) ? -1 : 0;
   }
+  // his signal (owner 05/12/2026: "1/2m macd when we are in full up or down trend"; full trend = "9 5 3 waves and macd conditions in
+  // our indicators + if 1m net change % above or below the 3 and 9 nt ch avg lines"): ten conditions per side, each its sign
+  R.sigL = new Int8Array(N); R.sigS = new Int8Array(N); R.star = new Int8Array(N);
+  const conds = j => SIG.map(c => c.v(R, j));
+  for (let j = 0; j < N; j++) {
+    let l = 0, s = 0; for (const v of conds(j)) { if (v > 0) l++; else if (v < 0) s++; }
+    R.sigL[j] = l; R.sigS[j] = s;
+    if (j && l === SIG.length && R.sigL[j - 1] < SIG.length) R.star[j] = 1;
+    else if (j && s === SIG.length && R.sigS[j - 1] < SIG.length) R.star[j] = -1;
+  }
+  R.conds = conds;
   return R;
 }
 
@@ -219,6 +239,38 @@ class Strip {
   }
 }
 
+// the stars: where the signal fired (closed candles only), under the low for LONG, over the high for SHORT
+class Stars {
+  constructor(col) { this.col = col; this.pts = []; this.views = [{ zOrder: () => 'top', renderer: () => ({ draw: t => this.render(t) }) }]; }
+  attached({ requestUpdate }) { this.requestUpdate = requestUpdate; }
+  detached() { this.requestUpdate = null; }
+  paneViews() { return this.views; }
+  updateAllViews() {
+    const c = this.col, R = c.R, out = []; if (!R) { this.pts = out; return; }
+    const ts = c.main.timeScale(), r = ts.getVisibleLogicalRange(); if (!r) { this.pts = out; return; }
+    for (let j = Math.max(0, Math.floor(r.from)); j <= Math.min(R.N - 1, Math.ceil(r.to)); j++) {
+      const s = R.star[j]; if (!s || !c.closed(j)) continue;
+      const x = ts.logicalToCoordinate(j), y = c.candles.priceToCoordinate(s > 0 ? R.l[j] : R.h[j]);
+      if (x !== null && y !== null) out.push([x, y + (s > 0 ? 11 : -11), STAR[s]]);
+    }
+    this.pts = out;
+  }
+  render(target) {
+    target.useMediaCoordinateSpace(({ context: g }) => {
+      g.font = '15px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      for (const [x, y, color] of this.pts) { g.strokeStyle = '#0a0d12'; g.lineWidth = 3; g.strokeText('★', x, y); g.fillStyle = color; g.fillText('★', x, y); }
+    });
+  }
+}
+
+function sigChip(R, j) {   // the signal's count and what it waits for, at the hovered or newest minute (live on the forming candle)
+  const l = R.sigL[j], s = R.sigS[j], side = l >= s ? 1 : -1, n = Math.max(l, s), all = SIG.length, cv = R.conds(j);
+  const miss = SIG.filter((c, k) => cv[k] !== side).map(c => c.name);
+  const word = side > 0 ? 'LONG' : 'SHORT', cls = n === all ? (side > 0 ? 'u' : 'd') : n === READY ? 'rdy' : 'z';
+  const txt = n === all ? `★ ${word} ${n}/${all}` : `${word} ${n}/${all}` + (n === READY ? ` · waiting: ${miss[0]}` : '');
+  const tip = `Signal: ${SIG.map(c => c.name).join(', ')} all above 0 = LONG (all below = SHORT); blink at ${READY}/${all}, star at the close where all ${all} are first met.` + (miss.length ? `\nNot yet ${word}: ${miss.join(', ')}` : '');
+  return `<span class="chip sig ${cls}" title="${tip}">${txt}</span>`;
+}
 const cols = {};
 let syncing = false, touched = false;   // touched: you scrolled or zoomed a chart
 class Column {
@@ -239,6 +291,9 @@ class Column {
       i => this.closed(i) ? TIER[this.R.set2[i]] || null : null,
       i => this.closed(i) ? PBR.band[this.R.pbrT[i]] || null : null]);
     this.candles.attachPrimitive(this.strip);
+    this.stars = new Stars(this); this.candles.attachPrimitive(this.stars);
+    this.blink = document.createElement('div'); this.blink.className = 'blink'; this.blink.hidden = true; $(`${key}-main`).appendChild(this.blink);
+    this.main.timeScale().subscribeVisibleLogicalRangeChange(() => this.placeBlink());
     const fmt = { type: 'price', precision: 2, minMove: 0.01 };
     // pane 1: MACD 2m 1m
     this.pA = mk('pa', false, false); this.zA = pl(this.pA, MACD_ZERO, 1, { priceFormat: fmt });
@@ -331,6 +386,8 @@ class Column {
     this.drawnN = R.N; this.drawnT0 = R.t[0];
     for (const b of [this.tint, this.pshade]) b.update();
     if (this.strip.requestUpdate) this.strip.requestUpdate();
+    if (this.stars.requestUpdate) this.stars.requestUpdate();
+    this.placeBlink();
     // until you scroll or zoom, both charts keep to the newest minutes (a later stream snapshot can add a day after the first draw):
     // chart 1 sets the times, chart 2 follows it
     if (first || (full && !touched)) requestAnimationFrame(() => requestAnimationFrame(() => {   // once the chart has taken the new candles
@@ -340,6 +397,15 @@ class Column {
       else this.follow(o, o.main.timeScale().getVisibleLogicalRange());
     }));
     this.legend();
+  }
+  // the blink: the newest candle when 9 of the 10 conditions hold for a side (live, moves with the price), not once all 10 hold
+  placeBlink() {
+    const R = this.R, b = this.blink; if (!R || !R.N) { b.hidden = true; return; }
+    const j = R.N - 1, side = R.sigL[j] === READY ? 1 : R.sigS[j] === READY ? -1 : 0;
+    const x = side ? this.main.timeScale().logicalToCoordinate(j) : null, y = side ? this.candles.priceToCoordinate(R.c[j]) : null;
+    if (x === null || y === null) { b.hidden = true; return; }
+    b.hidden = false; b.className = 'blink ' + (side > 0 ? 'u' : 'd');
+    b.style.left = `${x}px`; b.style.top = `${y}px`;
   }
   // the slim strip in the header (his trend tables, redrawn) and the panes' labels: the hovered minute, else the newest
   legend() {
@@ -362,6 +428,7 @@ class Column {
       `<span class="sep"></span>` +
       chip(`S1 ${TIER_NAME[R.set1[js]]}`, tierCls(R.set1[js]), 'MACD Set 1: 10m and 15m vs the 15m signal line') +
       chip(`S2 ${TIER_NAME[R.set2[js]]}`, tierCls(R.set2[js]), 'MACD Set 2: 3m, 5m, 7m and 9m vs the 9m signal line') +
+      sigChip(R, j) +
       chip(`PBR ${R.pbrT[js] === 1 ? '▲' : R.pbrT[js] === -1 ? '▼' : '–'}`, R.pbrT[js] === 1 ? 'u' : R.pbrT[js] === -1 ? 'd' : 'z', 'RDX PBR: the 1m, 3m and 9m averages all rising (▲) or all falling (▼)') +
       `<span class="grpx" title="Waves: EMA 21 − EMA 47 above / below 0"><b>W</b>${WAVES.map(w => `<span class="tfx"><small>${w.tf}</small>${dot(Math.sign(R.wave[w.tf][j]) || 0)}</span>`).join('')}</span>`;
     const tag = (id, html) => { const e = $(`${this.key}-${id}`); if (e) e.innerHTML = html; };

@@ -20,7 +20,7 @@
 <script src="cme.js?v=1"></script>
 <script src="macd.js?v=34"></script>
 <script src="engine.js?v=19"></script>
-<script src="rdx.js?v=8"></script>
+<script src="rdx.js?v=9"></script>
 <script src="live.js?v=5"></script>
 <style>
   .iq-lock { height: 26px; width: auto; display: block; flex: none; }
@@ -168,6 +168,13 @@
   .pick-act { display: flex; align-items: center; gap: 8px; } .pick-act .msg { flex: 1; color: var(--muted); font-size: 12px; }
   .pick-act button { padding: 5px 14px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--text); cursor: pointer; }
   .pick-act .go { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  /* the signal: blink at 9 of 10, star when all 10 are met (owner 05/12/2026) */
+  .blink { position: absolute; z-index: 4; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; pointer-events: none; border: 2px solid; animation: rdxpulse 1s ease-in-out infinite; }
+  .blink.u { border-color: #3FBF7F; box-shadow: 0 0 10px #3FBF7F; } .blink.d { border-color: #E8604C; box-shadow: 0 0 10px #E8604C; }
+  .blink[hidden] { display: none; }
+  @keyframes rdxpulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .15; transform: scale(1.6); } }
+  .chip.sig.rdy { background: rgba(242, 179, 61, .16); color: #f2b33d; animation: rdxchip 1s ease-in-out infinite; }
+  @keyframes rdxchip { 50% { opacity: .35; } }
   #loading { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: var(--bg); color: var(--muted); }
   #loading[hidden] { display: none; } #loading img { width: 56px; height: 56px; }
 </style>
