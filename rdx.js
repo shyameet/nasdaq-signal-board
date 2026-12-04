@@ -220,7 +220,7 @@ class Strip {
 }
 
 const cols = {};
-let syncing = false;
+let syncing = false, touched = false;   // touched: you scrolled or zoomed a chart
 class Column {
   constructor(key) {
     this.key = key; this.dig = 2; this.unit = 'ticks'; this.R = null; this.drawnN = 0; this.drawnT0 = 0; this.forming = false; this.hover = null;
@@ -265,6 +265,7 @@ class Column {
       if (!syncing && this.driver) { const other = this.other(); if (other) other.follow(this, r); }   // the other chart scrolls / zooms with it (owner 05/12/2026)
     });
     for (const ev of ['pointerdown', 'pointerenter', 'wheel', 'touchstart']) el.addEventListener(ev, () => { for (const c of Object.values(cols)) c.driver = c === this; }, { capture: true, passive: true });
+    for (const ev of ['pointerdown', 'wheel', 'touchstart']) $(`${key}-main`).addEventListener(ev, () => { touched = true; }, { capture: true, passive: true });
     const all = [{ chart: this.main, series: this.candles, v: j => this.R.c[j] }, { chart: this.pA, series: this.zA, v: () => 0 }, { chart: this.pB, series: this.zB, v: () => 0 },
                  { chart: this.pW, series: this.zW, v: () => 0 }, { chart: this.pP, series: this.zP, v: () => 0 }];
     for (const self of all) self.chart.subscribeCrosshairMove(p => {
@@ -330,8 +331,13 @@ class Column {
     this.drawnN = R.N; this.drawnT0 = R.t[0];
     for (const b of [this.tint, this.pshade]) b.update();
     if (this.strip.requestUpdate) this.strip.requestUpdate();
-    if (first) this.main.timeScale().setVisibleLogicalRange({ from: Math.max(0, R.N - 360), to: R.N + 4 });
-    if (first) { const o = this.other(); if (o && o.R) this.follow(o, o.main.timeScale().getVisibleLogicalRange()); }   // open on the other chart's times
+    // until you scroll or zoom, both charts keep to the newest minutes (a later stream snapshot can add a day after the first draw):
+    // chart 1 sets the times, chart 2 follows it
+    if (first || (full && !touched)) {
+      const o = this.other(), lead = this.key === 'c1' || !o || !o.R;
+      if (lead) { this.main.timeScale().setVisibleLogicalRange({ from: Math.max(0, R.N - 360), to: R.N + 4 }); if (o && o.R) o.follow(this, this.main.timeScale().getVisibleLogicalRange()); }
+      else this.follow(o, o.main.timeScale().getVisibleLogicalRange());
+    }
     this.legend();
   }
   // the slim strip in the header (his trend tables, redrawn) and the panes' labels: the hovered minute, else the newest
