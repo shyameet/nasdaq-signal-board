@@ -56,6 +56,15 @@ const TIER = { 3: '#00e676', 2: '#a5d6a7', 1: '#81d4fa', '-1': '#ffcc80', '-2': 
 const TIER_NAME = { 3: 'Strong bull', 2: 'Bull', 1: 'Weak bull', 0: 'Mixed', '-1': 'Weak bear', '-2': 'Bear', '-3': 'Strong bear' };
 const WAVES = [{ tf: 9, up: '#4caf50', dn: '#673ab7' }, { tf: 5, up: '#2962ff', dn: '#9c27b0' }, { tf: 3, up: '#00bcd4', dn: '#ff9800', step: true }];
 const WAVE_ZERO = 'rgba(120, 123, 134, 0.6)';
+// more timeframes on the panes (owner 05/12/2026: "i want to have the option to add more timeframes on the charts ... add 7m 11m 15
+// 30 1h"): off until switched on from the pane's label; width 2 so his own lines (width 4) stay the main read
+const EXTRA = [{ tf: 7, up: '#a3e635', dn: '#c084fc' }, { tf: 11, up: '#22c55e', dn: '#fb7185' }, { tf: 15, up: '#C6FF00', dn: '#FF4081' },
+               { tf: 30, up: '#90caf9', dn: '#ffab91' }, { tf: 60, up: '#b0bec5', dn: '#ff9800' }].map(x => ({ ...x, extra: true }));
+const PL = { A: [...MACD_A, ...EXTRA], B: [...MACD_B, ...EXTRA], W: [...WAVES, ...EXTRA] };   // each pane's lines
+const tfName = m => m >= 60 ? `${m / 60}h` : `${m}m`;
+const LON_KEY = 'nsb.rdx.lines';
+const LON = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem(LON_KEY)) || {}; } catch (e) {} const o = {};
+  for (const [p, ls] of Object.entries(PL)) for (const x of ls) { const k = p + x.tf; o[k] = typeof v[k] === 'boolean' ? v[k] : !x.extra; } return o; })();
 const PBR = { lr: 27, e1: 27, e2: 34, slots: [{ tf: 3, up: '#66BB6A', dn: '#E57373', w: 2 }, { tf: 9, up: '#2E7D32', dn: '#C62828', w: 3 }],
   avgUp: '#2962ff', avgDn: '#9c27b0', nc: ['#FFEB3B', '#FFF59D', '#B2EBF2', '#00E5FF'], zero: '#b0b0b0',
   shade: { 1: 'rgba(63, 191, 127, 0.13)', '-1': 'rgba(232, 96, 76, 0.13)' }, band: { 1: '#3FBF7F', '-1': '#E8604C' } };
@@ -144,7 +153,7 @@ function compute(S) {
     R.tint[j] = pu && su ? 1 : pd && sd ? -1 : 0;
   }
   // MACDs (pane 1 and 2) and the trend states
-  const mac = {}; for (const tf of new Set([...MACD_A.map(x => x.tf), ...MACD_B.map(x => x.tf), ...SET1.a, SET1.ref, ...SET2.a, SET2.ref])) mac[tf] = macdLive(t, c, tf);
+  const mac = {}; for (const tf of new Set([...MACD_A.map(x => x.tf), ...MACD_B.map(x => x.tf), ...EXTRA.map(x => x.tf), ...SET1.a, SET1.ref, ...SET2.a, SET2.ref])) mac[tf] = macdLive(t, c, tf);
   R.macd = {}; for (const tf in mac) R.macd[tf] = cut(mac[tf].m);
   const tier = (as, ref, i) => {
     const ms = as.map(tf => mac[tf].m[i]), m = mac[ref].m[i], s = mac[ref].sg[i];
@@ -156,7 +165,7 @@ function compute(S) {
   for (let j = 0; j < N; j++) { R.set1[j] = tier(SET1.a, SET1.ref, j + n1); R.set2[j] = tier(SET2.a, SET2.ref, j + n1); }
   // waves 21/47
   R.wave = {};
-  for (const w of WAVES) { const a = emaLive(t, c, w.tf, 21).v, b = emaLive(t, c, w.tf, 47).v, o = new Float64Array(N);
+  for (const w of [...WAVES, ...EXTRA]) { const a = emaLive(t, c, w.tf, 21).v, b = emaLive(t, c, w.tf, 47).v, o = new Float64Array(N);
     for (let j = 0; j < N; j++) { const i = j + n1; o[j] = (a[i] - b[i]) / (typeof S.tick === 'function' ? S.tick(i) : S.tick); } R.wave[w.tf] = o; }
   // RDX PBR on the 1-minute part
   const tt = R.t, cc = R.c, day = Int32Array.from(tt, x => NsbCme.dayNo(x));
@@ -348,14 +357,21 @@ class Column {
     const fmt = { type: 'price', precision: 2, minMove: 0.01 };
     // pane 1: MACD 2m 1m
     this.pA = mk('pa', false, false); this.zA = pl(this.pA, MACD_ZERO, 1, { priceFormat: fmt });
-    this.mA = MACD_A.map(x => pl(this.pA, x.up, 4, { priceFormat: fmt, lastValueVisible: true }));
+    this.mA = PL.A.map(x => pl(this.pA, x.up, x.extra ? 2 : 4, { priceFormat: fmt, lastValueVisible: true, visible: LON['A' + x.tf] }));
     // pane 2: MACD 9m 5m 3m
     this.pB = mk('pb', false, false); this.zB = pl(this.pB, MACD_ZERO, 1, { priceFormat: fmt });
-    this.mB = MACD_B.map(x => pl(this.pB, x.up, 4, { priceFormat: fmt, lastValueVisible: true }));
+    this.mB = PL.B.map(x => pl(this.pB, x.up, x.extra ? 2 : 4, { priceFormat: fmt, lastValueVisible: true, visible: LON['B' + x.tf] }));
     // pane 3: waves
     const wf = { type: 'price', precision: 1, minMove: 0.1 };
     this.pW = mk('pw', false, true); this.zW = pl(this.pW, WAVE_ZERO, 3, { priceFormat: wf });
-    this.wv = WAVES.map(x => pl(this.pW, x.up, 4, { priceFormat: wf, lastValueVisible: true, lineType: x.step ? 1 : 0 }));
+    this.wv = PL.W.map(x => pl(this.pW, x.up, x.extra ? 2 : 4, { priceFormat: wf, lastValueVisible: true, lineType: x.step ? 1 : 0, visible: LON['W' + x.tf] }));
+    // a click on a timeframe in a pane's label switches that line on / off (both charts, kept in this browser)
+    for (const [id, p] of [['ta', 'A'], ['tb', 'B'], ['tw', 'W']]) $(`${key}-${id}`).addEventListener('pointerdown', e => {   // (pointerdown: the label is redrawn with every price, a click could land on a replaced chip)
+      e.stopPropagation();
+      const b = e.target.closest('[data-l]'); if (!b) return; const k = p + b.dataset.l; LON[k] = !LON[k];
+      try { localStorage.setItem(LON_KEY, JSON.stringify(LON)); } catch (x) {}
+      for (const c of Object.values(cols)) c.showLines();
+    });
     // pane 4: PBR
     const pf = { type: 'price', precision: 3, minMove: 0.001 };
     this.pP = mk('pp', false, false); this.zP = pl(this.pP, PBR.zero, 1, { priceFormat: pf });
@@ -399,7 +415,13 @@ class Column {
     this.dig = dig; this.mdig = mdig; this.unit = unit;
     const f = d => ({ priceFormat: { type: 'price', precision: d, minMove: Math.pow(10, -d) } });
     this.candles.applyOptions(f(dig)); for (const s of [this.ma1, this.ma2, this.mid]) s.applyOptions(f(dig));
-    for (const s of [this.zA, ...this.mA, this.zB, ...this.mB]) s.applyOptions(f(mdig));
+    for (const s of [this.zA, ...this.mA, this.zB, ...this.mB]) s.applyOptions(f(mdig));   // (the added timeframes too)
+  }
+  showLines() {
+    PL.A.forEach((x, k) => this.mA[k].applyOptions({ visible: LON['A' + x.tf] }));
+    PL.B.forEach((x, k) => this.mB[k].applyOptions({ visible: LON['B' + x.tf] }));
+    PL.W.forEach((x, k) => this.wv[k].applyOptions({ visible: LON['W' + x.tf] }));
+    this.legend();
   }
   n() { return this.R ? this.R.N : 0; }
   drawBars() { const R = this.R; if (!R) return []; if (!this._dw || this._dw.n !== R.N || this._dw.c !== R.c[R.N - 1]) this._dw = { n: R.N, c: R.c[R.N - 1], a: Array.from(R.t, (t, j) => ({ time: t, open: R.o[j], close: R.c[j] })) }; return this._dw.a; }
@@ -456,9 +478,9 @@ class Column {
     put(this.ma1, line(R.ma1, j => R.ma1c[j])); put(this.ma2, line(R.ma2, j => R.ma2c[j])); put(this.mid, line(R.mid, j => R.midc[j]));
     const zero = j => ({ time: T(j), value: 0 });
     for (const z of this.zeros) put(z, zero);
-    MACD_A.forEach((x, k) => put(this.mA[k], line(R.macd[x.tf], j => R.macd[x.tf][j] >= 0 ? x.up : x.dn)));
-    MACD_B.forEach((x, k) => put(this.mB[k], line(R.macd[x.tf], j => R.macd[x.tf][j] >= 0 ? x.up : x.dn)));
-    WAVES.forEach((x, k) => put(this.wv[k], line(R.wave[x.tf], j => R.wave[x.tf][j] > 0 ? x.up : x.dn)));
+    PL.A.forEach((x, k) => put(this.mA[k], line(R.macd[x.tf], j => R.macd[x.tf][j] >= 0 ? x.up : x.dn)));
+    PL.B.forEach((x, k) => put(this.mB[k], line(R.macd[x.tf], j => R.macd[x.tf][j] >= 0 ? x.up : x.dn)));
+    PL.W.forEach((x, k) => put(this.wv[k], line(R.wave[x.tf], j => R.wave[x.tf][j] > 0 ? x.up : x.dn)));
     put(this.ncS, line(R.nc, j => R.ncCol[j]));
     PBR.slots.forEach((s, k) => { const { v, p } = R.slot[s.tf]; put(this.slS[k], line(v, j => v[j] >= (ok(p[j]) ? p[j] : v[j]) ? s.up : s.dn)); });
     this.drawnN = R.N; this.drawnT0 = R.t[0];
@@ -507,9 +529,12 @@ class Column {
     const tag = (id, html) => { const e = $(`${this.key}-${id}`); if (e) e.innerHTML = html; };
     const v = (arr, d, up, dn) => `<b class="t-v" style="color:${arr[j] >= 0 ? up : dn}">${fx(arr[j], d)}</b>`;   // (the board's Labels button hides the values, Pane labels the whole label)
     const dg = this.mdig;
-    tag('ta', `<span class="tn">MACD</span>` + MACD_A.map(x => `<span>${x.tf}m ${v(R.macd[x.tf], dg, x.up, x.dn)}</span>`).join(''));
-    tag('tb', `<span class="tn">MACD</span>` + MACD_B.map(x => `<span>${x.tf}m ${v(R.macd[x.tf], dg, x.up, x.dn)}</span>`).join(''));
-    tag('tw', `<span class="tn">Waves 21/47 · ${this.unit}</span>` + WAVES.map(x => `<span>${x.tf}m ${v(R.wave[x.tf], 1, x.up, x.dn)}</span>`).join(''));
+    // each timeframe a switch: on = its name in its colour and its value; off = dim, click to add it
+    const sw = (p, x, arr, d) => LON[p + x.tf] ? `<span class="lc" data-l="${x.tf}" title="${tfName(x.tf)}: click to hide"><i style="color:${x.up}">${tfName(x.tf)}</i> ${v(arr, d, x.up, x.dn)}</span>`
+      : `<span class="lc off" data-l="${x.tf}" title="${tfName(x.tf)}: click to add">+${tfName(x.tf)}</span>`;
+    tag('ta', `<span class="tn">MACD</span>` + PL.A.map(x => sw('A', x, R.macd[x.tf], dg)).join(''));
+    tag('tb', `<span class="tn">MACD</span>` + PL.B.map(x => sw('B', x, R.macd[x.tf], dg)).join(''));
+    tag('tw', `<span class="tn">Waves 21/47 · ${this.unit}</span>` + PL.W.map(x => sw('W', x, R.wave[x.tf], 1)).join(''));
     tag('tp', `<span class="tn">RDX PBR</span><span>net <b class="t-v" style="color:${R.ncCol[j]}">${fx(R.nc[j], 3)}%</b></span>` +
       PBR.slots.map(s => { const { v: a, p } = R.slot[s.tf]; return `<span>${s.tf}m <b class="t-v" style="color:${a[j] >= (ok(p[j]) ? p[j] : a[j]) ? s.up : s.dn}">${fx(a[j], 3)}</b></span>`; }).join('') +
       `<span>1m avg <b class="t-v" style="color:${j && R.avg[j] > R.avg[j - 1] ? PBR.avgUp : PBR.avgDn}">${fx(R.avg[j], 3)}</b></span>`);
