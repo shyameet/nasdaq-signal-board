@@ -264,10 +264,14 @@ function compute(S) {
       for (; k < N - 1; k++) { const a = sd > 0 ? R.h[k] - p0 : p0 - R.l[k], b = sd > 0 ? p0 - R.l[k] : R.h[k] - p0; if (a > up) up = a; if (b > dn) dn = b;
         if ((sd > 0 ? R.sigL[k] : R.sigS[k]) <= EXIT_AT) { done = true; break; } }
       if (!done) continue;   // still open: not counted
-      const q = R.rankStats[R.rank[j]] || (R.rankStats[R.rank[j]] = { n: 0, mfe: 0, mae: 0, res: 0, wins: 0 });
-      const res = (R.c[k] - p0) * sd; q.n++; q.mfe += up; q.mae += dn; q.res += res; if (res > 0) q.wins++;
+      const q = R.rankStats[R.rank[j]] || (R.rankStats[R.rank[j]] = { n: 0, mfe: 0, mae: 0, res: 0, wins: 0, ups: [], dns: [] });
+      const res = (R.c[k] - p0) * sd; q.n++; q.mfe += up; q.mae += dn; q.res += res; if (res > 0) q.wins++; q.ups.push(up); q.dns.push(dn);
     }
-    for (const q of Object.values(R.rankStats)) { q.mfe /= q.n; q.mae /= q.n; q.res /= q.n; }
+    // the callouts' suggestions (owner 05/12/2026: "callouts over the 1 2 3 4 of their dynamic 5 day MFE MAE and recommended targets"):
+    // target = the move 6 in 10 of that order's stars reached their way (the 40th percentile of MFE); stop = the room 8 in 10 stayed inside
+    // (the 80th percentile of MAE)
+    const qtl = (a, p) => { const b = a.slice().sort((x, y) => x - y); if (!b.length) return 0; const i = (b.length - 1) * p, lo = Math.floor(i); return b[lo] + (b[Math.min(b.length - 1, lo + 1)] - b[lo]) * (i - lo); };
+    for (const q of Object.values(R.rankStats)) { q.mfe /= q.n; q.mae /= q.n; q.res /= q.n; q.tgt = qtl(q.ups, 0.4); q.stop = qtl(q.dns, 0.8); }
   }
   return R;
 }
@@ -325,7 +329,7 @@ class Stars {
   detached() { this.requestUpdate = null; }
   paneViews() { return this.views; }
   updateAllViews() {
-    const c = this.col, R = c.R, out = []; if (!R) { this.pts = out; return; }
+    const c = this.col, R = c.R, out = []; this.calls = []; if (!R) { this.pts = out; return; }
     const ts = c.main.timeScale(), r = ts.getVisibleLogicalRange(); if (!r) { this.pts = out; return; }
     for (let j = Math.max(0, Math.floor(r.from)); j <= Math.min(R.N - 1, Math.ceil(r.to)); j++) {
       if (!c.closed(j) || !(R.star[j] || R.rev[j])) continue;
@@ -335,14 +339,29 @@ class Stars {
       const put = (up, glyph, color, size) => { const y = up ? below + size / 2 : above - size / 2; if (up) below += size + 2; else above -= size + 2; out.push([x, y, glyph, color, size]); };
       if (R.rev[j]) put(R.rev[j] > 0, '✕', R.rev[j] > 0 ? '#3FBF7F' : '#E8604C', 28);   // (bigger: owner 05/12/2026; no weakening dots)
       if (R.star[j]) { put(R.star[j] > 0, '★', STAR[R.star[j]], 26);   // (bigger: owner 05/12/2026, "the stars are quite small")
-        const rk = R.rank[j]; if (rk >= 1) { const up = R.star[j] > 0, y = up ? below - 26 / 2 - 2 : above + 26 / 2 + 2; out.push([x + 13, y + (up ? 8 : -8), rk >= 4 ? '4+' : String(rk), '#e8eef6', 11]); } }
+        const rk = R.rank[j]; if (rk >= 1) { const up = R.star[j] > 0, y = up ? below - 26 / 2 - 2 : above + 26 / 2 + 2; out.push([x + 13, y + (up ? 8 : -8), rk >= 4 ? '4+' : String(rk), '#e8eef6', 11]);
+          const q = R.rankStats[Math.min(4, rk)];
+          if (q && q.n >= 3) this.calls.push({ x, y: up ? below + 4 : above - 4, up, rk, q }); } }
     }
     this.pts = out;
   }
   render(target) {
-    target.useMediaCoordinateSpace(({ context: g }) => {
+    target.useMediaCoordinateSpace(({ context: g, mediaSize: ms }) => {
       g.textAlign = 'center'; g.textBaseline = 'middle';
       for (const [x, y, glyph, color, size] of this.pts) { g.font = `bold ${size}px sans-serif`; g.strokeStyle = '#0a0d12'; g.lineWidth = 4; g.strokeText(glyph, x, y); g.fillStyle = color; g.fillText(glyph, x, y); }
+      // the callouts: this order's 5-day MFE / MAE and the suggested target / stop; one at a time where they would overlap
+      const c = this.col, f = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(c.dig >= 2 ? 1 : c.dig);
+      g.font = '600 10.5px "IBM Plex Mono", monospace'; g.textAlign = 'left'; g.textBaseline = 'middle';
+      let lastX = -1e9;
+      for (const k of (this.calls || []).slice().reverse()) {   // the newest first, so it is the one kept
+        const lab = k.rk >= 4 ? '#4+' : `#${k.rk}`, l1 = `${lab} · MFE ${f(k.q.mfe)} / MAE ${f(-k.q.mae)}`, l2 = `target ${f(k.q.tgt)} · stop ${f(-k.q.stop)}`;
+        const w = Math.max(g.measureText(l1).width, g.measureText(l2).width) + 12, h = 32;
+        if (Math.abs(k.x - lastX) < w + 6) continue; lastX = k.x;
+        const bx = Math.round(Math.max(2, Math.min(ms.width - w - 2, k.x - w / 2))), by = Math.round(Math.max(2, Math.min(ms.height - h - 2, k.up ? k.y + 22 : k.y - 22 - h)));   // kept inside the chart
+        g.strokeStyle = 'rgba(232, 238, 246, .35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(k.x, k.y); g.lineTo(k.x, k.up ? by : by + h); g.stroke();
+        g.fillStyle = 'rgba(14, 19, 26, .92)'; g.fillRect(bx, by, w, h); g.strokeStyle = k.up ? '#3FBF7F' : '#E8604C'; g.strokeRect(bx + .5, by + .5, w - 1, h - 1);
+        g.fillStyle = '#e8eef6'; g.fillText(l1, bx + 6, by + 10); g.fillStyle = '#FFD600'; g.fillText(l2, bx + 6, by + 23);
+      }
     });
   }
 }
