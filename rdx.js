@@ -231,7 +231,7 @@ function compute(S) {
       best: pts.length ? Math.max(...pts) : 0, worst: pts.length ? Math.min(...pts) : 0, mins: T.length ? T.reduce((a, t) => a + (R.t[t.i1] - R.t[t.i0]) / MIN, 0) / T.length : 0,
       mfe: fe.length ? fe.reduce((a, x) => a + x[0], 0) / fe.length : 0, mae: fe.length ? fe.reduce((a, x) => a + x[1], 0) / fe.length : 0,
       mfeMed: fe.length ? fe.map(x => x[0]).sort((a, b) => a - b)[fe.length >> 1] : 0, maeMed: fe.length ? fe.map(x => x[1]).sort((a, b) => a - b)[fe.length >> 1] : 0 }; }
-  R.days = new Set(Array.from(R.t, x => NsbCme.dayNo(x))).size;
+  R.days = Math.min(5, new Set(Array.from(R.t, x => NsbCme.dayNo(x))).size - 1);
   // each CME day's Globex open (18:00 ET): the open of its first minute, for days that start inside the loaded minutes
   R.gx = new Float64Array(N).fill(NaN);
   for (let j = 0, k0 = 0; j < N; j++) {
@@ -258,8 +258,10 @@ function compute(S) {
       if (!R.star[j]) continue;
       R.rank[j] = !seen ? -1 : R.star[j] !== tr ? 0 : Math.min(4, ++n);
     }
+    const lastDn = NsbCme.dayNo(R.t[N - 1]);
     for (let j = 0; j < N; j++) {
       if (!R.star[j] || R.rank[j] < 0) continue;
+      if (NsbCme.dayNo(R.t[j]) <= lastDn - 5) continue;   // the prior 5 trading days only (owner 05/12/2026)
       const sd = R.star[j], p0 = R.c[j]; let up = 0, dn = 0, k = j + 1, done = false;
       for (; k < N - 1; k++) { const a = sd > 0 ? R.h[k] - p0 : p0 - R.l[k], b = sd > 0 ? p0 - R.l[k] : R.h[k] - p0; if (a > up) up = a; if (b > dn) dn = b;
         if ((sd > 0 ? R.sigL[k] : R.sigS[k]) <= EXIT_AT) { done = true; break; } }
@@ -763,7 +765,7 @@ async function swingOf(sym) {
 async function cmeLoad(sym) {
   if (!F.days.length) await futIndex();
   const sw = await swingOf(sym);
-  const days = F.days.slice(sw && sw['60'] ? -4 : -14);   // no hourly file: more saved days, so the 1D EMA 8 has its days
+  const days = F.days.slice(sw && sw['60'] ? -6 : -14);   // (6 saved days: the prior 5 trading days in full - owner 05/12/2026)   // no hourly file: more saved days, so the 1D EMA 8 has its days
   const files = await Promise.all(days.map(futDay));
   return { sw, rows: files.flatMap(j => (j[sym] || []).map(([t, o, h, l, c, v]) => ({ t: t * 1000, o, h, l, c, v }))) };
 }
@@ -813,6 +815,11 @@ async function idbPut(k, v) { const db = await idb(); if (!db) return; try { db.
 const packB = b => [b.t, b.o, b.h, b.l, b.c, b.v];
 const unpackB = a => ({ t: a[0], o: a[1], h: a[2], l: a[3], c: a[4], v: a[5] });
 function hlSave(coin) { const d = H.data.get(coin); if (d && d.mins) idbPut(coin, { hours: d.hours.map(packB), mins: [...d.mins.values()].sort((a, b) => a.t - b.t).map(packB) }); }
+const ARCH = new Map();
+function archiveDay(k) {   // one UTC day of the board's perps archive (none: null), fetched once per page
+  if (!ARCH.has(k)) ARCH.set(k, fetch(`data/1m/${k}.json`, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null));
+  return ARCH.get(k);
+}
 async function hlFetch(coin) {
   if (H.data.has(coin)) return H.data.get(coin);
   const p = (async () => {
@@ -820,8 +827,14 @@ async function hlFetch(coin) {
     const saved = await idbGet(coin);
     let hours = saved ? saved.hours.map(unpackB).filter(b => b.t >= H0 && b.t + HOUR <= W0) : [];
     let mins = saved ? saved.mins.map(unpackB).filter(b => b.t >= W0) : [];
+    const lastM = mins.length ? mins[mins.length - 1].t : W0;   // (before the archive's older minutes are added)
+    // the 5 trading days before (owner 05/12/2026: "on the charts for now...use the prior 5 days"): Hyperliquid keeps ~3.5 days of minutes,
+    // so the days before come from the board's own daily archive (data/1m: his basket's stocks), where it has the market
+    { const want0 = now - 6 * DAY, have = new Set(mins.map(b => b.t));
+      for (let d = Math.floor(want0 / DAY) * DAY; d < W0; d += DAY) { const k = new Date(d).toISOString().slice(0, 10), j = await archiveDay(k);
+        for (const r of (j && j.coins && j.coins[coin]) || []) { const b = toBar({ t: r[0], o: r[1], h: r[2], l: r[3], c: r[4], v: r[5], n: r[6] }); if (b.t >= want0 && b.t < W0 && !have.has(b.t)) { mins.push(b); have.add(b.t); } } }
+      mins.sort((a, b) => a.t - b.t); }
     const lastH = hours.length ? hours[hours.length - 1].t + HOUR : W0 - (PREFIX_H + 2) * HOUR;
-    const lastM = mins.length ? mins[mins.length - 1].t : W0;
     const [h1, m1] = await Promise.all([
       lastH < W0 - HOUR ? candleRows(coin, '1h', lastH, W0) : Promise.resolve([]),
       candleRows(coin, '1m', lastM, now)]);
