@@ -16,10 +16,11 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
 <script src="lightweight-charts.js"></script>
 <script>window.LightweightCharts || document.write('<script src="lightweight-charts.js?retry=1"><\/script>');  // once more when it did not load (owner 27/10: "LightweightCharts is not defined")</script>
+<script src="labels.js?v=3" defer></script>
 <script src="cme.js?v=1"></script>
 <script src="macd.js?v=34"></script>
 <script src="engine.js?v=19"></script>
-<script src="rdx.js?v=1"></script>
+<script src="rdx.js?v=6"></script>
 <script src="live.js?v=5"></script>
 <style>
   .iq-lock { height: 26px; width: auto; display: block; flex: none; }
@@ -145,7 +146,7 @@
   .chip { padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 10.5px; background: var(--tile); color: var(--muted); }
   .chip.u { background: rgba(0, 230, 118, .14); color: #00e676; } .chip.u1 { background: rgba(129, 212, 250, .12); color: #81d4fa; }
   .chip.d { background: rgba(255, 23, 68, .14); color: #ff5a78; } .chip.d1 { background: rgba(255, 204, 128, .12); color: #ffcc80; }
-  .stack { flex: 1; min-height: 0; display: grid; grid-template-rows: 40fr 15fr 15fr 15fr 15fr; }
+  .stack { flex: 1; min-height: 0; display: grid; grid-template-rows: 3680fr 757fr 880fr 767fr 764fr;   /* his TV panes' heights: price, MACD 2m 1m, RDX PBR, MACD 9m 5m 3m, Waves */ }
   .pane { position: relative; min-height: 0; border-top: 2px solid var(--line-strong); }
   .pane.main { border-top: 0; }
   .tag { position: absolute; left: 6px; top: 3px; z-index: 5; display: flex; flex-wrap: wrap; gap: 2px 9px; pointer-events: none; font: 10.5px/1.3 var(--font-num); color: var(--muted);
@@ -185,10 +186,10 @@
     <div class="strip" id="c1-strip"></div>
     <div class="stack">
       <div class="pane main" id="c1-main"><div class="tag" id="c1-tm"></div></div>
-      <div class="pane" id="c1-pa"><div class="tag" id="c1-ta"></div></div>
-      <div class="pane" id="c1-pb"><div class="tag" id="c1-tb"></div></div>
-      <div class="pane" id="c1-pw"><div class="tag" id="c1-tw"></div></div>
-      <div class="pane" id="c1-pp"><div class="tag" id="c1-tp"></div></div>
+      <div class="pane" id="c1-pa"><div class="tag mix" id="c1-ta"></div></div>
+      <div class="pane" id="c1-pp"><div class="tag mix" id="c1-tp"></div></div>
+      <div class="pane" id="c1-pb"><div class="tag mix" id="c1-tb"></div></div>
+      <div class="pane" id="c1-pw"><div class="tag mix" id="c1-tw"></div></div>
     </div>
   </section>
   <section class="col" id="c2">
@@ -196,10 +197,10 @@
     <div class="strip" id="c2-strip"></div>
     <div class="stack">
       <div class="pane main" id="c2-main"><div class="tag" id="c2-tm"></div></div>
-      <div class="pane" id="c2-pa"><div class="tag" id="c2-ta"></div></div>
-      <div class="pane" id="c2-pb"><div class="tag" id="c2-tb"></div></div>
-      <div class="pane" id="c2-pw"><div class="tag" id="c2-tw"></div></div>
-      <div class="pane" id="c2-pp"><div class="tag" id="c2-tp"></div></div>
+      <div class="pane" id="c2-pa"><div class="tag mix" id="c2-ta"></div></div>
+      <div class="pane" id="c2-pp"><div class="tag mix" id="c2-tp"></div></div>
+      <div class="pane" id="c2-pb"><div class="tag mix" id="c2-tb"></div></div>
+      <div class="pane" id="c2-pw"><div class="tag mix" id="c2-tw"></div></div>
     </div>
   </section>
 </main>
