@@ -30,7 +30,10 @@ const css = `
   .kit-bar svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
   .kit-max { position: fixed !important; inset: 0 !important; z-index: 9000 !important; width: auto !important; height: auto !important;
     max-width: none !important; max-height: none !important; margin: 0 !important; background: var(--bg, #0a0d12); overflow: auto; }
-  body.kit-solo { overflow: hidden; }`;
+  body.kit-solo { overflow: hidden; }
+  .kit-dot { width: 9px; height: 9px; border-radius: 50%; background: #f0555f; display: block; }
+  body.nrec-on .kit-dot { animation: kitb 1s steps(2) infinite; }
+  @keyframes kitb { 50% { opacity: .2; } }`;
 const CAM = '<svg viewBox="0 0 20 20"><path d="M3 6.5h3l1.5-2h5l1.5 2h3v9H3z"/><circle cx="10" cy="11" r="3"/></svg>';
 
 function decorate() {
@@ -42,10 +45,12 @@ function decorate() {
     h.classList.add('kit-host');
     const bar = document.createElement('div'); bar.className = 'kit-bar';
     bar.innerHTML = `<button type="button" class="kit-shot" title="Screenshot of this chart (PNG)" aria-label="Screenshot of this chart">${CAM}</button>` +
+                    `<button type="button" class="kit-rec" title="Record a video note of this chart (with your voice)" aria-label="Record this chart"><i class="kit-dot"></i></button>` +
                     `<button type="button" class="kit-full" title="This chart full screen (Esc to come back)" aria-label="Full screen">⤢</button>`;
     bar.addEventListener('pointerdown', e => e.stopPropagation());
     bar.querySelector('.kit-shot').addEventListener('click', e => { e.stopPropagation(); shot(h); });
     bar.querySelector('.kit-full').addEventListener('click', e => { e.stopPropagation(); full(h); });
+    bar.querySelector('.kit-rec').addEventListener('click', e => { e.stopPropagation(); if (window.NsbRec) NsbRec.toggleFor(h, e.currentTarget); });
     h.appendChild(bar);
   }
 }

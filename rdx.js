@@ -813,6 +813,7 @@ async function start() {
   for (const k of ['c1', 'c2']) {
     $(`${k}-sym`).addEventListener('click', () => pickerOpen(cols[k]));
     $(`${k}-max`).addEventListener('click', () => solo(k));
+    $(`${k}-rec`).addEventListener('click', e => { if (window.NsbRec) NsbRec.toggleFor($(k), e.currentTarget); });   // record this chart (owner 05/12/2026)
     $(`${k}-shot`).addEventListener('click', () => savePng(cols[k].shot(), `RDX_${$(`${k}-symname`).textContent.replace(/[^A-Za-z0-9]+/g, '')}_${stamp()}.png`));
     $(`${k}-head`).addEventListener('dblclick', e => { if (!e.target.closest('button')) solo(k); });
   }

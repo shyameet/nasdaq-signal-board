@@ -32,18 +32,21 @@ const css = `
   .nrec-pop .act button { padding: 5px 12px; border: 1px solid var(--line, #1c2430); border-radius: 8px; background: transparent; color: inherit; cursor: pointer; font: inherit; }
   .nrec-pop .act .go { background: #f0555f; border-color: #f0555f; color: #fff; font-weight: 600; }`;
 const MIC_KEY = 'nsb.rec.mic';   // the chosen microphone's deviceId, or 'none'
-let pop = null, meter = null;
+let pop = null, meter = null, target = null, anchor = null;   // target: one chart's block to record (a chart's own Rec button), or the whole tab
+let recName = '';
+const chartName = el => { const t = el.querySelector('h1, h2, h3, .pname, .sn, .title, .name, b'); return ((t && t.textContent) || '').trim().replace(/[^A-Za-z0-9]+/g, '_').slice(0, 24); };
 let box, rec = null, streams = [], chunks = [], t0 = 0, tick = 0, ctx = null;
 const two = n => String(n).padStart(2, '0');
 function ui(state, msg) {
   if (!box) return;
   box.classList.toggle('on', state === 'on');
+  document.body.classList.toggle('nrec-on', state === 'on');   // (the charts' own Rec dots blink too)
   box.querySelector('button').innerHTML = state === 'on' ? '<i></i>Stop' : '<i></i>Rec';
   box.querySelector('button').title = state === 'on' ? 'Stop and save the video note' : 'Record a video note: the screen and your voice (saved to this computer)';
   box.querySelector('.m').textContent = msg || '';
   box.querySelector('.t').textContent = '';
 }
-async function start(micId) {
+async function start(micId, el) {
   let screen;
   try {
     screen = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true, preferCurrentTab: true, selfBrowserSurface: 'include', surfaceSwitching: 'include' });
@@ -54,6 +57,13 @@ async function start(micId) {
   } catch (e) { /* that microphone is gone or refused: screen only */ }
   streams = [screen, mic].filter(Boolean);
   const tracks = [...screen.getVideoTracks()];
+  // one chart (owner 05/12/2026: "add a record button on each chart next to the camera"): Chrome's region capture crops this tab's
+  // picture to that chart's block - only when this tab is the one shared; anything else records what was shared, whole
+  let cropped = false;
+  if (el && window.CropTarget && tracks[0] && tracks[0].cropTo) {
+    try { await tracks[0].cropTo(await CropTarget.fromElement(el)); cropped = true; } catch (e) { /* another tab or screen was shared */ }
+  }
+  recName = el ? chartName(el) : '';
   const audios = [screen, mic].filter(s => s && s.getAudioTracks().length);
   if (audios.length > 1) {   // the tab's sound and the voice together
     ctx = new AudioContext(); const dest = ctx.createMediaStreamDestination();
@@ -67,12 +77,14 @@ async function start(micId) {
   rec.onstop = save;
   screen.getVideoTracks()[0].addEventListener('ended', () => stop());   // the browser's own "Stop sharing"
   rec.start(1000); t0 = Date.now();
+  if (el && !cropped) setTimeout(() => { if (rec) box.querySelector('.m').textContent += ' · whole screen (share this tab to record the chart alone)'; }, 50);
   ui('on', mic ? `voice: ${(mic.getAudioTracks()[0] || {}).label || 'microphone'}`.slice(0, 48) : micId === 'none' ? 'no voice-over' : 'no microphone: screen only');
   tick = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); box.querySelector('.t').textContent = `${two(Math.floor(s / 60))}:${two(s % 60)}`; }, 500);
 }
 // the voice-over picker: every microphone (names show once the browser has been allowed the microphone), or none; a level bar to
 // check the chosen one picks up your voice
-async function picker() {
+async function picker(el, at) {
+  target = el || null; anchor = at || null;
   if (!pop) {
     pop = document.createElement('div'); pop.className = 'nrec-pop'; pop.hidden = true;
     pop.innerHTML = '<h4>Video note</h4><label for="nrecMic">Voice-over from</label><select id="nrecMic"></select><div class="lvl"><i></i></div>' +
@@ -80,10 +92,11 @@ async function picker() {
     document.body.appendChild(pop);
     pop.querySelector('.x').onclick = closePicker;
     pop.querySelector('select').onchange = e => { try { localStorage.setItem(MIC_KEY, e.target.value); } catch (x) {} listen(e.target.value); };
-    pop.querySelector('.go').onclick = () => { const id = pop.querySelector('select').value; closePicker(); start(id); };
+    pop.querySelector('.go').onclick = () => { const id = pop.querySelector('select').value, el = target; closePicker(); start(id, el); };
   }
-  const r = box.getBoundingClientRect();
-  pop.style.top = `${r.bottom + 6}px`; pop.style.left = `${Math.max(8, Math.min(innerWidth - 310, r.left))}px`;
+  const r = (anchor || box).getBoundingClientRect();
+  pop.querySelector('h4').textContent = target ? `Video note: ${chartName(target).replace(/_/g, ' ') || 'this chart'}` : 'Video note: the screen';
+  pop.style.top = `${Math.min(innerHeight - 220, r.bottom + 6)}px`; pop.style.left = `${Math.max(8, Math.min(innerWidth - 310, r.right - 300))}px`;
   pop.hidden = false;
   const sel = pop.querySelector('select'), hint = pop.querySelector('.hint');
   let devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
@@ -121,7 +134,7 @@ function save() {
   if (!blob.size) { ui('off', 'Nothing recorded'); return; }
   const d = new Date(), page = (document.title.split('·')[0] || 'board').trim().replace(/[^A-Za-z0-9]+/g, '_');
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-  a.download = `IQ_video_note_${page}_${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}_${two(d.getHours())}${two(d.getMinutes())}.webm`;
+  a.download = `IQ_video_note_${page}${recName ? '_' + recName : ''}_${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}_${two(d.getHours())}${two(d.getMinutes())}.webm`;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   ui('off', 'Saved to Downloads');
   setTimeout(() => { if (!rec) ui('off', ''); }, 6000);
@@ -138,5 +151,8 @@ function mount() {
   ui('off');
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
-window.NsbRec = { start, stop, picker };
+// a chart's own Rec button: the picker for that chart, or Stop while recording
+function toggleFor(el, at) { if (rec) stop(); else picker(el, at); }
+const busy = () => !!rec;
+window.NsbRec = { start, stop, picker, toggleFor, busy };
 })();
