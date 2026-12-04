@@ -21,7 +21,7 @@
 <script src="macd.js?v=34"></script>
 <script src="engine.js?v=19"></script>
 <script src="draw.js?v=14"></script>
-<script src="rdx.js?v=21"></script>
+<script src="rdx.js?v=23"></script>
 <script src="live.js?v=5"></script>
 <style>
   .iq-lock { height: 26px; width: auto; display: block; flex: none; }
@@ -124,8 +124,19 @@
 
   
   /* ---- the RDX tab: two charts, each with his panes (owner 05/12/2026) ---- */
-  .board { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0; }
+  .board { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, var(--w1, 1fr)) 8px minmax(0, var(--w2, 1fr)); gap: 0; }
+  /* the divider between the charts (owner 05/12/2026): drag to resize, double-click or 50/50 to split evenly */
+  .split { position: relative; cursor: col-resize; background: var(--surface); border-left: 1px solid var(--line-strong); border-right: 1px solid var(--line-strong); touch-action: none; }
+  .split::before { content: ''; position: absolute; left: 2px; right: 2px; top: 50%; height: 44px; margin-top: -22px; border-radius: 3px;
+    background: repeating-linear-gradient(180deg, var(--muted) 0 2px, transparent 2px 5px); opacity: .55; }
+  .split:hover, .split.drag { background: rgba(91, 140, 255, .22); }
+  .split button { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); z-index: 6; padding: 1px 4px; border: 1px solid var(--line-strong); border-radius: 5px;
+    background: var(--bg); color: var(--muted); font: 600 9px/1.2 var(--font-num); cursor: pointer; writing-mode: vertical-rl; }
+  .split button:hover { color: var(--text); border-color: var(--accent); }
+  body.splitting { cursor: col-resize; user-select: none; }
+  body.splitting .col { pointer-events: none; }
   .board[data-solo] { grid-template-columns: minmax(0, 1fr); }
+  .board[data-solo] .split { display: none; }
   .board[data-solo="c1"] #c2, .board[data-solo="c2"] #c1 { display: none; }
   .col { min-width: 0; min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
   .col:last-child { border-right: 0; }
@@ -198,7 +209,7 @@
   <a class="brand" href="replay.html" title="Indra Quant Signal Board"><img class="iq-lock" src="brand/iq_lockup.svg" alt="Indra Quant" height="26"></a>
   <nav class="tabs" aria-label="Pages"><a href="replay.html">Nasdaq</a><a href="india-replay.html">India</a><a href="commodities.html">Commodities</a><a href="perps.html" title="Stock and crypto perps">Perps</a><a href="weekend-gap.html" title="The weekend gap: US markets beside Hyperliquid, and the gold strategy">Weekend Gap</a><a href="compare.html" title="One chart or two, any market of the board">Compare</a><a href="paper.html">Paper</a><a href="rdx.html" aria-current="page" title="Your NQ RDX Confluence setup: any two charts, every indicator">RDX</a><!-- What If link hidden (owner 17/11/2026: "remove the what if section from the website for now"; the page and its nightly stay) --></nav>
   <div class="grp"><span class="note" title="RDX Magic MA (5m), RDX MACD MTF Cross (2m 1m and 9m 5m 3m), RDX MTF EMA Waves (9m 5m 3m), RDX Pullback Reversal (3m 9m) - his settings, colours and widths. Marks: ★ his signal (all 10 conditions), ✕ reversal (the 9m MACD and 9m wave both flip side). States change at a candle's close; the lines move with every price.">NQ RDX Confluence · 1m</span></div>
-  <div class="grp"><button type="button" class="btn" id="chimeBtn" aria-pressed="true" style="font-size:14px;padding:2px 8px">🔔</button></div>
+  <div class="grp"><button type="button" class="btn" id="chimeBtn" aria-pressed="true" style="font-size:14px;padding:2px 8px">🔔</button><input type="range" id="chimeVol" min="0" max="100" step="5" aria-label="Chime volume" style="width:74px;accent-color:#5b8cff;cursor:pointer"></div>
   <div class="grp"><button type="button" class="btn" id="shotAll" title="Screenshot of the charts on screen, side by side (JPEG)">Screenshot</button></div>
   <div class="grp"><div class="seg" id="tzSeg" role="group" aria-label="Clock" title="The clock every time on the page is shown in"><button type="button" data-tz="ET">NY ET</button><button type="button" data-tz="IST">IST</button></div><span class="clock" id="clock" title="Now: the chosen clock, and the other one beside it"></span></div>
   <div class="spacer"></div>
@@ -216,6 +227,7 @@
       <div class="pane" id="c1-pw"><div class="tag mix" id="c1-tw"></div></div>
     </div>
   </section>
+  <div class="split" id="split" title="Drag to resize the charts · double-click: 50/50"><button type="button" id="split50" title="Both charts the same width">50/50</button></div>
   <section class="col" id="c2">
     <div class="chead" id="c2-head"><button type="button" class="sym" id="c2-sym" title="Pick the symbol: a CME future, a Hyperliquid market, or a basket"><span class="sn" id="c2-symname">…</span><span class="caret">▼</span></button><span class="bl" id="c2-list"></span><span class="note" id="c2-note"></span><span class="spacer"></span><button type="button" class="maxb" id="c2-shot" title="Screenshot of this chart (JPEG)"><svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3 6.5h3l1.5-2h5l1.5 2h3v9H3z"/><circle cx="10" cy="11" r="3"/></svg></button><button type="button" class="maxb" id="c2-rec" title="Record a video note of this chart (with your voice)"><i class="kit-dot" style="width:9px;height:9px;border-radius:50%;background:#f0555f;display:block"></i></button><button type="button" class="maxb" id="c2-max" aria-pressed="false" title="This chart alone, full width">⤢</button></div>
     <div class="strip" id="c2-strip"></div>

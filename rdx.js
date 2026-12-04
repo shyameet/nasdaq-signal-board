@@ -338,13 +338,16 @@ class OpenLines {
 // a light chime (owner 05/12/2026: "dont know if a light chime can go with it without annoying me"): one soft note when a blink has
 // held for 5 s, a gentle two-note chime when a star lands at the close; at most one per chart a minute; the top bar's bell turns it
 // on / off (kept in this browser). Made by the browser (no sound files); it can only sound after a first click on the page.
-const CHIME = { on: (() => { try { return localStorage.getItem('nsb.rdx.chime') !== '0'; } catch (e) { return true; } })(), ac: null };
+const CHIME = { on: (() => { try { return localStorage.getItem('nsb.rdx.chime') !== '0'; } catch (e) { return true; } })(), ac: null,
+  // its volume (owner 05/12/2026: "chimes can be made louder or lower"): 0-100, 40 = as first set
+  vol: (() => { try { const v = localStorage.getItem('nsb.rdx.chimevol'); return v === null ? 40 : Math.max(0, Math.min(100, +v)); } catch (e) { return 40; } })() };
 function chime(kind) {
-  if (!CHIME.on) return;
+  if (!CHIME.on || !CHIME.vol) return;
+  const k = CHIME.vol / 40;   // the volume slider
   try {
     const ac = CHIME.ac || (CHIME.ac = new AudioContext()); if (ac.state === 'suspended') ac.resume();
     const note = (f, at, dur, vol) => { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at;
-      o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(Math.min(0.6, vol * k), t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
       o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + 0.05); };
     if (kind === 'star') { note(659, 0, 0.9, 0.07); note(988, 0.16, 1.1, 0.06); } else note(880, 0, 0.6, 0.045);
   } catch (e) { /* no sound here: fine */ }
@@ -821,6 +824,22 @@ async function start() {
   NsbDraw.setup({ key: 'nsb.rdx.draw', extra: true, when: ms => { const z = zp(ms); return `${z.wd} ${z.d} ${MON[z.mo]} ${z.hh}:${z.mm}`; } });
   cols.c1 = new Column('c1'); cols.c2 = new Column('c2');
   $('shotAll').addEventListener('click', shotBoth);
+  // the divider (owner 05/12/2026: "a proper chart separater and also the ability to increase the size of one chart and ... back to
+  // 50/50"): drag between 15% and 85%, double-click or 50/50 to split evenly; kept in this browser
+  const board = $('board'), split = $('split');
+  const setW = p => { p = Math.max(15, Math.min(85, p)); board.style.setProperty('--w1', `${p}fr`); board.style.setProperty('--w2', `${100 - p}fr`);
+    try { localStorage.setItem('nsb.rdx.split', String(p)); } catch (e) {} };
+  { let p = 50; try { p = +localStorage.getItem('nsb.rdx.split') || 50; } catch (e) {} setW(p); }
+  split.addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return;
+    e.preventDefault(); try { split.setPointerCapture(e.pointerId); } catch (x) { /* fine */ } split.classList.add('drag'); document.body.classList.add('splitting');
+    const r = board.getBoundingClientRect();
+    const mv = ev => setW((ev.clientX - r.left) / r.width * 100);
+    const up = () => { split.removeEventListener('pointermove', mv); split.classList.remove('drag'); document.body.classList.remove('splitting'); };
+    split.addEventListener('pointermove', mv); split.addEventListener('pointerup', up, { once: true }); split.addEventListener('pointercancel', up, { once: true });
+  });
+  split.addEventListener('dblclick', () => setW(50));
+  $('split50').addEventListener('click', e => { e.stopPropagation(); setW(50); });
   const tzSeg = $('tzSeg'), tzPaint = () => { for (const b of tzSeg.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.tz === TZ)); };
   tzSeg.addEventListener('click', e => { const z = e.target.dataset.tz; if (!z || z === TZ) return; TZ = z; try { localStorage.setItem('nsb.rdx.tz', z); } catch (x) {}
     tzPaint(); for (const c of Object.values(cols)) for (const ch of [c.main, ...c.panes]) { const o = chartOpts(true, true); ch.applyOptions({ timeScale: { tickMarkFormatter: o.timeScale.tickMarkFormatter }, localization: o.localization }); } });
@@ -829,6 +848,10 @@ async function start() {
     bell.title = CHIME.on ? 'Chime on: a soft note when a signal blink holds, a chime on a star - click to mute' : 'Chime off - click to hear a soft note on a held blink and a chime on a star'; };
   bell.addEventListener('click', () => { CHIME.on = !CHIME.on; try { localStorage.setItem('nsb.rdx.chime', CHIME.on ? '1' : '0'); } catch (e) {} bellPaint(); if (CHIME.on) chime('star'); });
   bellPaint();
+  const vol = $('chimeVol'); vol.value = String(CHIME.vol);
+  vol.addEventListener('input', () => { CHIME.vol = +vol.value; try { localStorage.setItem('nsb.rdx.chimevol', vol.value); } catch (e) {} vol.title = `Chime volume ${vol.value}%`; });
+  vol.addEventListener('change', () => { if (!CHIME.on) { CHIME.on = true; try { localStorage.setItem('nsb.rdx.chime', '1'); } catch (e) {} bellPaint(); } chime('star'); });   // let go: hear it
+  vol.title = `Chime volume ${CHIME.vol}%`;
   // a live 24-hour clock and the date beside the switch (owner 05/12/2026: "put an actual 24hr clock along with the clock switches",
   // "and date"): the chosen zone large, the other one small
   const fmtOf = tz => new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZone: tz });
