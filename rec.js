@@ -1,7 +1,7 @@
 /* Indra Quant Signal Board: video notes - record the screen with a voice-over (owner 05/12/2026: "can we also do a screen recording
    function and a voice over to take video notes?"). A Rec button in every page's top bar: the browser asks which tab / window /
    screen to share (this tab is offered first) and for the microphone; the recording runs until Stop (or the browser's own "Stop
-   sharing") and is saved to this computer as a .webm video. The voice-over source is picked first (owner 05/12/2026: "the user will be
+   sharing") and is saved to this computer as an .mp4 video (.webm only where the browser cannot record MP4). The voice-over source is picked first (owner 05/12/2026: "the user will be
    given an option to select the voice over source..i.e. a laptop mic or a bluetooth or another source"): every microphone the computer
    has, or none; the choice is kept in this browser. Nothing leaves the computer: no upload, no server. Without a microphone
    (or if it is refused) it records the screen alone and says so. */
@@ -33,7 +33,7 @@ const css = `
   .nrec-pop .act .go { background: #f0555f; border-color: #f0555f; color: #fff; font-weight: 600; }`;
 const MIC_KEY = 'nsb.rec.mic';   // the chosen microphone's deviceId, or 'none'
 let pop = null, meter = null, target = null, anchor = null;   // target: one chart's block to record (a chart's own Rec button), or the whole tab
-let recName = '';
+let recName = '', recExt = 'mp4', recType = 'video/mp4';
 const chartName = el => { const t = el.querySelector('h1, h2, h3, .pname, .sn, .title, .name, b'); return ((t && t.textContent) || '').trim().replace(/[^A-Za-z0-9]+/g, '_').slice(0, 24); };
 let box, rec = null, streams = [], chunks = [], t0 = 0, tick = 0, ctx = null;
 const two = n => String(n).padStart(2, '0');
@@ -70,7 +70,11 @@ async function start(micId, el) {
     for (const s of audios) ctx.createMediaStreamSource(s).connect(dest);
     tracks.push(...dest.stream.getAudioTracks());
   } else if (audios.length) tracks.push(...audios[0].getAudioTracks());
-  const type = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
+  // MP4 (owner 05/12/2026: "make the recordings mp4 instead of webm"): H.264 + AAC where the browser records it (Chrome 126+),
+  // else WebM as before
+  const type = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,opus', 'video/mp4',
+    'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
+  recExt = type.startsWith('video/mp4') ? 'mp4' : 'webm'; recType = type.split(';')[0] || 'video/webm';
   chunks = [];
   rec = new MediaRecorder(new MediaStream(tracks), type ? { mimeType: type, videoBitsPerSecond: 4e6 } : undefined);
   rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
@@ -130,11 +134,11 @@ function save() {
   clearInterval(tick);
   for (const s of streams) for (const t of s.getTracks()) t.stop();
   if (ctx) { ctx.close(); ctx = null; }
-  const blob = new Blob(chunks, { type: 'video/webm' }); rec = null; chunks = [];
+  const blob = new Blob(chunks, { type: recType }); rec = null; chunks = [];
   if (!blob.size) { ui('off', 'Nothing recorded'); return; }
   const d = new Date(), page = (document.title.split('·')[0] || 'board').trim().replace(/[^A-Za-z0-9]+/g, '_');
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-  a.download = `IQ_video_note_${page}${recName ? '_' + recName : ''}_${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}_${two(d.getHours())}${two(d.getMinutes())}.webm`;
+  a.download = `IQ_video_note_${page}${recName ? '_' + recName : ''}_${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}_${two(d.getHours())}${two(d.getMinutes())}.${recExt}`;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   ui('off', 'Saved to Downloads');
   setTimeout(() => { if (!rec) ui('off', ''); }, 6000);

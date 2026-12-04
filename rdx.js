@@ -782,14 +782,14 @@ function solo(key) {
 }
 
 // ---- screenshots: one chart, or both side by side (the top bar's button); saved as a PNG ----------------------------------------
-function savePng(cv, name) { const a = document.createElement('a'); a.download = name; a.href = cv.toDataURL('image/png'); document.body.appendChild(a); a.click(); a.remove(); }
+function savePng(cv, name) { const a = document.createElement('a'); a.download = name; a.href = cv.toDataURL('image/jpeg', 0.92); /* JPEG (owner 05/12/2026: "jpegs for images") */ document.body.appendChild(a); a.click(); a.remove(); }
 const stamp = () => { const z = zp(Date.now()); return `${z.y}${two(z.mo + 1)}${two(z.d)}_${z.hh}${z.mm}${TZ}`; };
 function shotBoth() {
   const shown = Object.values(cols).filter(c => getComputedStyle($(c.key)).display !== 'none'), cvs = shown.map(c => c.shot());
   const cv = document.createElement('canvas'); cv.width = cvs.reduce((a, x) => a + x.width, 0) + (cvs.length - 1) * 2; cv.height = Math.max(...cvs.map(x => x.height));
   const g = cv.getContext('2d'); g.fillStyle = '#283240'; g.fillRect(0, 0, cv.width, cv.height);
   let x = 0; for (const c of cvs) { g.drawImage(c, x, 0); x += c.width + 2; }
-  savePng(cv, `RDX_${shown.map(c => $(`${c.key}-symname`).textContent.replace(/[^A-Za-z0-9]+/g, '')).join('_')}_${stamp()}.png`);
+  savePng(cv, `RDX_${shown.map(c => $(`${c.key}-symname`).textContent.replace(/[^A-Za-z0-9]+/g, '')).join('_')}_${stamp()}.jpg`);
 }
 
 // ---- start --------------------------------------------------------------------------------------------------------------------
@@ -814,7 +814,7 @@ async function start() {
     $(`${k}-sym`).addEventListener('click', () => pickerOpen(cols[k]));
     $(`${k}-max`).addEventListener('click', () => solo(k));
     $(`${k}-rec`).addEventListener('click', e => { if (window.NsbRec) NsbRec.toggleFor($(k), e.currentTarget); });   // record this chart (owner 05/12/2026)
-    $(`${k}-shot`).addEventListener('click', () => savePng(cols[k].shot(), `RDX_${$(`${k}-symname`).textContent.replace(/[^A-Za-z0-9]+/g, '')}_${stamp()}.png`));
+    $(`${k}-shot`).addEventListener('click', () => savePng(cols[k].shot(), `RDX_${$(`${k}-symname`).textContent.replace(/[^A-Za-z0-9]+/g, '')}_${stamp()}.jpg`));
     $(`${k}-head`).addEventListener('dblclick', e => { if (!e.target.closest('button')) solo(k); });
   }
   NsbLive.start('VPS live stream (CME)', () => [...new Set(Object.values(cols).filter(c => c.spec && c.spec.k === 'cme').map(c => c.spec.s))], () => ({ want: Object.keys(CME) }));

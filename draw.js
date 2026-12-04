@@ -15,7 +15,16 @@
 // (05/12/2026, every page since the owner's "on every chart" - setup({ extra: false }) leaves them out): a trend line, a rectangle and a text note, each kept on the chart it was drawn on;
 // a note's text is typed in a small box where it is placed, double-click a note to change it; every other page is unchanged)
 (function () {
-  const TWO = ['measure', 'trend', 'rect'];   // the two-point drawings: own chart, a corner each end
+  const TWO = ['measure', 'trend', 'rect', 'arrow', 'range', 'rr'];   // the two-point drawings: own chart, a corner each end
+  // (05/12/2026, owner: "add arrow and freehand / brush lines as options on the tools and a risk reward and price range tool")
+  //   arrow   a trend line with a head at its end
+  //   range   a price range: the band between two prices with the change and %
+  //   rr      risk / reward: drag from the entry to the stop; the target starts at 2R and has its own handle; long when the stop is
+  //           under the entry, short when over; the boxes, the R multiple and each leg in points and %
+  //   brush   a freehand line (drag); moved as a whole
+  const OWN = [...TWO, 'note', 'brush'];
+  const UP_FILL = 'rgba(43, 182, 138, 0.16)', DN_FILL = 'rgba(240, 85, 95, 0.16)', UP_INK = '#2bb68a', DN_INK = '#f0555f';
+  const rrTarget = d => ok(d.tp) ? d.tp : d.a.p + 2 * (d.a.p - d.b.p);
   const NOTE_BG = 'rgba(14, 19, 26, 0.92)';
   const INK = '#a78bfa', INK_TAG = '#7457d6', DOWN = '#f0555f', BG = '#0a0d12';
   const MEAS = 'rgba(232, 238, 246, 0.9)', MEAS_FILL = 'rgba(232, 238, 246, 0.09)', MEAS_TAG = '#5c6879';  // the measure: whitish (owner 25/10)
@@ -89,18 +98,22 @@
   }
   function shape(c, m, d) {  // drawing d on chart c's screen
     if (d.type === 'vline') return { x: m.x(d.a.t) };
+    if (d.type === 'brush') { const xs = (d.pts || []).map(q => [m.x(q.t), m.y(q.p)]); return xs.length > 1 && xs.every(q => q[1] !== null) ? { xs } : null; }
     const y1 = m.y(priceOn(c, d.a, d.src));
     if (d.type === 'cross') { const sp = daySpan(c, m, d.a.t); return { x: m.x(d.a.t), y: sp ? y1 : null, xl: sp && sp[0], xr: sp && sp[1] }; }  // (y null: its price is off this chart, or its day has no candle on it; the time line still shows)
     if (y1 === null) return null;
     if (d.type === 'hline') return { y: y1 };
     if (d.type === 'note') return { x1: m.x(d.a.t), y1 };
     const y2 = m.y(priceOn(c, d.b, d.src));
-    return y2 === null ? null : { x1: m.x(d.a.t), y1, x2: m.x(d.b.t), y2 };
+    if (y2 === null) return null;
+    const out = { x1: m.x(d.a.t), y1, x2: m.x(d.b.t), y2 };
+    if (d.type === 'rr') { out.yt = m.y(rrTarget(d)); if (out.yt === null) return null; }
+    return out;
   }
   // A measure belongs to the chart it was drawn on (owner 25/10/2026: "separate, independent"); the lines show on all
   // A line or cross shows while the chart it was drawn on is on the page (owner 29/10/2026: switching the India stock left
   // the old stock's lines on the new one): lines drawn on the index stay, the old stock's come back with it
-  const shows = (c, d) => TWO.includes(d.type) || d.type === 'note' ? d.src === c.id : !d.src || charts.some(x => x.id === d.src);
+  const shows = (c, d) => OWN.includes(d.type) ? d.src === c.id : !d.src || charts.some(x => x.id === d.src);
   function hit(c, m, x, y) {  // the drawing under (x, y), and the part grabbed: a measure's corner ('a', 'b', 'ab', 'ba') or the 'body'
     const sel = S.items.find(d => d.id === S.sel), near = (px, py) => Math.hypot(px - x, py - y) <= 8;
     for (const d of [sel, ...S.items.slice().reverse()]) {
@@ -111,13 +124,24 @@
         if (x >= s.x1 - 2 && x <= s.x1 + w + 2 && y >= s.y1 - h - 2 && y <= s.y1 + 2) return { item: d, part: 'body' };
         continue;
       }
-      if (d.type === 'trend') {
+      if (d.type === 'brush') {
+        for (let k = 1; k < s.xs.length; k++) { const [x1, y1] = s.xs[k - 1], [x2, y2] = s.xs[k], dx = x2 - x1, dy = y2 - y1, L = dx * dx + dy * dy,
+          u = L ? Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / L)) : 0; if (Math.hypot(x1 + u * dx - x, y1 + u * dy - y) <= 5) return { item: d, part: 'body' }; }
+        continue;
+      }
+      if (d.type === 'rr') {
+        if (d === sel) { if (near(s.x1, s.y1)) return { item: d, part: 'a' }; if (near(s.x2, s.y2)) return { item: d, part: 'b' }; if (near(s.x2, s.yt)) return { item: d, part: 'tp' }; }
+        const t = Math.min(s.yt, s.y2), b = Math.max(s.yt, s.y2);
+        if (x >= Math.min(s.x1, s.x2) - 4 && x <= Math.max(s.x1, s.x2) + 4 && y >= t - 4 && y <= b + 4) return { item: d, part: 'body' };
+        continue;
+      }
+      if (d.type === 'trend' || d.type === 'arrow') {
         if (d === sel) { if (near(s.x1, s.y1)) return { item: d, part: 'a' }; if (near(s.x2, s.y2)) return { item: d, part: 'b' }; }
         const dx = s.x2 - s.x1, dy = s.y2 - s.y1, L = dx * dx + dy * dy, u = L ? Math.max(0, Math.min(1, ((x - s.x1) * dx + (y - s.y1) * dy) / L)) : 0;
         if (Math.hypot(s.x1 + u * dx - x, s.y1 + u * dy - y) <= 5) return { item: d, part: 'body' };
         continue;
       }
-      if (d.type === 'measure' || d.type === 'rect') {
+      if (d.type === 'measure' || d.type === 'rect' || d.type === 'range') {
         if (d === sel) {  // the selected one's corners: drag one to change the measure (owner 25/10: edit it, no need to draw it again)
           if (near(s.x1, s.y1)) return { item: d, part: 'a' };
           if (near(s.x2, s.y2)) return { item: d, part: 'b' };
@@ -183,7 +207,8 @@
         if (d.type === 'hline') priceTag(priceOn(c, d.a, d.src));
         else if (d.type === 'vline') { if (!c.pane) timeTag(d.a.t); }
         else if (d.type === 'cross') { if (!c.pane) { timeTag(d.a.t); if (s.y !== null && s.xr >= 0 && s.xl <= m.w) priceTag(priceOn(c, d.a, d.src)); } }  // its time and its price (while its day shows)
-        else if (d.type === 'note') { /* no axis tags */ }
+        else if (d.type === 'note' || d.type === 'brush') { /* no axis tags */ }
+        else if (d.type === 'rr') { if (it.sel || it.hover || d === S.temp) { priceTag(d.a.p, MEAS_TAG); priceTag(d.b.p, DN_INK); priceTag(rrTarget(d), UP_INK); } }
         else if (it.sel || it.hover || d === S.temp) { priceTag(d.a.p, MEAS_TAG); priceTag(d.b.p, MEAS_TAG); timeTag(d.a.t, MEAS_TAG); timeTag(d.b.t, MEAS_TAG); }
       }
     }
@@ -207,6 +232,13 @@
         };
         const box = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
                                          g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+        const tagBox = (text, cx, yEdge, above, ink) => {   // a small white label centred on cx, its bottom (above) or top at yEdge
+          g.font = `600 ${Math.round(11 * vr)}px "IBM Plex Mono", ui-monospace, Consolas, monospace`;
+          const bw = g.measureText(text).width + 14 * hr, bh = 20 * vr;
+          const bx = Math.max(2 * hr, Math.min(W - bw - 2 * hr, X(cx) - bw / 2)), by = Math.max(2 * vr, Math.min(H - bh - 2 * vr, above ? Y(yEdge) - bh : Y(yEdge)));
+          box(bx, by, bw, bh, 4 * hr); g.fillStyle = '#e8eef6'; g.fill();
+          g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, bx + bw / 2, by + bh / 2);
+        };
         g.save();
         g.lineCap = 'round';
         for (const { d, s, sel, hover } of this.shapes) {
@@ -224,6 +256,30 @@
             const w = px(bold ? 2 : 1.5), x = crisp(s.x, hr, w);
             g.lineWidth = w; seg(x, 0, x, H);
             if (!c.pane && s.y !== null && s.xr >= 0 && s.xl <= m.w) { const y = crisp(s.y, vr, w); seg(Math.max(0, X(s.xl)), y, Math.min(W, X(s.xr)), y); if (sel) handle(s.x, s.y); }
+          } else if (d.type === 'arrow') {
+            g.lineWidth = px(bold ? 2.5 : 2); arrow(s.x1, s.y1, s.x2, s.y2);
+            if (sel) { handle(s.x1, s.y1); handle(s.x2, s.y2); }
+          } else if (d.type === 'brush') {
+            g.lineWidth = px(bold ? 3 : 2.5); g.lineJoin = 'round'; g.beginPath(); g.moveTo(X(s.xs[0][0]), Y(s.xs[0][1]));
+            for (const [qx, qy] of s.xs.slice(1)) g.lineTo(X(qx), Y(qy)); g.stroke();
+          } else if (d.type === 'range') {   // the band between the two prices, the change and %
+            const l = Math.min(s.x1, s.x2), r = Math.max(s.x1, s.x2), t = Math.min(s.y1, s.y2), b = Math.max(s.y1, s.y2), dp = d.b.p - d.a.p, up = dp >= 0;
+            g.fillStyle = up ? UP_FILL : DN_FILL; g.fillRect(X(l), Y(t), X(r - l), Y(b - t));
+            g.strokeStyle = up ? UP_INK : DN_INK; g.lineWidth = px(1.5); seg(X(l), Y(s.y1), X(r), Y(s.y1)); seg(X(l), Y(s.y2), X(r), Y(s.y2));
+            arrow((l + r) / 2, s.y1, (l + r) / 2, s.y2);
+            tagBox(`${up ? '+' : '−'}${c.fmt(Math.abs(dp))}  (${up ? '+' : '−'}${Math.abs(dp / d.a.p * 100).toFixed(2)}%)`, (l + r) / 2, up ? t - 4 : b + 4, up, up ? '#0b6b4f' : '#b3303b');
+            if (sel) for (const [hx, hy] of [[s.x1, s.y1], [s.x2, s.y2]]) handle(hx, hy);
+          } else if (d.type === 'rr') {   // risk / reward: the stop box red, the target box green, the R multiple
+            const l = Math.min(s.x1, s.x2), r = Math.max(s.x1, s.x2), tp = rrTarget(d), risk = Math.abs(d.a.p - d.b.p), rew = Math.abs(tp - d.a.p);
+            const long = d.b.p < d.a.p, rr = risk > 0 ? rew / risk : 0;
+            g.fillStyle = DN_FILL; g.fillRect(X(l), Y(Math.min(s.y1, s.y2)), X(r - l), Y(Math.abs(s.y2 - s.y1)));
+            g.fillStyle = UP_FILL; g.fillRect(X(l), Y(Math.min(s.y1, s.yt)), X(r - l), Y(Math.abs(s.yt - s.y1)));
+            g.lineWidth = px(1.5); g.strokeStyle = '#e8eef6'; seg(X(l), Y(s.y1), X(r), Y(s.y1));
+            g.strokeStyle = DN_INK; seg(X(l), Y(s.y2), X(r), Y(s.y2)); g.strokeStyle = UP_INK; seg(X(l), Y(s.yt), X(r), Y(s.yt));
+            const pct = v => (v / d.a.p * 100).toFixed(2);
+            tagBox(`${long ? 'LONG' : 'SHORT'}  R:R ${rr.toFixed(2)}  ·  target ${c.fmt(rew)} (${pct(rew)}%)`, (l + r) / 2, Math.min(s.yt, s.y2) - 4, true, '#0b6b4f');
+            tagBox(`stop ${c.fmt(risk)} (${pct(risk)}%)`, (l + r) / 2, Math.max(s.yt, s.y2) + 4, false, '#b3303b');
+            if (sel) { handle(s.x1, s.y1); handle(s.x2, s.y2); handle(s.x2, s.yt); }
           } else if (d.type === 'trend') {
             g.lineWidth = px(bold ? 2.5 : 2); seg(X(s.x1), Y(s.y1), X(s.x2), Y(s.y2));
             if (sel) { handle(s.x1, s.y1); handle(s.x2, s.y2); }
@@ -276,6 +332,7 @@
   let known = new Set();
   const valid = d => d && d.a && ok(d.a.t) && (d.type === 'vline' || ((d.type === 'hline' || d.type === 'cross') && ok(d.a.p) && ok(d.a.r))
     || (d.type === 'note' && ok(d.a.p) && ok(d.a.r) && typeof d.text === 'string')
+    || (d.type === 'brush' && Array.isArray(d.pts) && d.pts.length > 1 && d.pts.every(q => ok(q.t) && ok(q.p)))
     || (TWO.includes(d.type) && ok(d.a.p) && ok(d.a.r) && d.b && ok(d.b.t) && ok(d.b.p) && ok(d.b.r)));
   function stored() {
     try { const a = JSON.parse(localStorage.getItem(S.key) || '[]'); return Array.isArray(a) ? a.filter(valid) : []; } catch (e) { return []; }
@@ -318,8 +375,13 @@
       S.sel = d.id;
       S.gesture = { ...start, kind: 'drag', item: d, part: h.part, orig: copy(d), before: JSON.stringify(S.items), from: { i: m.index(x), p: m.price(y) } };
     } else {
-      const pt = tool === 'cross' ? atClose(c, m, x) : at(c, m, x, y, TWO.includes(tool) || tool === 'note');
+      const pt = tool === 'cross' ? atClose(c, m, x) : at(c, m, x, y, TWO.includes(tool) || tool === 'note' || tool === 'brush');
       if (!pt) return;
+      if (tool === 'brush') {   // a freehand line: every point the mouse passes while pressed
+        S.temp = { type: 'brush', src: c.id, a: pt, pts: [{ t: pt.t, p: pt.p }] }; S.tempChart = c;
+        S.gesture = { ...start, kind: 'brush', lx: x, ly: y };
+        S.press = true; show(); redraw(); return;
+      }
       if (tool === 'note') {   // placed where clicked, its text typed at once
         remember(); const item = { id: uid(), type: 'note', src: c.id, a: pt, text: '' };
         S.items.push(item); S.sel = item.id; setTool(null); save(); redraw();
@@ -347,6 +409,22 @@
     } else if (d.type === 'cross') {  // moved along the candles, always on the close of the one under the mouse
       const pt = atClose(c, m, x);
       if (pt) { d.src = c.id; d.a = pt; }  // kept as drawn on this chart
+    } else if (d.type === 'brush') {
+      const di = m.index(x) - g.from.i, dp = m.price(y) - g.from.p;
+      if (!ok(dp)) return;
+      d.pts = o.pts.map(q => ({ t: timeAt(m.bars, m.tf, indexAt(m.bars, m.tf, q.t) + di), p: q.p + dp })); d.a = { ...o.a, ...d.pts[0] };
+    } else if (d.type === 'rr') {   // the entry, the stop (and the end time), the target, or the whole tool
+      const pt = at(c, m, x, y, true); if (!pt) return;
+      const tp0 = rrTarget(o);
+      if (g.part === 'a') { d.a = pt; d.tp = tp0; }
+      else if (g.part === 'b') { d.b = pt; d.tp = tp0; }
+      else if (g.part === 'tp') d.tp = pt.p;
+      else {
+        const di = m.index(x) - g.from.i, dp = m.price(y) - g.from.p;
+        if (!ok(dp)) return;
+        const mv = q => point(c, timeAt(m.bars, m.tf, indexAt(m.bars, m.tf, q.t) + di), q.p + dp);
+        d.a = mv(o.a); d.b = mv(o.b); d.tp = tp0 + dp;
+      }
     } else if (d.type === 'note') {
       const di = m.index(x) - g.from.i, dp = m.price(y) - g.from.p;
       if (ok(dp)) d.a = point(c, timeAt(m.bars, m.tf, indexAt(m.bars, m.tf, o.a.t) + di), o.a.p + dp);
@@ -382,6 +460,7 @@
       if (!g.moved && Math.hypot(e.clientX - g.x0, e.clientY - g.y0) > 3) g.moved = true;
       const [x, y] = local(g.c, e);
       if (g.kind === 'create') { const m = map(g.c), pt = m && at(g.c, m, x, y, true); if (pt) S.temp.b = pt; }
+      else if (g.kind === 'brush') { if (Math.hypot(x - g.lx, y - g.ly) >= 3) { const m = map(g.c), pt = m && at(g.c, m, x, y, true); if (pt) { S.temp.pts.push({ t: pt.t, p: pt.p }); g.lx = x; g.ly = y; } } }
       else if (g.moved) dragTo(g, x, y);
       redraw();
     } else if (S.temp) {  // between the two clicks, the free end follows the mouse
@@ -395,6 +474,11 @@
     if (!g) return;
     S.gesture = null;
     if (g.kind === 'create') { if (g.moved) finish(null); }  // after a plain click it waits for the second click
+    else if (g.kind === 'brush') {
+      const t = S.temp; S.temp = null; S.tempChart = null;
+      if (t && t.pts.length > 1) { remember(); const item = { id: uid(), ...t }; S.items.push(item); S.sel = item.id; save(); }
+      setTool(null);
+    }
     else if (g.moved || g.created) { remember(g.before); save(); }
     redraw();
   }
@@ -406,6 +490,7 @@
     if (t.a.t !== t.b.t || t.a.p !== t.b.p) {  // it stays, like the lines (owner 24/10): select it and Delete to remove
       remember();
       const item = { id: uid(), ...t };
+      if (item.type === 'rr') item.tp = rrTarget(item);   // the target at 2R to start
       S.items.push(item); S.sel = item.id;
       save();
     }
@@ -458,6 +543,10 @@
     measure: '<svg viewBox="0 0 20 20"><path d="M2.9 13.1l10.2-10.2 4 4-10.2 10.2z"/><path d="M5.6 10.4l1.5 1.5M7.8 8.2l1 1M10 6l1.5 1.5"/></svg>',
     trend: '<svg viewBox="0 0 20 20"><path d="M3.5 15.5l13-11"/><circle class="fill" cx="3.5" cy="15.5" r="1.9"/><circle class="fill" cx="16.5" cy="4.5" r="1.9"/></svg>',
     rect: '<svg viewBox="0 0 20 20"><rect x="3.5" y="5" width="13" height="10" rx="1"/></svg>',
+    arrow: '<svg viewBox="0 0 20 20"><path d="M3.5 16.5l12-12M9 4.5h6.5V11"/></svg>',
+    brush: '<svg viewBox="0 0 20 20"><path d="M3 14c2-3 4 1 6-2s2-6 4-6 2 3 4 1"/></svg>',
+    range: '<svg viewBox="0 0 20 20"><path d="M3 4.5h14M3 15.5h14M10 6v8M7.8 8.2L10 6l2.2 2.2M7.8 11.8L10 14l2.2-2.2"/></svg>',
+    rr: '<svg viewBox="0 0 20 20"><rect x="3.5" y="3.5" width="13" height="6" rx=".5"/><rect x="3.5" y="9.5" width="13" height="7" rx=".5"/><path d="M3.5 9.5h13" stroke-width="2"/></svg>',
     note: '<svg viewBox="0 0 20 20"><path d="M4 4.5h12v8.5H9.5L6 16v-3H4z"/><path d="M7 8h6M7 10.5h4"/></svg>',
     del: '<svg viewBox="0 0 20 20"><path d="M4 6h12M8.5 6V4h3v2M5.8 6l.8 10.5h6.8l.8-10.5"/></svg>',
     clear: '<svg viewBox="0 0 20 20"><path d="M11.4 3.7l4.9 4.9-7.6 7.6H5.4l-2-2a1.2 1.2 0 0 1 0-1.7z"/><path d="M7.6 7.5l4.9 4.9M9 16.2h7.5"/></svg>',
@@ -507,6 +596,10 @@
       btn('', ICON.cross, 'Cross: a vertical and a horizontal line through one point, with its time and price', 'data-tool="cross"') +
       btn('', ICON.measure, 'Measure price, % and time: drag, or click two points (Shift+drag measures anytime)', 'data-tool="measure"') +
       (S.extra ? btn('', ICON.trend, 'Trend line: drag, or click two points', 'data-tool="trend"') +
+                 btn('', ICON.arrow, 'Arrow: drag, or click two points', 'data-tool="arrow"') +
+                 btn('', ICON.brush, 'Brush: draw freehand (drag)', 'data-tool="brush"') +
+                 btn('', ICON.range, 'Price range: drag between two prices (the change and %)', 'data-tool="range"') +
+                 btn('', ICON.rr, 'Risk / reward: drag from the entry to the stop; the target starts at 2R - drag its handle (long under, short over)', 'data-tool="rr"') +
                  btn('', ICON.rect, 'Rectangle: drag, or click two corners', 'data-tool="rect"') +
                  btn('', ICON.note, 'Note: click where it goes and type (double-click a note to change it)', 'data-tool="note"') : '') +
       '<span class="dr-sep" aria-hidden="true"></span>' +

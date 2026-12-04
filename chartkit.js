@@ -2,7 +2,7 @@
    drawing tools and screenshot options and chart fullscreen options on every chart on the signals board"; the RDX tab has its own).
    Load right after lightweight-charts.js: it wraps LightweightCharts.createChart to learn every chart a page makes, then puts two
    small buttons at the top right of each chart's block (its section / panel / card; the chart's own box when it has none):
-     camera  a PNG of the block's charts exactly as laid out on screen, with the block's title, the time and the I/Q Indra/Quant mark
+     camera  a JPEG of the block's charts exactly as laid out on screen, with the block's title, the time and the I/Q Indra/Quant mark
      ⤢       the block alone, full screen (again, or Esc, to come back); the charts resize themselves
    Nothing else on a page changes. */
 (() => {
@@ -44,7 +44,7 @@ function decorate() {
     if (getComputedStyle(h).position === 'static') h.style.position = 'relative';
     h.classList.add('kit-host');
     const bar = document.createElement('div'); bar.className = 'kit-bar';
-    bar.innerHTML = `<button type="button" class="kit-shot" title="Screenshot of this chart (PNG)" aria-label="Screenshot of this chart">${CAM}</button>` +
+    bar.innerHTML = `<button type="button" class="kit-shot" title="Screenshot of this chart (JPEG)" aria-label="Screenshot of this chart">${CAM}</button>` +
                     `<button type="button" class="kit-rec" title="Record a video note of this chart (with your voice)" aria-label="Record this chart"><i class="kit-dot"></i></button>` +
                     `<button type="button" class="kit-full" title="This chart full screen (Esc to come back)" aria-label="Full screen">⤢</button>`;
     bar.addEventListener('pointerdown', e => e.stopPropagation());
@@ -86,8 +86,8 @@ function shot(h) {
   g.font = '12px "IBM Plex Mono", monospace'; g.fillStyle = '#8d99ab'; g.fillText(when, 24 + w, head / 2);
   g.font = 'italic 700 14px Candara, "Segoe UI", sans-serif'; g.fillStyle = '#E97132'; g.textAlign = 'right'; g.fillText('I/Q Indra/Quant', r.width - 10, head / 2);
   const a = document.createElement('a');
-  a.download = `${(document.title.split('·')[0] || 'board').trim().replace(/[^A-Za-z0-9]+/g, '_')}_${name.replace(/[^A-Za-z0-9]+/g, '_').slice(0, 30)}_${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}_${two(d.getHours())}${two(d.getMinutes())}.png`;
-  a.href = cv.toDataURL('image/png'); document.body.appendChild(a); a.click(); a.remove();
+  a.download = `${(document.title.split('·')[0] || 'board').trim().replace(/[^A-Za-z0-9]+/g, '_')}_${name.replace(/[^A-Za-z0-9]+/g, '_').slice(0, 30)}_${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}_${two(d.getHours())}${two(d.getMinutes())}.jpg`;
+  a.href = cv.toDataURL('image/jpeg', 0.92); /* JPEG (owner 05/12/2026) */ document.body.appendChild(a); a.click(); a.remove();
 }
 setInterval(decorate, 3000);   // a chart made before its block joined the page, or a block rebuilt
 window.NsbKit = { charts: live, decorate, shot, full };
