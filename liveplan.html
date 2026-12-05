@@ -22,7 +22,7 @@
 <script src="engine.js?v=19"></script>
 <script src="draw.js?v=14"></script>
 <script>window.RDX_MODE = 'liveplan';</script>
-<script src="rdx.js?v=46"></script>
+<script src="rdx.js?v=47"></script>
 <script src="live.js?v=5"></script>
 <style>
   .iq-lock { height: 26px; width: auto; display: block; flex: none; }
@@ -244,6 +244,12 @@
   .lplan ul { margin: 0; padding: 0; list-style: none; } .lplan li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   @media (max-width: 1100px) { .lplan { grid-template-columns: 1fr 1fr; } }
   .lplan { position: relative; }
+  .pov { position: absolute; left: 8px; top: 26px; z-index: 6; max-width: 62%; padding: 5px 8px; border: 1px solid rgba(40, 50, 64, .9); border-radius: 8px;
+    background: rgba(10, 13, 18, .78); font: 11.5px var(--font-num); color: var(--muted); line-height: 1.45; pointer-events: none; }
+  .pov[hidden] { display: none; } .pov b { color: var(--text); } .pov .u { color: #3FBF7F; } .pov .d { color: #E8604C; } .pov .no { color: #8d99ab; }
+  .pov .pv { font: 700 12.5px var(--font-num); color: var(--text); } .pov .pv.u { color: #3FBF7F; } .pov .pv.d { color: #E8604C; } .pov .pv.no { color: #c9d1dc; }
+  .pov .pm { display: flex; align-items: center; gap: 8px; } .pov .mtog { pointer-events: auto; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 5px; background: none; color: var(--muted); font: 10.5px var(--font-num); cursor: pointer; }
+  .pov .mtog:hover { color: var(--text); }
   .lplan.mini { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 3px 8px; font-size: 12px; }
   .lplan.mini .mv { font: 700 12.5px var(--font-num); } .lplan.mini .mi { color: var(--muted); white-space: nowrap; } .lplan.mini .mi b { color: var(--text); }
   .lplan .mtog { margin-left: auto; padding: 1px 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: none; color: var(--muted); font: 11px var(--font-num); cursor: pointer; }

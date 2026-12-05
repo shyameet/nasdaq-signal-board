@@ -1118,7 +1118,7 @@ Column.prototype.tick = function () {
 
 Column.prototype.plan = function () {
   const el = $(`${this.key}-plan`), R = this.R; if (!el) return;
-  if (!R || !R.ctxAt || !this.spec || this.spec.k !== 'cme' || this.spec.s !== 'MNQ') { el.hidden = true; return; }
+  if (!R || !R.ctxAt || !this.spec || this.spec.k !== 'cme' || this.spec.s !== 'MNQ') { el.hidden = true; const o = $(`${this.key}-pov`); if (o) o.hidden = true; return; }
   const j = this.hover !== null && this.hover < R.N ? this.hover : R.N - 1, L = R.sigL[j], S_ = R.sigS[j], sd = L >= S_ ? 1 : -1, n = Math.max(L, S_);
   const cx = R.ctxAt(j, sd); if (!cx.rr) { el.hidden = true; return; }
   const sc = cx.fl.filter(f => f[1]).length, word = sd > 0 ? 'LONG' : 'SHORT', cls = sd > 0 ? 'u' : 'd', stopPts = 0.12 * cx.rr, d = this.dig;
@@ -1140,6 +1140,21 @@ Column.prototype.plan = function () {
   // entire price pane"); 'details' opens the cards (kept in this browser). The Live Plan page always shows the cards.
   const open_ = LPM || PLAN_OPEN.on;
   el.classList.toggle('mini', !open_);
+  const ov = $(`${this.key}-pov`) || (() => { const d_ = document.createElement('div'); d_.id = `${this.key}-pov`; d_.className = 'pov'; $(`${this.key}-main`).appendChild(d_); return d_; })();
+  ov.hidden = open_;
+  if (!open_) {
+    // ON the price pane (owner 05/12/2026: "keep the most critical portions of the live plan on the price pane"): a small see-through box
+    el.hidden = true;
+    const tr6 = [0, 1, 2, 3, 4, 5].every(k => R.conds(j)[k] === sd), m9 = R.macd[9][j], w9 = R.wave[9][j];
+    const pair = m9 > 0 && w9 > 0 ? '<span class="u">UP</span>' : m9 < 0 && w9 < 0 ? '<span class="d">DOWN</span>' : 'split';
+    ov.innerHTML = `<div class="pv ${vc}">${verdict}</div>` +
+      `<div>${word} <b>${n}/10</b> · trend ${tr6 ? `<span class="${cls}">${sd > 0 ? 'UP' : 'DOWN'}</span>` : 'not full'} · 9m pair ${pair}</div>` +
+      `<div>stop <b>${stopPts.toFixed(d)}</b> ($${(stopPts * 2).toFixed(0)}/micro) · no target` +
+      (T && T.heat ? ` · <span style="color:#FF9800">heat $${(T.heat * 2).toFixed(0)}</span> <span style="color:#00E5FF">run $${(T.run * 2).toFixed(0)}</span>` : '') + `</div>` +
+      `<div class="pm">lab context ${sc}/6 <button type="button" class="mtog" title="The full plan above the chart">details ▾</button></div>`;
+    ov.querySelector('.mtog').onclick = () => { PLAN_OPEN.set(true); this.legend(); };
+    return;
+  }
   if (!open_) {
     el.innerHTML = `<span class="mv ${vc}">${verdict}</span><span class="mi">your signal <b>${n}/10</b></span><span class="mi">lab context <b>${sc}/6</b></span>` +
       `<span class="mi">stop ${stopPts.toFixed(d)} pts ($${(stopPts * 2).toFixed(0)}/micro), no target</span>` +
