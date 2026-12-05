@@ -1136,7 +1136,19 @@ Column.prototype.plan = function () {
   const T = open || (R.star[j] ? R.ctx.trades.find(x => x.i0 === j) : null);
   const plan = ND_PLAN.get();
   el.hidden = false;
-  el.innerHTML = `<div><h4>Should I trade?</h4><div class="v ${vc}">${verdict}</div>
+  // on the RDX tab: ONE line by default (owner 05/12/2026: "the plan needs to be a bit more smarter in its display..its taking over the
+  // entire price pane"); 'details' opens the cards (kept in this browser). The Live Plan page always shows the cards.
+  const open_ = LPM || PLAN_OPEN.on;
+  el.classList.toggle('mini', !open_);
+  if (!open_) {
+    el.innerHTML = `<span class="mv ${vc}">${verdict}</span><span class="mi">your signal <b>${n}/10</b></span><span class="mi">lab context <b>${sc}/6</b></span>` +
+      `<span class="mi">stop ${stopPts.toFixed(d)} pts ($${(stopPts * 2).toFixed(0)}/micro), no target</span>` +
+      (T && T.heat ? `<span class="mi" style="color:#FF9800">heat $${(T.heat * 2).toFixed(0)}</span><span class="mi" style="color:#00E5FF">run $${(T.run * 2).toFixed(0)}</span>` : '') +
+      `<button type="button" class="mtog" title="Show the full plan (your 10 conditions, context, bracket, size)">details ▾</button>`;
+    el.querySelector('.mtog').onclick = () => { PLAN_OPEN.set(true); this.legend(); };
+    return;
+  }
+  el.innerHTML = (LPM ? '' : `<button type="button" class="mtog mclose" title="Back to one line">one line ▴</button>`) + `<div><h4>Should I trade?</h4><div class="v ${vc}">${verdict}</div>
       <div class="no" style="margin-top:3px">${plan ? plan : 'Plan of record: see Next Day'}</div></div>
     ${hisConds(R, j, sd, word)}
     <div><h4>Lab context filter (${sc}/6, the chart takes 5+)</h4><ul>${cx.fl.map(([nm, v]) => `<li class="${v ? 'ok' : 'no'}">${v ? '✓' : '✗'} ${nm}</li>`).join('')}</ul></div>
@@ -1146,6 +1158,7 @@ Column.prototype.plan = function () {
       <li>worst trade -$${LP.perMicro.worst}, year's drawdown -$${LP.perMicro.dd.toLocaleString()}</li>
       <li>micros ≈ drawdown room ÷ $${LP.perMicro.dd.toLocaleString()} (e.g. $${(LP.perMicro.dd * 2).toLocaleString()} → 2)</li>
       <li class="no">Same size every trade: sizing up quiet trades did worse</li></ul></div>` + (LPM ? lpExtra(R, j, cx, d) : '');
+  const x = el.querySelector('.mclose'); if (x) x.onclick = () => { PLAN_OPEN.set(false); this.legend(); };
 };
 // HIS definitions (owner 05/12/2026: "check ur conditions..do they match with the trend and reversal and entry conditions"):
 // TREND = waves 21/47 + MACD 12/26 on 9m, 5m, 3m all one side of 0; ENTRY = + 1m net change vs the 3m and 9m PBR averages + MACD 2m and 1m
@@ -1160,6 +1173,8 @@ function hisConds(R, j, sd, word) {
     <li><b>Entry</b></li>${tick(6, 'net change vs 3m avg')}${tick(7, 'net change vs 9m avg')}${tick(8, 'MACD 2m')}${tick(9, 'MACD 1m')}
     <li class="${m9 > 0 && w9 > 0 ? 'u' : m9 < 0 && w9 < 0 ? 'd' : 'no'}"><b>Reversal pair</b> 9m MACD + wave: ${pair}</li></ul></div>`;
 }
+const PLAN_OPEN = { on: (() => { try { return localStorage.getItem('nsb.rdx.plan.open') === '1'; } catch (e) { return false; } })(),
+  set(v) { this.on = v; try { localStorage.setItem('nsb.rdx.plan.open', v ? '1' : '0'); } catch (e) {} } };
 const DG = { j: null, at: 0, get() { if (!this.at) { this.at = 1; fetch('data/rdx/dayguide.json', { cache: 'no-cache' }).then(r => r.json()).then(j => { this.j = j; }).catch(() => {}); } return this.j; } };
 function lpExtra(R, j, cx, d) {
   const d0 = NsbCme.day0(R.t[j]), T = (R.ctx ? R.ctx.trades : []).filter(x => R.t[x.i0] >= d0 && x.i0 <= j);

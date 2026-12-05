@@ -22,7 +22,7 @@
 <script src="engine.js?v=19"></script>
 <script src="draw.js?v=14"></script>
 <script>window.RDX_MODE = 'liveplan';</script>
-<script src="rdx.js?v=45"></script>
+<script src="rdx.js?v=46"></script>
 <script src="live.js?v=5"></script>
 <style>
   .iq-lock { height: 26px; width: auto; display: block; flex: none; }
@@ -243,6 +243,11 @@
   .lplan .v { font: 700 14px var(--font-num); } .lplan .ok { color: #3FBF7F; } .lplan .no { color: #5c6879; } .lplan .u { color: #3FBF7F; } .lplan .d { color: #E8604C; }
   .lplan ul { margin: 0; padding: 0; list-style: none; } .lplan li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   @media (max-width: 1100px) { .lplan { grid-template-columns: 1fr 1fr; } }
+  .lplan { position: relative; }
+  .lplan.mini { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 3px 8px; font-size: 12px; }
+  .lplan.mini .mv { font: 700 12.5px var(--font-num); } .lplan.mini .mi { color: var(--muted); white-space: nowrap; } .lplan.mini .mi b { color: var(--text); }
+  .lplan .mtog { margin-left: auto; padding: 1px 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: none; color: var(--muted); font: 11px var(--font-num); cursor: pointer; }
+  .lplan .mtog:hover { color: var(--text); } .lplan .mclose { position: absolute; top: 4px; right: 8px; z-index: 2; }
   /* Live Plan page (owner 05/12/2026): MNQ alone, the plan big on top */
   #c2, #split { display: none !important; }
   .lplan { grid-template-columns: repeat(4, 1fr); font-size: 13.5px; padding: 10px 12px; gap: 8px; }
