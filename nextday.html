@@ -159,7 +159,7 @@ async function tick() {
   const now = Date.now();
   for (const c of Object.values(J.contracts)) {
     if (!c.fit) continue; const t0 = Date.parse(c.state.close_t.replace(' ', 'T') + ':00Z') ; // ET string -> resolve below
-    const ref = c._refMs || (c._refMs = (() => { const [dd, tt] = c.state.close_t.split(' '); for (const off of [-5, -4]) { const m = Date.parse(`${dd}T${tt}:00${off === -5 ? '-05:00' : '-04:00'}`), q = etParts(m); if (`${q.hour}:${q.minute}` === tt) return m; } return null; })());
+    const ref = c._refMs || (c._refMs = (() => { const [dd, tt] = c.state.close_t.split(' '); for (const off of [-5, -4]) { const m = Date.parse(`${dd}T${tt}:00${off === -5 ? '-05:00' : '-04:00'}`), q = etParts(m); if (`${q.hour}:${q.minute}` === tt) return m + MIN; } return null; })());   // the close minute ends 1 min after its stamp
     if (!ref || now - ref > 70 * HOUR) continue;
     try { const k = await hl(c.fit.coin, ref - 10 * MIN), r0 = k.filter(x => x.t < ref).pop(), cur = k[k.length - 1];
       if (r0 && cur) live[c.sym] = { mv: (+cur.c / +r0.c - 1) * 100, weekday: (now - ref) < 2 * HOUR && !['Fri', 'Sat', 'Sun'].includes(etParts(ref).weekday) }; } catch (e) {}
