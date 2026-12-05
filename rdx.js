@@ -562,6 +562,34 @@ class TradeLines {
 }
 
 const cols = {};
+// THE SUNDAY OPEN FORECAST (owner 05/12/2026: "we can now see weekends and how / where mnq is likely to open given where xyz100 will be right
+// before the sunday evening open"). While CME is shut (Fri 17:00 - Sun 18:00 ET), XYZ100 (Hyperliquid's Nasdaq-100 perp) keeps trading; its
+// move since MNQ's last minute, scaled by the lab fit on 29 weekends May-Nov 2026 (MNQ gap % = 0.755 x XYZ100 move % - 0.106; corr 0.89,
+// same sign 90%, typical miss 52 pts, 90% within 119), gives MNQ's likely Sunday open: a cyan line with the typical-miss band, updated each
+// minute. It tells the OPENING LEVEL, not Monday's direction (lab: gap vs the rest of Monday corr 0.02; S. Kulkarni ps_nqmon: trading the
+// gap's side at the reopen = a coin flip).
+const WKND = { MNQ: { coin: 'xyz:XYZ100', b: 0.755, a: -0.106, err: 52, err90: 119 } };
+async function wkndForecast(col) {
+  const R = col.R, sp = col.spec, m = sp && sp.k === 'cme' ? WKND[sp.s] : null;
+  const clear = () => { for (const l of col.wkLines || []) try { col.candles.removePriceLine(l); } catch (e) {} col.wkLines = []; col.wk = null; };
+  if (!m || !R || !R.N) { clear(); return; }
+  const lastT = R.t[R.N - 1], now = Date.now();
+  if (now - lastT < 40 * MIN || now - lastT > 60 * HOUR) { clear(); return; }   // CME open (or an old file): nothing to forecast
+  try {
+    const body = JSON.stringify({ type: 'candleSnapshot', req: { coin: m.coin, interval: '1m', startTime: lastT - 10 * MIN, endTime: now } });
+    const k = await (await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })).json();
+    const ref = k.filter(x => x.t <= lastT).pop(), cur = k[k.length - 1]; if (!ref || !cur) return;
+    const mv = (+cur.c / +ref.c - 1) * 100, gap = m.b * mv + m.a, fc = R.c[R.N - 1], p = fc * (1 + gap / 100);
+    clear();
+    const L = (price, color, w, st, title) => col.candles.createPriceLine({ price, color, lineWidth: w, lineStyle: st, axisLabelVisible: !!title, title: title || '' });
+    col.wkLines = [L(p, '#00E5FF', 2, 2, 'Sun open ≈'), L(p + m.err, 'rgba(0, 229, 255, .35)', 1, 1), L(p - m.err, 'rgba(0, 229, 255, .35)', 1, 1)];
+    col.wk = { p, mv, gap, pts: p - fc, at: +cur.t };
+    const el = $(`${col.key}-wk`); if (el) { el.hidden = false; el.innerHTML = `Sun open ≈ <b>${p.toFixed(2)}</b> <small>(${p - fc >= 0 ? '+' : '−'}${Math.abs(p - fc).toFixed(0)} pts · XYZ100 ${mv >= 0 ? '+' : '−'}${Math.abs(mv).toFixed(2)}% · ±${m.err})</small>`;
+      el.title = `MNQ's likely Sunday 18:00 ET open: Friday close ${fc.toFixed(2)} moved by 0.755 x XYZ100's weekend move (${mv.toFixed(2)}%) - 0.106%. Lab fit, 29 weekends May-Nov 2026: corr 0.89, same direction 90%, typical miss ${m.err} pts (90% within ${m.err90}). The opening LEVEL, not Monday's direction.`; }
+  } catch (e) { /* Hyperliquid unreachable: keep the last lines */ }
+}
+setInterval(() => { for (const c of Object.values(cols)) wkndForecast(c); }, MIN);
+setTimeout(() => { for (const c of Object.values(cols)) wkndForecast(c); }, 8000);
 let syncing = false, touched = false;   // touched: you scrolled or zoomed a chart
 class Column {
   constructor(key) {
