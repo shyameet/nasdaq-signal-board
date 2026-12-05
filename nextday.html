@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Next Day Plan · Indra Quant Signal Board</title>
+<meta name="description" content="The next CME session's plan: where MNQ, MES and MGC are likely to open from their Hyperliquid twins, the weekend trend of XYZ100 and the basket, and how the day played out after sessions like the last one.">
+<meta name="theme-color" content="#0a0d12">
+<link rel="stylesheet" href="appbar.css?v=2">
+<link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="brand/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
+<link rel="manifest" href="brand/site.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<script src="clock.js?v=1" defer></script>
+<!-- Next Day Plan (owner 05/12/2026: "make a page on Next Day Plan where u should use xyz100 / 13 stock basket and their trend and indicators data
+     from the weekend to build the sunday open and whole day approach .. u can do a plan right before the 1800 sunday open" / "mes and mgc to" /
+     "continue the same for the next days"). Lab data: data/rdx/nextday.json (Backtest/rdx_stars/nextday_build.py after every CME close; the
+     17:50 ET run freezes the plan of record). Live: the Hyperliquid twins and the basket, every minute. Cards, not tables (owner). -->
+<style>
+  :root { color-scheme: dark; --bg: #0a0d12; --surface: #0e131a; --tile: #121922; --tile-2: #161e29; --line: #1c2430; --line-strong: #283240;
+    --text: #e8eef6; --muted: #8d99ab; --faint: #5c6879; --up: #3FBF7F; --down: #E8604C; --accent: #5b8cff; --cyan: #00E5FF; --gold: #D4A437;
+    --font-ui: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; --font-num: "IBM Plex Mono", ui-monospace, Consolas, monospace; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--font-ui); }
+  .topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
+  .brand { display: flex; align-items: center; } .iq-lock { height: 26px; width: auto; display: block; }
+  .tabs { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+  .tabs a { padding: 5px 12px; border-radius: 6px; color: var(--muted); text-decoration: none; font-size: 12.5px; font-weight: 500; }
+  .tabs a:hover { color: var(--text); } .tabs a[aria-current="page"] { background: var(--tile); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .spacer { flex: 1; } .devtab { color: var(--muted); font-size: 12px; text-decoration: none; }
+  main { max-width: 1320px; margin: 0 auto; padding: 18px 16px 48px; }
+  h1 { margin: 0 0 4px; font-size: 22px; } h2 { margin: 26px 0 10px; font-size: 15px; color: var(--gold); font-weight: 600; letter-spacing: .02em; }
+  .sub { color: var(--muted); font-size: 13px; max-width: 960px; } .meta { color: var(--faint); font: 12px var(--font-num); }
+  .hero { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: baseline; margin: 14px 0 4px; }
+  .hero .when { font: 600 18px var(--font-num); } .hero .cd { font: 600 26px var(--font-num); color: var(--cyan); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 12px; }
+  .card { background: var(--tile); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .card .hd { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .card .sym { font: 700 22px var(--font-num); } .card .sym small { font: 500 12px var(--font-ui); color: var(--muted); margin-left: 6px; }
+  .tag { font: 600 11px var(--font-num); padding: 2px 8px; border-radius: 6px; border: 1px solid var(--line-strong); color: var(--muted); }
+  .tag.ok { color: var(--up); border-color: rgba(63, 191, 127, .5); } .tag.no { color: var(--muted); }
+  .open { margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: rgba(0, 229, 255, .06); border: 1px solid rgba(0, 229, 255, .3); }
+  .open .p { font: 600 24px var(--font-num); color: var(--cyan); } .open small { color: var(--muted); }
+  .bias { font: 700 17px var(--font-num); margin: 10px 0 4px; } .pos { color: var(--up); } .neg { color: var(--down); } .mut { color: var(--muted); }
+  ul.plan { margin: 6px 0 0; padding-left: 18px; } ul.plan li { margin: 3px 0; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin-top: 8px; font: 12.5px var(--font-num); }
+  .kv dt { color: var(--muted); font-family: var(--font-ui); } .kv dd { margin: 0; text-align: right; }
+  .br { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
+  .br div { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: 11.5px var(--font-num); color: var(--muted); }
+  .br div.on { border-color: var(--cyan); color: var(--text); background: rgba(0, 229, 255, .05); } .br b { display: block; color: var(--text); font-size: 12px; }
+  .coins { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+  .coin { background: var(--tile); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font: 12.5px var(--font-num); }
+  .coin .n { font-weight: 700; } .coin .row { display: flex; justify-content: space-between; }
+  .snap { border-color: var(--gold); } .note { margin-top: 26px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--muted); font-size: 12.5px; }
+  .note b { color: var(--text); }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="replay.html" title="Indra Quant Signal Board"><img class="iq-lock" src="brand/iq_lockup.svg" alt="Indra Quant" height="26"></a>
+  <nav class="tabs" aria-label="Pages"><a href="replay.html">Nasdaq</a><a href="india-replay.html">India</a><a href="commodities.html">Commodities</a><a href="perps.html" title="Stock and crypto perps">Perps</a><a href="weekend-gap.html" title="The weekend gap: US markets beside Hyperliquid, and the gold strategy">Weekend Gap</a><a href="compare.html" title="One chart or two, any market of the board">Compare</a><a href="paper.html">Paper</a><a href="rdx.html" title="Your NQ RDX Confluence setup: any two charts, every indicator">RDX</a><a href="stars.html" title="Star Journal: every RDX star recorded, by order, window and week">Stars</a><a href="nextday.html" aria-current="page" title="Next Day Plan: the next CME session's open and whole-day approach">Next Day</a></nav>
+  <div class="spacer"></div>
+  <a class="devtab" href="devices.html" title="The machines and the bus">Devices</a>
+</header>
+<main>
+  <h1>Next Day Plan</h1>
+  <div class="sub">The next CME session for MNQ, MES and MGC: where each is likely to open (its Hyperliquid twin keeps trading while CME is shut),
+    the weekend trend of XYZ100 and your basket, and what the day did after sessions shaped like the last one (2025-26), split by how it opened.</div>
+  <div class="hero"><span class="when" id="when"></span><span class="cd" id="cd"></span><span class="meta" id="meta"></span></div>
+  <div id="snapWrap"></div>
+  <h2>Live plan · updates every minute until the open</h2>
+  <div class="cards" id="cards"></div>
+  <h2>Weekend trend · XYZ100 and your basket since the CME close</h2>
+  <div class="sub" id="bsum" style="margin-bottom:8px"></div>
+  <div class="coins" id="coins"></div>
+  <div class="note" id="note"></div>
+</main>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id), MIN = 60000, HOUR = 3600000;
+const NAME = { MNQ: 'Micro Nasdaq-100', MES: 'Micro S&P 500', MGC: 'Micro Gold' }, PV = { MNQ: 2, MES: 5, MGC: 10 }, DIG = { MNQ: 2, MES: 2, MGC: 1 };
+const fx = (v, d = 1) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(d), pc = v => Math.round(100 * v) + '%';
+const etParts = ms => Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date(ms)).map(p => [p.type, p.value]));
+let J = null, live = {};
+function nextOpen(now) {   // the next 18:00 ET CME open after the last close (Sun-Thu evenings; Fri/Sat -> Sunday)
+  for (let k = 0; k < 8 * 24 * 60; k += 1) { const t = Math.ceil(now / MIN) * MIN + k * MIN, p = etParts(t);
+    if (p.hour === '18' && p.minute === '00' && !['Fri', 'Sat'].includes(p.weekday)) return t; }
+  return null;
+}
+async function hl(coin, start) {
+  const body = JSON.stringify({ type: 'candleSnapshot', req: { coin, interval: '1m', startTime: start, endTime: Date.now() } });
+  return (await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })).json();
+}
+const ema = (a, n) => { const k = 2 / (n + 1); let e = null; return a.map(x => (e = e === null ? x : k * x + (1 - k) * e)); };
+function trend(k) {   // 15-minute bars from the minutes: MACD 12/26 side and wave EMA 21-47 side (his settings), last value
+  const b = []; for (const x of k) { const t = Math.floor(x.t / (15 * MIN)); if (!b.length || b[b.length - 1].t !== t) b.push({ t, c: +x.c }); else b[b.length - 1].c = +x.c; }
+  const c = b.map(x => x.c); if (c.length < 30) return { macd: 0, wave: 0, n: c.length };
+  const f = ema(c, 12), s = ema(c, 26), e21 = ema(c, 21), e47 = ema(c, 47), i = c.length - 1;
+  return { macd: Math.sign(f[i] - s[i]), wave: Math.sign(e21[i] - e47[i]), n: c.length };
+}
+function closeMs(c) { const [d, t] = c.state.close_t.split(' '); return Date.parse(`${d}T${t}:00-05:00`) - (etParts(Date.parse(`${d}T12:00:00Z`)).hour ? 0 : 0); }
+function planFor(c, branch) {   // the plan text, from the lab's analog days (no rule here that the lab did not measure)
+  let r = c.branches[branch]; const all = c.branches.all, d = DIG[c.sym], L = [];
+  if (!r || r.n < 20) { if (r && r.n) L.push(`<span class="mut">Only ${r.n} days opened ${branch} after a session like this - too few to lean on; the read below is ALL ${all.n} matching days.</span>`); r = all; }
+  if (!r || !r.n) return { bias: '<span class="mut">No matching days</span>', items: L };
+  const yrs = Object.entries(r.years).map(([y, n]) => `${y}: ${n}`).join(', ');
+  L.push(`${r.n} matching days (${yrs}): the day closed <b class="${r.day_up >= .5 ? 'pos' : 'neg'}">up ${pc(r.day_up)}</b>, average ${fx(r.day_move, 1)} pts open → close, range ~${r.rng.toFixed(0)} pts; the gap filled back to the close ${pc(r.fill)}.`);
+  let bias = '<span class="mut">Day tendency only - context trades not validated on this contract</span>';
+  if (c.validated && r.L && r.S) {
+    const yrOk = s => Object.values(r[s].by_year).length && Object.values(r[s].by_year).every(v => v > 0), yrBad = s => Object.values(r[s].by_year).length && Object.values(r[s].by_year).every(v => v < 0);
+    const best = r.L.avg >= r.S.avg ? 'L' : 'S', w = best === 'L' ? 'LONG' : 'SHORT', o = best === 'L' ? 'S' : 'L';
+    bias = r[best].avg > 0 && yrOk(best) ? `<span class="${best === 'L' ? 'pos' : 'neg'}">Bias ${w}</span> <span class="mut" style="font-size:13px">(${w.toLowerCase()} context trades ${fx(r[best].avg)} $/trade, both years +)</span>`
+         : r[best].avg > 0 ? `<span class="mut">Lean ${w}</span> <span class="mut" style="font-size:13px">(${fx(r[best].avg)} $/trade, but not both years)</span>` : '<span class="mut">No side paid - stand aside / small</span>';
+    for (const s of ['L', 'S']) { const q = r[s]; if (!q.n) continue;
+      const ss = Object.entries(q.sess).sort((a, b) => b[1][0] - a[1][0]), top = ss[0], low = ss[ss.length - 1];
+      L.push(`${s === 'L' ? 'Longs' : 'Shorts'}: ${q.n} trades, <b class="${q.avg >= 0 ? 'pos' : 'neg'}">${fx(q.avg)} $/trade</b> (${Object.entries(q.by_year).map(([y, v]) => `${y} ${fx(v)}`).join(', ')}), win ${pc(q.win)}` +
+        (top ? `; best ${top[0]} ${fx(top[1][0], 0)}$/${top[1][1]}, worst ${low[0]} ${fx(low[1][0], 0)}$/${low[1][1]}` : '') + '.'); }
+    if (r.first) for (const s of ['L', 'S']) { const f = r.first[s]; if (f && f.n) L.push(`If the day's first context trade is ${s === 'L' ? 'LONG' : 'SHORT'} (${f.n} days, median ${f.hm} ET): the day closed up ${pc(f.day_up)}.`); }
+    if (r.day_pnl) L.push(`Per micro, all context trades: day ${fx(r.day_pnl.mean, 0)}$ mean, ${fx(r.day_pnl.median, 0)}$ median, 1 day in 10 worse than ${fx(r.day_pnl.p10, 0)}$, worst ${fx(r.day_pnl.worst, 0)}$.`);
+  }
+  L.push(`Stop for the chart's context trades: 0.12 × 10-day range = <b>${c.state.stop_pts.toFixed(d)} pts</b> ($${(c.state.stop_pts * PV[c.sym]).toFixed(0)} a micro).`);
+  return { bias, items: L };
+}
+function ind(st) {
+  const s = v => v > 0 ? '<span class="pos">up</span>' : v < 0 ? '<span class="neg">down</span>' : '<span class="mut">mixed</span>';
+  const col = v => v === 2 ? '<span class="pos">green</span>' : v === -2 ? '<span class="neg">red</span>' : '<span style="color:#FFEB3B">yellow</span>';
+  return `<dl class="kv"><dt>9m MACD + wave</dt><dd>${s(st.st9)}</dd><dt>Magic EMA 8 / 21</dt><dd>${col(st.c8)} / ${col(st.c21)}</dd><dt>Magic Mid stack</dt><dd>${s(st.mid === 2 ? 1 : st.mid === -2 ? -1 : 0)}</dd>
+    <dt>vs 5m EMA 601</dt><dd class="${st.e601 >= 0 ? 'pos' : 'neg'}">${fx(st.e601, 1)} pts</dd><dt>PBR 3m average</dt><dd class="${st.s3 >= 0 ? 'pos' : 'neg'}">${fx(st.s3, 2)}%</dd></dl>`;
+}
+function render() {
+  if (!J) return;
+  const now = Date.now(), op = nextOpen(now), p = op ? etParts(op) : null;
+  $('when').textContent = op ? `Next open: ${p.weekday} ${p.day}/${p.month} 18:00 ET` : '';
+  const left = op ? op - now : 0; $('cd').textContent = op ? `${Math.floor(left / HOUR)}h ${String(Math.floor(left % HOUR / MIN)).padStart(2, '0')}m to go` : '';
+  $('meta').textContent = `lab plan built ${J.built}`;
+  $('cards').innerHTML = Object.values(J.contracts).map(c => {
+    const st = c.state, d = DIG[c.sym], lv = live[c.sym], f = c.fit; let open = '', branch = 'all';
+    let why = '';
+    if (lv && f) { const gap = f.b * lv.mv + f.a, pr = st.close * (1 + gap / 100);
+      // a branch only when the forecast is bigger than the fit's typical miss (sim 04/12: a 0.12% gold forecast was noise and picked a 10-day branch)
+      branch = Math.abs(pr - st.close) < f.err ? 'flat' : gap < -c.flat_band ? 'down' : gap > c.flat_band ? 'up' : 'flat';
+      if (Math.abs(pr - st.close) < f.err) why = `<div class="meta">The forecast gap (${fx(pr - st.close, d)}) is inside the typical miss (±${f.err}): read as a flat open.</div>`;
+      open = why + `<div class="open">Likely open <span class="p">${pr.toFixed(d)}</span> <b class="${gap >= 0 ? 'pos' : 'neg'}">${fx(pr - st.close, d)} pts (${fx(gap, 2)}%)</b><br>
+        <small>${f.coin.replace('xyz:', '')} ${fx(lv.mv, 2)}% since the close × ${f.b} ${f.a >= 0 ? '+' : '−'} ${Math.abs(f.a)}% · typical miss ±${f.err} (90% ±${f.err90}) · fit ${f.n} weekends, corr ${f.corr}, same side ${pc(f.same)}${lv.weekday ? ' · weekday break: the fit is from weekends' : ''}</small></div>`; }
+    const pl = planFor(c, branch), B = c.branches;
+    return `<div class="card"><div class="hd"><span class="sym">${c.sym}<small>${NAME[c.sym]}</small></span><span class="tag ${c.validated ? 'ok' : 'no'}">${c.validated ? 'context trades validated' : 'levels + day tendency'}</span></div>
+      <div class="meta">Last close ${st.close.toFixed(d)} (${st.close_t} ET) · session ${fx(st.chg, d)} (${fx(st.chg_pct, 2)}%) · ${c.bucket}</div>
+      ${open}<div class="bias">${pl.bias}</div><ul class="plan">${pl.items.map(x => `<li>${x}</li>`).join('')}</ul>
+      <div class="br">${['down', 'flat', 'up'].map(k => { const r = B[k]; return `<div class="${k === branch ? 'on' : ''}"><b>Opens ${k}${k === 'flat' ? ` (±${c.flat_band}%)` : ''}</b>${r.n} days · up ${r.n ? pc(r.day_up) : '–'}${c.validated && r.L ? `<br>L ${fx(r.L.avg, 0)} · S ${fx(r.S.avg, 0)} $/tr` : ''}</div>`; }).join('')}</div>
+      <div class="meta" style="margin-top:10px">At the close, his indicators:</div>${ind(st)}</div>`;
+  }).join('');
+}
+async function tick() {
+  if (!J) return;
+  const now = Date.now();
+  for (const c of Object.values(J.contracts)) {
+    if (!c.fit) continue; const t0 = Date.parse(c.state.close_t.replace(' ', 'T') + ':00Z') ; // ET string -> resolve below
+    const ref = c._refMs || (c._refMs = (() => { const [dd, tt] = c.state.close_t.split(' '); for (const off of [-5, -4]) { const m = Date.parse(`${dd}T${tt}:00${off === -5 ? '-05:00' : '-04:00'}`), q = etParts(m); if (`${q.hour}:${q.minute}` === tt) return m; } return null; })());
+    if (!ref || now - ref > 70 * HOUR) continue;
+    try { const k = await hl(c.fit.coin, ref - 10 * MIN), r0 = k.filter(x => x.t < ref).pop(), cur = k[k.length - 1];
+      if (r0 && cur) live[c.sym] = { mv: (+cur.c / +r0.c - 1) * 100, weekday: (now - ref) < 2 * HOUR && !['Fri', 'Sat', 'Sun'].includes(etParts(ref).weekday) }; } catch (e) {}
+  }
+  render(); basket();
+}
+async function basket() {
+  const mnq = J && J.contracts.MNQ; if (!mnq || !mnq._refMs) return;
+  const ref = mnq._refMs, list = ['xyz:XYZ100', ...((J.basket && J.basket.default) || [])], out = [];
+  for (const coin of list) { try { const k = await hl(coin, ref - 10 * MIN), r0 = k.filter(x => x.t < ref).pop(), cur = k[k.length - 1];
+      if (r0 && cur) out.push({ coin, mv: (+cur.c / +r0.c - 1) * 100, ...trend(k.filter(x => x.t >= ref - 12 * HOUR)) }); } catch (e) {} }
+  const bk = out.filter(x => x.coin !== 'xyz:XYZ100'), avg = bk.reduce((a, x) => a + x.mv, 0) / Math.max(1, bk.length), x0 = out.find(x => x.coin === 'xyz:XYZ100');
+  $('bsum').innerHTML = `Basket (${bk.length}, equal weight) <b class="${avg >= 0 ? 'pos' : 'neg'}">${fx(avg, 2)}%</b> since the close · ${bk.filter(x => x.mv > 0).length} up / ${bk.filter(x => x.mv < 0).length} down · 15m MACD up on ${bk.filter(x => x.macd > 0).length}, wave up on ${bk.filter(x => x.wave > 0).length}` +
+    (x0 ? ` · XYZ100 ${fx(x0.mv, 2)}%, 15m MACD ${x0.macd > 0 ? '<span class="pos">up</span>' : '<span class="neg">down</span>'}, wave ${x0.wave > 0 ? '<span class="pos">up</span>' : '<span class="neg">down</span>'}` : '') +
+    `<br><span class="mut">Descriptive: the weekend's direction sets the opening level (the cards above); in the lab its link to the rest of Monday was weak (corr 0.2 on 29 weekends) - read it as context, not a signal.</span>`;
+  $('coins').innerHTML = out.map(x => `<div class="coin"><div class="row"><span class="n">${x.coin.replace('xyz:', '')}</span><b class="${x.mv >= 0 ? 'pos' : 'neg'}">${fx(x.mv, 2)}%</b></div>
+    <div class="row mut"><span>15m MACD ${x.macd > 0 ? '<span class="pos">▲</span>' : x.macd < 0 ? '<span class="neg">▼</span>' : '•'}</span><span>wave ${x.wave > 0 ? '<span class="pos">▲</span>' : x.wave < 0 ? '<span class="neg">▼</span>' : '•'}</span></div></div>`).join('');
+}
+function snap() {
+  const s = J && J.snapshot; if (!s) { $('snapWrap').innerHTML = ''; return; }
+  $('snapWrap').innerHTML = `<div class="card snap" style="margin-top:12px"><div class="hd"><span class="sym" style="font-size:17px">Plan of record · frozen ${s.at}</span><span class="tag">for the ${s.session} open</span></div>
+    <ul class="plan">${s.lines.map(x => `<li>${x}</li>`).join('')}</ul></div>`;
+}
+$('note').innerHTML = `<b>How this is built.</b> Likely open = the last CME close moved by the twin's change since that close, scaled by the lab fit on 28-29
+  weekends (May-Nov 2026). Day plan = the 2025-26 sessions that followed a session with the same direction, range size and close location,
+  split by how they opened (down / flat / up beyond ±0.10%). On MNQ the context trades are the RDX chart's (5 of 6 context conditions, stop 0.12 × 10-day
+  range, out at count ≤ 7 / 15:35 ET), after fees and 1 tick each side; on MES and MGC they failed the 2026 test, so only the day's tendency is shown.
+  Branches with few days are anecdotes - the day counts are always shown. Records and tendencies, not a tested strategy; nothing here changes a bot.`;
+fetch('data/rdx/nextday.json?t=' + Date.now()).then(r => r.json()).then(j => { J = j; snap(); render(); tick(); setInterval(tick, MIN); setInterval(render, 15000); })
+  .catch(() => { $('cards').innerHTML = '<div class="card mut">The plan data did not load.</div>'; });
+})();
+</script>
+</body>
+</html>
