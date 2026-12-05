@@ -1128,8 +1128,8 @@ Column.prototype.plan = function () {
   if (open && open.i0 === j) { verdict = `TAKE IT: ${open.side > 0 ? "LONG" : "SHORT"} star, context ${open.score}/6`; vc = open.side > 0 ? "u" : "d"; }
   else if (open) { verdict = `IN A TRADE: ${open.side > 0 ? 'LONG' : 'SHORT'} since ${new Date(R.t[open.i0]).toLocaleTimeString('en-GB', { timeZone: TZS[TZ], hour: '2-digit', minute: '2-digit' })}`; vc = open.side > 0 ? 'u' : 'd'; }
   else if (late) { verdict = 'NO NEW TRADES (15:30-18:00 ET)'; vc = 'no'; }
-  else if (R.star[j] && sc >= 5) { verdict = `TAKE IT: ${word} star, context ${sc}/6`; vc = cls; }
-  else if (sc < 5) { verdict = `STAND ASIDE: context ${sc}/6 for a ${word}`; vc = 'no'; }
+  else if (R.star[j] && sc >= 5) { verdict = `TAKE IT: ${word} star (10/10), lab context ${sc}/6`; vc = cls; }
+  else if (sc < 5) { verdict = `STAND ASIDE: your signal ${n}/10, lab context only ${sc}/6`; vc = 'no'; }
   else if (n >= SIG.length - 1) { verdict = `GET READY: ${word} ${n}/${SIG.length}, context ${sc}/6`; vc = cls; }
   else { verdict = `WAIT: ${word} side ${n}/${SIG.length}, context ${sc}/6`; vc = 'no'; }
   const pts = v => `${v.toFixed(d)} pts ($${(v * 2).toFixed(0)} a micro)`;
@@ -1138,7 +1138,8 @@ Column.prototype.plan = function () {
   el.hidden = false;
   el.innerHTML = `<div><h4>Should I trade?</h4><div class="v ${vc}">${verdict}</div>
       <div class="no" style="margin-top:3px">${plan ? plan : 'Plan of record: see Next Day'}</div></div>
-    <div><h4>Conditions for a ${word} (${sc}/6, need 5)</h4><ul>${cx.fl.map(([nm, v]) => `<li class="${v ? 'ok' : 'no'}">${v ? '✓' : '✗'} ${nm}</li>`).join('')}</ul></div>
+    ${hisConds(R, j, sd, word)}
+    <div><h4>Lab context filter (${sc}/6, the chart takes 5+)</h4><ul>${cx.fl.map(([nm, v]) => `<li class="${v ? 'ok' : 'no'}">${v ? '✓' : '✗'} ${nm}</li>`).join('')}</ul></div>
     <div><h4>Bracket</h4><ul><li>Stop ${pts(stopPts)}</li><li>Target: none - let it run</li><li>Out: count ≤ ${EXIT_AT}, 15:35 ET, or the stop</li>
       ${T && T.heat ? `<li style="color:#FF9800">Likely heat ${pts(T.heat)}</li><li style="color:#00E5FF">Likely run ${pts(T.run)}</li>` : '<li class="no">heat / run forecast at the star</li>'}</ul></div>
     <div><h4>Size (flat)</h4><ul><li>2026 per micro: avg $${LP.perMicro.avg.toFixed(1)} a trade, win ${Math.round(LP.perMicro.win * 100)}%</li>
@@ -1146,6 +1147,19 @@ Column.prototype.plan = function () {
       <li>micros ≈ drawdown room ÷ $${LP.perMicro.dd.toLocaleString()} (e.g. $${(LP.perMicro.dd * 2).toLocaleString()} → 2)</li>
       <li class="no">Same size every trade: sizing up quiet trades did worse</li></ul></div>` + (LPM ? lpExtra(R, j, cx, d) : '');
 };
+// HIS definitions (owner 05/12/2026: "check ur conditions..do they match with the trend and reversal and entry conditions"):
+// TREND = waves 21/47 + MACD 12/26 on 9m, 5m, 3m all one side of 0; ENTRY = + 1m net change vs the 3m and 9m PBR averages + MACD 2m and 1m
+// (the 10 = the star); REVERSAL = the 9m MACD and 9m wave both flip. Same SIG list the star and the speedometer use.
+function hisConds(R, j, sd, word) {
+  const cv = R.conds(j), tick = (k, nm) => `<li class="${cv[k] === sd ? 'ok' : 'no'}">${cv[k] === sd ? '✓' : '✗'} ${nm}</li>`;
+  const tr = [0, 1, 2, 3, 4, 5].every(k => cv[k] === sd), n = cv.filter(v => v === sd).length;
+  const m9 = R.macd[9][j], w9 = R.wave[9][j], pair = m9 > 0 && w9 > 0 ? 'both UP' : m9 < 0 && w9 < 0 ? 'both DOWN' : 'split - no reversal';
+  return `<div><h4>Your conditions for a ${word} (${n}/10${n === 10 ? ' ★' : ''})</h4><ul>
+    <li class="${tr ? (sd > 0 ? 'u' : 'd') : 'no'}"><b>Trend ${tr ? word === 'LONG' ? 'UP' : 'DOWN' : 'not full'}</b></li>
+    ${tick(0, 'wave 9m')}${tick(1, 'wave 5m')}${tick(2, 'wave 3m')}${tick(3, 'MACD 9m')}${tick(4, 'MACD 5m')}${tick(5, 'MACD 3m')}
+    <li><b>Entry</b></li>${tick(6, 'net change vs 3m avg')}${tick(7, 'net change vs 9m avg')}${tick(8, 'MACD 2m')}${tick(9, 'MACD 1m')}
+    <li class="${m9 > 0 && w9 > 0 ? 'u' : m9 < 0 && w9 < 0 ? 'd' : 'no'}"><b>Reversal pair</b> 9m MACD + wave: ${pair}</li></ul></div>`;
+}
 const DG = { j: null, at: 0, get() { if (!this.at) { this.at = 1; fetch('data/rdx/dayguide.json', { cache: 'no-cache' }).then(r => r.json()).then(j => { this.j = j; }).catch(() => {}); } return this.j; } };
 function lpExtra(R, j, cx, d) {
   const d0 = NsbCme.day0(R.t[j]), T = (R.ctx ? R.ctx.trades : []).filter(x => R.t[x.i0] >= d0 && x.i0 <= j);
