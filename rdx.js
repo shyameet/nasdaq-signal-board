@@ -148,6 +148,7 @@ function compute(S) {
     R.ma1[j] = e1.v[i]; R.ma2[j] = e2.v[i]; R.ma1c[j] = colOf(e1, i); R.ma2c[j] = colOf(e2, i);
     const X = mean(MAGIC.max, i), M = mean(MAGIC.mid, i), E = mean(MAGIC.entry, i), side = M > X ? 1 : M < X ? -1 : 0;
     R.mid[j] = M;
+    (R.midN || (R.midN = new Int8Array(N)))[j] = side === 1 ? (E > M ? 2 : E > X ? 1 : 0) : side === -1 ? (E < M ? -2 : E < X ? -1 : 0) : 0;
     R.midc[j] = side === 1 ? (E > M ? MAGIC.stk.bull : E > X ? MAGIC.stk.shallow : MAGIC.stk.deep)
               : side === -1 ? (E < M ? MAGIC.stk.bear : E < X ? MAGIC.stk.shallow : MAGIC.stk.deep) : MAGIC.stk.flat;
     let pu = true, pd = true, su = true, sd = true;
@@ -247,7 +248,7 @@ function compute(S) {
   R.ctx = null;
   if (S.sym === 'MNQ') {
     const dn = Int32Array.from(R.t, x => NsbCme.dayNo(x)), rngOf = new Map();
-    for (let i = 0; i < t.length; i++) { const d = NsbCme.dayNo(t[i]), q = rngOf.get(d); if (q) { if (S.h[i] > q[0]) q[0] = S.h[i]; if (S.l[i] < q[1]) q[1] = S.l[i]; } else rngOf.set(d, [S.h[i], S.l[i]]); }
+    for (let i = 0; i < t.length; i++) { const d = NsbCme.dayNo(t[i]), q = rngOf.get(d); if (q) { if (S.h[i] > q[0]) q[0] = S.h[i]; if (S.l[i] < q[1]) q[1] = S.l[i]; q[3] = c[i]; } else rngOf.set(d, [S.h[i], S.l[i], S.o[i], c[i]]); }
     const dlist = [...rngOf.keys()].sort((a, b) => a - b), r10 = new Map();
     dlist.forEach((d, k) => { if (k >= 10) { let sm = 0; for (let q = k - 10; q < k; q++) { const r = rngOf.get(dlist[q]); sm += r[0] - r[1]; } r10.set(d, sm / 10); } });
     const e601 = e5.v.subarray(n1), dh = new Float64Array(N), dl = new Float64Array(N), go = new Float64Array(N);
@@ -256,7 +257,7 @@ function compute(S) {
     const s3 = R.slot[3].v, score = new Int8Array(N).fill(-1), tr = []; let busy = -1;
     for (let j = 1; j < N; j++) {
       const sd = R.star[j]; if (!sd) continue;
-      const p = R.c[j], gx = ok(R.gx[j]) ? R.gx[j] : go[j], ext = dh[j] > dl[j] ? (sd > 0 ? dh[j] - p : p - dl[j]) / (dh[j] - dl[j]) : 0;
+      const p = R.c[j], gx = ok(R.gx[j]) ? R.gx[j] : go[j], ext = dh[j] > dl[j] ? (sd > 0 ? p - dl[j] : dh[j] - p) / (dh[j] - dl[j]) : 0;   // (fixed 05/12: was mirrored vs the lab)
       const fl = [(p - gx) * sd > 0, s3[j] * sd > 0, R.ma1c[j] === (sd > 0 ? MAGIC.up : MAGIC.down), R.ma2c[j] === (sd > 0 ? MAGIC.up : MAGIC.down),
                   (p - e601[j]) * sd > 0, ext > 0.2];
       score[j] = fl.filter(Boolean).length;
@@ -270,6 +271,33 @@ function compute(S) {
       }
       tr.push(T); busy = T.i1 === null ? N : T.i1;
     }
+    // BRACKET FORECAST (owner 05/12/2026: "brackets forecast - max risk per micro max tp per micro ... indicators and price position relative
+    // to globex and other key market opens like tokyo london etc..previous 5/10/15 day open levels and HLC"): the lab's quantile model
+    // (data/rdx/bracket_model.json, Backtest/rdx_stars/bracket_export.py) on the trade's 34 entry readings -> heat (8 in 10 trades stayed
+    // inside it, 2026 test 77%) and run (6 in 10 reached it, 58%), in points; it RANKS trades (heat thirds $54 / $74 / $117) - for size, not a rule.
+    R._brk = () => { if (!BRK.m) return;   // run at the end of compute (needs the star order)
+      const em = j => { const m = Math.round((R.t[j] - NsbCme.day0(R.t[j])) / MIN); return (18 * 60 + m) % 1440; };
+      const openAt = new Map();   // dayNo -> { 60: tokyo, 540: london, 930: ny } open prices
+      for (let j = 0; j < N; j++) { const m = Math.round((R.t[j] - NsbCme.day0(R.t[j])) / MIN); if (m === 60 || m === 540 || m === 930) { const q = openAt.get(dn[j]) || {}; if (!(m in q)) q[m] = [R.o[j], j]; openAt.set(dn[j], q); } }
+      const st9 = j => { const m = R.macd[9][j], w = R.wave[9][j]; return m > 0 && w > 0 ? 1 : m < 0 && w < 0 ? -1 : 0; };
+      const flipAt = new Int32Array(N); for (let j = 1, f = 0; j < N; j++) { const a = st9(j); if (a !== st9(j - 1) && a !== 0) f = j; flipAt[j] = f; }
+      const code = (e, i) => { const d = e.v[i] > e.p[i] ? 1 : e.v[i] < e.p[i] ? -1 : 0, a = e1.v[i], f = e5.v[i]; return d > 0 && a > f ? 2 : d < 0 && a > f ? 1 : d < 0 && a < f ? -2 : d > 0 && a < f ? -1 : 0; };
+      const lvl = (d, n, k) => { const i0 = dlist.indexOf(d); if (i0 < n) return NaN; if (k === 'O') return rngOf.get(dlist[i0 - n])[2]; if (k === 'C') return rngOf.get(dlist[i0 - 1])[3];
+        let v = k === 'H' ? -Infinity : Infinity; for (let q = i0 - n; q < i0; q++) { const r = rngOf.get(dlist[q]); v = k === 'H' ? Math.max(v, r[0]) : Math.min(v, r[1]); } return v; };
+      for (const T of tr) {
+        const j = T.i0, sd = T.side, p = R.c[j], rr = r10.get(dn[j]), i = j + n1, rel = x => ok(x) ? (p - x) * sd / rr : 0, op0 = openAt.get(dn[j]) || {}, op = Object.fromEntries(Object.entries(op0).filter(([k, v]) => v[1] <= j).map(([k, v]) => [k, v[0]])), hm = em(j);   // only opens already printed (no look-ahead)
+        const cv = R.conds(j - 1), trig2 = cv[8] !== sd ? 1 : 0;
+        const f = { side: sd, score: T.score, rank: R.rank ? R.rank[j] : -1, trig2, st9: st9(j) * sd, c8: code(e1, i) * sd, mid: (R.midN ? R.midN[j] : 0) * sd, tint: R.tint[j] * sd,
+          e601: (p - e601[j]) * sd / rr, s3: s3[j] * sd, age9: (R.t[j] - R.t[flipAt[j]]) / MIN, ext: dh[j] > dl[j] ? (sd > 0 ? p - dl[j] : dh[j] - p) / (dh[j] - dl[j]) : 0,
+          rng_x: (dh[j] - dl[j]) / rr, hm: hm / 60, g_open: rel(ok(R.gx[j]) ? R.gx[j] : go[j]),
+          tokyo: op[60] !== undefined ? rel(op[60]) : 0, london: op[540] !== undefined ? rel(op[540]) : 0, nyo: op[930] !== undefined ? rel(op[930]) : 0,
+          tok_seen: op[60] !== undefined ? 1 : 0, lon_seen: op[540] !== undefined ? 1 : 0, ny_seen: op[930] !== undefined ? 1 : 0 };
+        for (const n of [1, 5, 10, 15]) for (const k of ['H', 'L', 'O']) f[`d_${k}${n}`] = rel(lvl(dn[j], n, k));
+        f.d_C1 = rel(lvl(dn[j], 1, 'C'));
+        const x = BRK.m.features.map(k => f[k]);
+        T.heat = brkPredict(BRK.m.stop, x) * BRK.m.stop_scale * rr; T.run = brkPredict(BRK.m.tp, x) * BRK.m.tp_scale * rr; T.feat = f;
+      }
+    };
     R.ctx = { score, trades: tr };
   }
   // REVERSAL (owner 05/12/2026: "if the 9m macd and the 9m wave flip to one side.. that is a reversal ... remove the pbr definition"):
@@ -322,6 +350,12 @@ function compute(S) {
       q.tp80 = qtl(best, 0.2); q.tp80hit = best.filter(x => x >= q.tp80).length / best.length;
       q.m8 = qtl(q.t8, 0.5); q.m7 = qtl(q.t7, 0.5); q.m8lo = qtl(q.t8, 0.25); q.m8hi = qtl(q.t8, 0.75); q.m7lo = qtl(q.t7, 0.25); q.m7hi = qtl(q.t7, 0.75); }
   }
+  if (R._brk) R._brk();
+  if (R.ctx && S.sym) try {   // the Day Guide page reads today's context trades + bracket forecasts from here (same browser)
+    const d0 = NsbCme.day0(R.t[R.N - 1]), T = R.ctx.trades.filter(x => R.t[x.i0] >= d0).map(x => ({ t: R.t[x.i0], side: x.side, p0: x.p0, stop: x.stop, heat: x.heat || null, run: x.run || null,
+      score: x.score, t1: x.i1 !== null ? R.t[x.i1] : null, p1: x.p1, why: x.why }));
+    localStorage.setItem('nsb.rdx.ctx.' + S.sym, JSON.stringify({ at: Date.now(), day0: d0, trades: T }));
+  } catch (e) { /* storage full or blocked */ }
   return R;
 }
 
@@ -500,7 +534,8 @@ class CtxTrades {
       const x0 = ts.logicalToCoordinate(T.i0), x1 = ts.logicalToCoordinate(i1), y = c.candles.priceToCoordinate(T.p0), ys = c.candles.priceToCoordinate(T.stop);
       if (x0 === null || x1 === null || y === null || ys === null) continue;
       const px = done ? T.p1 : R.c[R.N - 1], pts = (px - T.p0) * T.side;
-      out.push({ x0, x1, y, ys, ye: c.candles.priceToCoordinate(px), done, pts, usd: pts * 2, mins: Math.round((R.t[i1] - R.t[T.i0]) / MIN), why: T.why, score: T.score });
+      const yh = T.heat ? c.candles.priceToCoordinate(T.p0 - T.side * T.heat) : null, yr = T.run ? c.candles.priceToCoordinate(T.p0 + T.side * T.run) : null;
+      out.push({ x0, x1, y, ys, yh, yr, heat: T.heat, run: T.run, ye: c.candles.priceToCoordinate(px), done, pts, usd: pts * 2, mins: Math.round((R.t[i1] - R.t[T.i0]) / MIN), why: T.why, score: T.score });
     }
   }
   render(target) {
@@ -510,11 +545,15 @@ class CtxTrades {
         g.fillStyle = 'rgba(232, 96, 76, .14)'; g.fillRect(it.x0, Math.min(it.y, it.ys), w, Math.abs(it.ys - it.y));
         g.strokeStyle = '#E8604C'; g.lineWidth = 1.5; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(it.x0, it.ys); g.lineTo(it.x0 + w, it.ys); g.stroke();
         g.strokeStyle = '#e8eef6'; g.setLineDash([6, 4]); g.lineWidth = 2; g.beginPath(); g.moveTo(it.x0, it.y); g.lineTo(it.x0 + w, it.y); g.stroke(); g.setLineDash([]);
+        // the bracket forecast: heat (orange, 8 in 10 stayed inside) and run (cyan, 6 in 10 reached), dotted, over the trade's span
+        if (it.yh !== null && it.yh !== undefined) { g.strokeStyle = '#FF9800'; g.lineWidth = 1.5; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(it.x0, it.yh); g.lineTo(it.x0 + w, it.yh); g.stroke(); }
+        if (it.yr !== null && it.yr !== undefined) { g.strokeStyle = '#00E5FF'; g.lineWidth = 1.5; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(it.x0, it.yr); g.lineTo(it.x0 + w, it.yr); g.stroke(); }
+        g.setLineDash([]);
         if (it.ye !== null) {
           g.strokeStyle = good ? '#3FBF7F' : '#E8604C'; g.lineWidth = 2; g.beginPath(); g.moveTo(it.x0 + w, it.y); g.lineTo(it.x0 + w, it.ye); g.stroke();
           g.fillStyle = good ? '#3FBF7F' : '#E8604C'; g.beginPath(); g.arc(it.x0 + w, it.ye, 5, 0, 7); g.fill();
         }
-        const txt = `${it.done ? '' : 'LIVE '}${it.pts >= 0 ? '+' : '−'}${Math.abs(it.pts).toFixed(2)} pts · ${it.usd >= 0 ? '+' : '−'}$${Math.abs(it.usd).toFixed(0)} · ${it.mins}m${it.done ? ' · ' + it.why : ''} · ctx ${it.score}/6`;
+        const txt = `${it.done ? '' : 'LIVE '}${it.pts >= 0 ? '+' : '−'}${Math.abs(it.pts).toFixed(2)} pts · ${it.usd >= 0 ? '+' : '−'}$${Math.abs(it.usd).toFixed(0)} · ${it.mins}m${it.done ? ' · ' + it.why : ''} · ctx ${it.score}/6` + (it.heat ? ` · fcst heat $${(it.heat * 2).toFixed(0)} run $${(it.run * 2).toFixed(0)}` : '');
         g.font = '600 13px "IBM Plex Mono", monospace'; const tw = g.measureText(txt).width + 10, lx = it.x0 + w + 8, ly = (it.ye !== null ? it.ye : it.y) - 10;
         g.fillStyle = good ? 'rgba(20, 60, 45, .92)' : 'rgba(70, 25, 25, .92)'; g.fillRect(lx, ly, tw, 20);
         g.fillStyle = good ? '#7ee2b0' : '#ff9b8f'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillText(txt, lx + 5, ly + 10);
@@ -561,7 +600,15 @@ class TradeLines {
   }
 }
 
+const BRK = { m: null };   // the bracket model (lab export), loaded once
+fetch('data/rdx/bracket_model.json', { cache: 'no-cache' }).then(r => r.json()).then(m => { BRK.m = m; for (const c of Object.values(cols)) { c.full = true; c.tick(); } }).catch(() => {});
+function brkPredict(M, x) {
+  let s = 0;
+  for (const [L, Rt, F, Th, V] of M.trees) { let n = 0; while (L[n] !== -1) n = x[F[n]] <= Th[n] ? L[n] : Rt[n]; s += V[n]; }
+  return M.init + M.lr * s;
+}
 const cols = {};
+window.NsbRdx = { cols };   // read-only handle for checks (lab parity)
 // THE SUNDAY OPEN FORECAST (owner 05/12/2026: "we can now see weekends and how / where mnq is likely to open given where xyz100 will be right
 // before the sunday evening open"). While CME is shut (Fri 17:00 - Sun 18:00 ET), XYZ100 (Hyperliquid's Nasdaq-100 perp) keeps trading; its
 // move since MNQ's last minute, scaled by the lab fit on 29 weekends May-Nov 2026 (MNQ gap % = 0.755 x XYZ100 move % - 0.106; corr 0.89,

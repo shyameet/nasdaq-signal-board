@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Day Guide · Indra Quant Signal Board</title>
+<meta name="description" content="The CME day as it unfolds: every 15 minutes, where MNQ, MES and MGC stand, the likely range over the next 15 / 30 / 60 minutes and to the close, the odds of touching key levels, and the RDX context trades with their bracket forecasts.">
+<meta name="theme-color" content="#0a0d12">
+<link rel="stylesheet" href="appbar.css?v=2">
+<link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="brand/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
+<link rel="manifest" href="brand/site.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<script src="cme.js?v=1"></script>
+<script src="live.js?v=5"></script>
+<script src="clock.js?v=1" defer></script>
+<!-- Day Guide (owner 05/12/2026: "show me how the day is progressing and show me the probabilistic road ahead for the day using all ur contextual
+     data" / "brackets forecast" / "should the whole day be divided into 15 minute update blocks ... likely scenarios ... on a 15/30m horizon").
+     Lab (Backtest/rdx_stars): dayguide_build.py + dayguide_short.py -> data/rdx/dayguide.json (time-of-day cones in units of the 10-day
+     range, calibrated on 2026: MNQ close 80% band 79.6%, MGC 81.7%; NO direction edge from context or from the last 15 minutes - the
+     cones carry SIZE). Bracket forecasts per context trade come from the RDX tab (same browser) - bracket_export.py. Cards, not tables. -->
+<style>
+  :root { color-scheme: dark; --bg: #0a0d12; --surface: #0e131a; --tile: #121922; --line: #1c2430; --line-strong: #283240; --text: #e8eef6; --muted: #8d99ab;
+    --faint: #5c6879; --up: #3FBF7F; --down: #E8604C; --cyan: #00E5FF; --gold: #D4A437; --yel: #FFD600; --orange: #FF9800;
+    --font-ui: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; --font-num: "IBM Plex Mono", ui-monospace, Consolas, monospace; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--font-ui); }
+  .topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
+  .brand { display: flex; align-items: center; } .iq-lock { height: 26px; width: auto; display: block; }
+  .tabs { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+  .tabs a { padding: 5px 12px; border-radius: 6px; color: var(--muted); text-decoration: none; font-size: 12.5px; font-weight: 500; }
+  .tabs a:hover { color: var(--text); } .tabs a[aria-current="page"] { background: var(--tile); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .spacer { flex: 1; } .devtab { color: var(--muted); font-size: 12px; text-decoration: none; }
+  main { max-width: 1400px; margin: 0 auto; padding: 16px 16px 48px; }
+  h1 { margin: 0 0 4px; font-size: 22px; } h2 { margin: 22px 0 10px; font-size: 15px; color: var(--gold); font-weight: 600; }
+  .sub { color: var(--muted); font-size: 13px; max-width: 980px; } .meta { color: var(--faint); font: 12px var(--font-num); }
+  .seg { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+  .seg button { padding: 6px 14px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: 600 13px var(--font-num); cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--tile); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .ctl { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 12px 0; }
+  .chart { background: var(--tile); border: 1px solid var(--line); border-radius: 12px; padding: 8px; }
+  svg { width: 100%; height: 460px; display: block; } svg text { font-family: var(--font-num); font-size: 11px; fill: var(--muted); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; margin-top: 12px; }
+  .card { background: var(--tile); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .card h3 { margin: 0 0 6px; font-size: 13px; color: var(--muted); font-weight: 600; letter-spacing: .02em; text-transform: uppercase; }
+  .big { font: 600 22px var(--font-num); } .pos { color: var(--up); } .neg { color: var(--down); } .mut { color: var(--muted); }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font: 12.5px var(--font-num); } .kv dt { color: var(--muted); font-family: var(--font-ui); } .kv dd { margin: 0; text-align: right; }
+  .bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin: 6px 0; } .bar i { display: block; height: 100%; background: var(--cyan); }
+  .tr { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; margin-top: 6px; font: 12px var(--font-num); }
+  .note { margin-top: 22px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--muted); font-size: 12.5px; } .note b { color: var(--text); }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="replay.html" title="Indra Quant Signal Board"><img class="iq-lock" src="brand/iq_lockup.svg" alt="Indra Quant" height="26"></a>
+  <nav class="tabs" aria-label="Pages"><a href="replay.html">Nasdaq</a><a href="india-replay.html">India</a><a href="commodities.html">Commodities</a><a href="perps.html" title="Stock and crypto perps">Perps</a><a href="weekend-gap.html" title="The weekend gap: US markets beside Hyperliquid, and the gold strategy">Weekend Gap</a><a href="compare.html" title="One chart or two, any market of the board">Compare</a><a href="paper.html">Paper</a><a href="rdx.html" title="Your NQ RDX Confluence setup: any two charts, every indicator">RDX</a><a href="stars.html" title="Star Journal: every RDX star recorded, by order, window and week">Stars</a><a href="nextday.html" title="Next Day Plan: the next CME session's open and whole-day approach">Next Day</a><a href="dayguide.html" aria-current="page" title="Day Guide: the day as it unfolds, every 15 minutes">Day Guide</a></nav>
+  <div class="spacer"></div>
+  <a class="devtab" href="devices.html" title="The machines and the bus">Devices</a>
+</header>
+<main>
+  <h1>Day Guide</h1>
+  <div class="sub">The CME day as it unfolds, refreshed every 15 minutes: where price stands against the Globex, Tokyo, London and NY opens and
+    yesterday's levels, the likely range over the next 15 / 30 / 60 minutes and to the 17:00 close, the odds of touching each level, and
+    the RDX context trades with their bracket forecasts. The ranges are sizes, not directions: tested, neither context nor the last 15
+    minutes told the next move's direction - the direction lives in the stars and the Next Day Plan.</div>
+  <div class="ctl"><div class="seg" id="symSeg"><button type="button" data-s="MNQ">MNQ</button><button type="button" data-s="MES">MES</button><button type="button" data-s="MGC">MGC</button></div>
+    <span class="meta" id="meta"></span></div>
+  <div class="chart"><svg id="svg" viewBox="0 0 1200 460" preserveAspectRatio="none"></svg></div>
+  <div class="cards" id="cards"></div>
+  <div class="note"><b>How to read it.</b> Grey band = 80% of 2025-26 days from this time of day, the darker band 50%, dashed = the middle path,
+    all anchored at the current price and scaled by the last 10 days' average range (calibrated on 2026: MNQ closes inside the 80% band
+    79.6%, MGC 81.7%; MES has one year, untested). Short horizons: MNQ bands widened 12% (2026 ran jumpier than 2025: 75% held unwidened).
+    Touch odds = share of days from this time whose rest-of-day high / low reached that level. Bracket forecast (RDX tab, MNQ): orange heat =
+    8 in 10 trades stayed inside it, cyan run = 6 in 10 reached it (2026 test 77% / 58%) - for sizing, not a rule. Nothing here changes a bot.</div>
+</main>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id), MIN = 60000, HOUR = 3600000, DIG = { MNQ: 2, MES: 2, MGC: 1 }, PV = { MNQ: 2, MES: 5, MGC: 10 };
+const WIDEN = { MNQ: 1.12, MES: 1, MGC: 1 };   // short-horizon bands (dayguide_short.py 2026 test)
+const fx = (v, d = 1) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(d), pc = v => Math.round(100 * v) + '%';
+let sym = localStorage.getItem('nsb.dg.sym') || 'MNQ', G = null, ND = null; const F = new Map();
+const etHM = ms => new Intl.DateTimeFormat('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(ms));
+async function futDay(k) { if (!F.has(k)) F.set(k, fetch(`data/futures/1m/${k}.json`, { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({}))); return F.get(k); }
+async function bars(s) {   // the saved days (last 4 UTC days) + the live stream
+  let idx = []; try { idx = ((await (await fetch('data/futures/1m/index.json', { cache: 'no-cache' })).json()).dates || []).map(String).sort(); } catch (e) {}
+  const files = await Promise.all(idx.slice(-4).map(futDay)), by = new Map();
+  for (const f of files) for (const [t, o, h, l, c] of (f[s] || [])) by.set(t * 1000, { t: t * 1000, o, h, l, c });
+  for (const b of NsbLive.bars(s)) by.set(b.t, b);
+  return [...by.values()].sort((a, b) => a.t - b.t);
+}
+function pctAt(arr, d) {   // arr = 5..95th percentiles (step 5) of a non-negative stretch; share of days whose stretch reached d
+  if (d <= 0) return 1; if (!arr) return null;
+  for (let i = 0; i < arr.length; i++) if (arr[i] !== null && arr[i] >= d) { const lo = i ? arr[i - 1] : 0, f = arr[i] > lo ? (d - lo) / (arr[i] - lo) : 0; return 1 - (i * 5 + f * 5) / 100; }
+  return 0.04;
+}
+async function draw() {
+  if (!G) return;
+  for (const b of $('symSeg').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.s === sym));
+  const B = await bars(sym); if (!B.length) { $('meta').textContent = 'No prices yet'; return; }
+  const last = B[B.length - 1], d0 = NsbCme.day0(last.t), dn = NsbCme.dayNo(last.t), T = B.filter(b => NsbCme.dayNo(b.t) === dn), Y = B.filter(b => NsbCme.dayNo(b.t) === dn - 1 || NsbCme.dayNo(b.t) === dn - (new Date(d0).getUTCDay() === 0 ? 3 : 1));
+  const prevDay = [...new Set(B.map(b => NsbCme.dayNo(b.t)))].filter(x => x < dn).pop(), P = B.filter(b => NsbCme.dayNo(b.t) === prevDay);
+  const C = G.contracts[sym], st = ND && ND.contracts[sym] ? ND.contracts[sym].state : null, d = DIG[sym];
+  const r10 = st ? st.r10 : (P.length ? (Math.max(...P.map(b => b.h)) - Math.min(...P.map(b => b.l))) : 1);
+  const now = last.t + MIN, cur = last.c, closed = Date.now() - last.t > 20 * MIN, k30 = Math.min(45, Math.floor((now - d0) / (30 * MIN))), k15 = Math.min(91, Math.floor((now - d0) / (15 * MIN)));
+  const opens = [['Globex', 0], ['Tokyo', 60], ['London', 540], ['NY', 930]].map(([n, m]) => { const b = T.find(x => Math.round((x.t - d0) / MIN) === m); return b ? [n, b.o, b.t] : null; }).filter(Boolean);
+  const dh = Math.max(...T.map(b => b.h)), dl = Math.min(...T.map(b => b.l)), yH = P.length ? Math.max(...P.map(b => b.h)) : NaN, yL = P.length ? Math.min(...P.map(b => b.l)) : NaN, yC = P.length ? P[P.length - 1].c : NaN;
+  $('meta').textContent = `${sym} ${cur.toFixed(d)} at ${etHM(last.t)} ET · trading day from ${etHM(d0)} ET · 10-day range ${r10.toFixed(d)} · ${closed ? 'session closed - the last session shown' : 'live'} · tables built ${G.built}`;
+  // ---- chart
+  const W = 1200, Hh = 460, L = 60, Rr = 1110, top = 14, bot = 430, x = t => L + (t - d0) / (23 * HOUR) * (Rr - L);
+  const cone = !closed && C.cone[k30] ? C.cone[k30].map((q, i) => ({ t: d0 + (k30 + 1 + i) * 30 * MIN, q: q.map(v => cur + v * r10) })) : [];
+  const ys = [...T.map(b => b.h), ...T.map(b => b.l), ...cone.flatMap(c => [c.q[0], c.q[4]]), ...[yH, yL, yC].filter(isFinite), ...opens.map(o => o[1])];
+  let lo = Math.min(...ys), hi = Math.max(...ys); const pad = (hi - lo) * 0.06; lo -= pad; hi += pad; const y = p => top + (hi - p) / (hi - lo) * (bot - top);
+  let g = '';
+  for (let h = 0; h <= 23; h += 2) { const t = d0 + h * HOUR; g += `<line x1="${x(t)}" x2="${x(t)}" y1="${top}" y2="${bot}" stroke="#1c2430"/><text x="${x(t)}" y="${bot + 16}" text-anchor="middle">${etHM(t)}</text>`; }
+  for (let i = 0; i <= 5; i++) { const p = lo + (hi - lo) * i / 5; g += `<text x="${Rr + 6}" y="${y(p) + 4}">${p.toFixed(d)}</text>`; }
+  const lvl = (p, col, name, dash) => isFinite(p) ? `<line x1="${L}" x2="${Rr}" y1="${y(p)}" y2="${y(p)}" stroke="${col}" stroke-width="1.2" ${dash ? 'stroke-dasharray="5 4"' : ''} opacity=".8"/><text x="${L + 4}" y="${y(p) - 3}" fill="${col}" style="fill:${col}">${name} ${p.toFixed(d)}</text>` : '';
+  g += lvl(yH, '#8d99ab', 'yday high', true) + lvl(yL, '#8d99ab', 'yday low', true) + lvl(yC, '#c9d1dc', 'yday close', true);
+  for (const [n, p] of opens) g += lvl(p, n === 'Globex' ? '#FFD600' : n === 'Tokyo' ? '#ff80ab' : n === 'London' ? '#82b1ff' : '#b9f6ca', n + ' open', n !== 'Globex');
+  if (cone.length) {
+    const band = (a, b, col, op) => { const top_ = [[x(now), y(cur)], ...cone.map(c => [x(c.t), y(c.q[b])])], bt = [...cone.map(c => [x(c.t), y(c.q[a])])].reverse();
+      return `<polygon points="${[...top_, ...bt, [x(now), y(cur)]].map(p => p.join(',')).join(' ')}" fill="${col}" opacity="${op}"/>`; };
+    g += band(0, 4, '#8d99ab', .16) + band(1, 3, '#8d99ab', .22);
+    g += `<polyline points="${[[x(now), y(cur)], ...cone.map(c => [x(c.t), y(c.q[2])])].map(p => p.join(',')).join(' ')}" fill="none" stroke="#e8eef6" stroke-dasharray="4 4" opacity=".7"/>`;
+  }
+  g += `<polyline points="${T.map(b => `${x(b.t).toFixed(1)},${y(b.c).toFixed(1)}`).join(' ')}" fill="none" stroke="#e8eef6" stroke-width="1.6"/>`;
+  g += `<circle cx="${x(last.t)}" cy="${y(cur)}" r="4" fill="#00E5FF"/>`;
+  let tr = null; try { tr = JSON.parse(localStorage.getItem('nsb.rdx.ctx.' + sym) || 'null'); } catch (e) {}
+  const trades = tr && tr.day0 === d0 ? tr.trades : [];
+  for (const t of trades) { const xs = x(t.t), xe = x(t.t1 || now), col = t.side > 0 ? '#3FBF7F' : '#E8604C';
+    g += `<text x="${xs}" y="${y(t.p0) + (t.side > 0 ? 16 : -8)}" text-anchor="middle" style="fill:${col};font-size:15px">★</text>`;
+    if (t.heat) g += `<line x1="${xs}" x2="${xe}" y1="${y(t.p0 - t.side * t.heat)}" y2="${y(t.p0 - t.side * t.heat)}" stroke="#FF9800" stroke-dasharray="2 3"/>`;
+    if (t.run) g += `<line x1="${xs}" x2="${xe}" y1="${y(t.p0 + t.side * t.run)}" y2="${y(t.p0 + t.side * t.run)}" stroke="#00E5FF" stroke-dasharray="2 3"/>`; }
+  $('svg').innerHTML = g;
+  // ---- cards
+  const blk = T.filter(b => b.t >= d0 + k15 * 15 * MIN - 15 * MIN && b.t < d0 + k15 * 15 * MIN), b15 = blk.length ? blk[blk.length - 1].c - blk[0].o : 0;
+  const cards = [];
+  cards.push(`<div class="card"><h3>Where the day stands · ${etHM(last.t)} ET</h3><div class="big">${cur.toFixed(d)} <span class="${cur - T[0].o >= 0 ? 'pos' : 'neg'}" style="font-size:15px">${fx(cur - T[0].o, d)} from the Globex open</span></div>
+    <div class="meta">Range so far ${(dh - dl).toFixed(d)} = ${pc((dh - dl) / r10)} of a typical day</div><div class="bar"><i style="width:${Math.min(100, (dh - dl) / r10 * 100)}%"></i></div>
+    <dl class="kv"><dt>Last 15 min block</dt><dd class="${b15 >= 0 ? 'pos' : 'neg'}">${fx(b15, d)} pts</dd>${opens.map(([n, p]) => `<dt>vs ${n} open</dt><dd class="${cur - p >= 0 ? 'pos' : 'neg'}">${fx(cur - p, d)}</dd>`).join('')}
+    ${isFinite(yC) ? `<dt>vs yesterday's close</dt><dd class="${cur - yC >= 0 ? 'pos' : 'neg'}">${fx(cur - yC, d)}</dd>` : ''}</dl></div>`);
+  if (!closed && C.q15 && C.q15[k15]) {
+    const rows = [[1, '15 min'], [2, '30 min'], [4, '60 min']].map(([h, n]) => { const q = C.q15[k15][h]; if (!q) return ''; const w = WIDEN[sym], m = q.all[2];
+      const a = v => (cur + (m + (v - m) * w) * r10).toFixed(d); return `<dt>Next ${n}</dt><dd>50%: ${a(q.all[1])} – ${a(q.all[3])}<br><span class="mut">80%: ${a(q.all[0])} – ${a(q.all[4])}</span></dd>`; }).join('');
+    cards.push(`<div class="card"><h3>The next 15 / 30 / 60 minutes</h3><dl class="kv">${rows}</dl><div class="meta" style="margin-top:6px">Sizes both ways: up or down ~50/50 (tested - neither the last 15 minutes nor the context told the direction)</div></div>`);
+  }
+  if (cone.length) { const c = cone[cone.length - 1].q;
+    const hi_ = C.hi[k30], lo_ = C.lo[k30], tc = [['yesterday high', yH], ['yesterday low', yL], ['yesterday close', yC], ...opens.map(([n, p]) => [n + ' open', p])].filter(([n, p]) => isFinite(p));
+    cards.push(`<div class="card"><h3>To the 17:00 close</h3><dl class="kv"><dt>Middle path</dt><dd>${c[2].toFixed(d)}</dd><dt>50% of days</dt><dd>${c[1].toFixed(d)} – ${c[3].toFixed(d)}</dd><dt>80% of days</dt><dd>${c[0].toFixed(d)} – ${c[4].toFixed(d)}</dd>
+      <dt>Rest-of-day high, 8 in 10 below</dt><dd>${(cur + hi_[15] * r10).toFixed(d)}</dd><dt>Rest-of-day low, 8 in 10 above</dt><dd>${(cur - lo_[15] * r10).toFixed(d)}</dd></dl>
+      <h3 style="margin-top:10px">Chance to touch before 17:00</h3><dl class="kv">${tc.map(([n, p]) => { const dd = Math.abs(p - cur) / r10, pr = p >= cur ? pctAt(hi_, dd) : pctAt(lo_, dd);
+        return `<dt>${n} (${fx(p - cur, d)})</dt><dd>${pr === null ? '–' : pc(pr)}</dd>`; }).join('')}</dl></div>`); }
+  cards.push(`<div class="card"><h3>Context trades today · bracket forecast</h3>${trades.length ? trades.map(t => `<div class="tr"><b class="${t.side > 0 ? 'pos' : 'neg'}">${t.side > 0 ? 'LONG' : 'SHORT'}</b> ${etHM(t.t)} at ${t.p0.toFixed(d)} · ctx ${t.score}/6<br>
+      ${t.heat ? `heat <b style="color:#FF9800">$${(t.heat * PV[sym]).toFixed(0)}</b> (${t.heat.toFixed(d)} pts) · run <b style="color:#00E5FF">$${(t.run * PV[sym]).toFixed(0)}</b> (${t.run.toFixed(d)} pts) a micro` : '<span class="mut">no forecast</span>'}
+      ${t.t1 ? `<br>out ${etHM(t.t1)} (${t.why}) ${fx((t.p1 - t.p0) * t.side, d)} pts` : '<br><span style="color:var(--cyan)">open</span>'}</div>`).join('')
+      : `<div class="mut">${sym === 'MNQ' ? 'None yet today - or keep the RDX tab open with MNQ on a chart (this page reads its trades in this browser).' : 'Context trades + brackets are validated on MNQ only.'}</div>`}
+    ${ND && ND.snapshot ? `<div class="meta" style="margin-top:8px">Today's plan of record (${ND.snapshot.at}): see <a href="nextday.html" style="color:var(--cyan)">Next Day</a></div>` : ''}</div>`);
+  $('cards').innerHTML = cards.join('');
+}
+$('symSeg').onclick = e => { const s = e.target.dataset.s; if (s) { sym = s; localStorage.setItem('nsb.dg.sym', s); draw(); } };
+NsbLive.start('VPS live stream (CME)', () => [sym], () => ({ want: ['MNQ', 'MES', 'MGC'] }));
+let lastBlock = 0; NsbLive.on(() => { const b = Math.floor(Date.now() / (15 * MIN)); if (b !== lastBlock) { lastBlock = b; draw(); } });
+Promise.all([fetch('data/rdx/dayguide.json?t=' + Date.now()).then(r => r.json()), fetch('data/rdx/nextday.json?t=' + Date.now()).then(r => r.json()).catch(() => null)])
+  .then(([g, n]) => { G = g; ND = n; draw(); setInterval(draw, MIN); }).catch(() => { $('cards').innerHTML = '<div class="card mut">The guide data did not load.</div>'; });
+})();
+</script>
+</body>
+</html>
