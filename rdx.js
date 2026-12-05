@@ -255,6 +255,11 @@ function compute(S) {
     for (let j = 0; j < N; j++) { const nd = j === 0 || dn[j] !== dn[j - 1];
       go[j] = nd ? R.o[j] : go[j - 1]; dh[j] = nd ? R.h[j] : Math.max(dh[j - 1], R.h[j]); dl[j] = nd ? R.l[j] : Math.min(dl[j - 1], R.l[j]); }
     const s3 = R.slot[3].v, score = new Int8Array(N).fill(-1), tr = []; let busy = -1;
+    R.ctxAt = (j, sd) => { const p = R.c[j], gx = ok(R.gx[j]) ? R.gx[j] : go[j], ext = dh[j] > dl[j] ? (sd > 0 ? p - dl[j] : dh[j] - p) / (dh[j] - dl[j]) : 0, rr = r10.get(dn[j]);
+      return { p, gx, rr, dh: dh[j], dl: dl[j], since: R.t[j] - NsbCme.day0(R.t[j]),
+        fl: [['price on its side of the Globex open', (p - gx) * sd > 0], ['PBR 3m average on its side of 0', s3[j] * sd > 0],
+             ['Magic EMA 8 ' + (sd > 0 ? 'green' : 'red'), R.ma1c[j] === (sd > 0 ? MAGIC.up : MAGIC.down)], ['Magic EMA 21 ' + (sd > 0 ? 'green' : 'red'), R.ma2c[j] === (sd > 0 ? MAGIC.up : MAGIC.down)],
+             ['price on its side of the 5m EMA 601', (p - e601[j]) * sd > 0], ['not at the day\'s ' + (sd > 0 ? 'low' : 'high') + ' (20%)', ext > 0.2]] }; };
     for (let j = 1; j < N; j++) {
       const sd = R.star[j]; if (!sd) continue;
       const p = R.c[j], gx = ok(R.gx[j]) ? R.gx[j] : go[j], ext = dh[j] > dl[j] ? (sd > 0 ? p - dl[j] : dh[j] - p) / (dh[j] - dl[j]) : 0;   // (fixed 05/12: was mirrored vs the lab)
@@ -607,6 +612,14 @@ function brkPredict(M, x) {
   for (const [L, Rt, F, Th, V] of M.trees) { let n = 0; while (L[n] !== -1) n = x[F[n]] <= Th[n] ? L[n] : Rt[n]; s += V[n]; }
   return M.init + M.lr * s;
 }
+// THE LIVE PLAN (owner 05/12/2026: "tell me if i was trading at a particular point of time - what is my best bracket option and what conditions
+// am i currently in and whether i should even trade or not and whether i should leverage high or low and what is the likely trade" / "so it
+// really is a Live Plan"). MNQ only (the context trades passed 2026 only there). At the cursor (or the newest minute). Every line is a lab
+// result (Backtest/rdx_stars advisor_lab.py / advisor_size.py, 2026 untouched): trade only stars with 5-6 of the 6 context conditions;
+// bracket = the chart stop (0.12 x 10-day range), NO target, out at count <= 7 / 15:35 (best Net/DD 2.99 of the brackets tried; forecast
+// TPs 1.55); size FLAT (equal-risk sizing by the forecast heat was worse, 2.27; an EV model could not pick winners) - the number of micros
+// comes from the account's drawdown room vs the book's per-micro drawdown.
+const LP = { perMicro: { worst: 248, dd: 3770, avg: 8.85, win: 0.31, trades: 1274 } };   // 2026, one micro, after fees + 1 tick each side
 const cols = {};
 window.NsbRdx = { cols };   // read-only handle for checks (lab parity)
 // THE SUNDAY OPEN FORECAST (owner 05/12/2026: "we can now see weekends and how / where mnq is likely to open given where xyz100 will be right
@@ -866,7 +879,7 @@ MFE average ${f(q.mfe)} (the most it offered) · MAE average ${f(-q.mae)} (the m
   // the slim strip in the header (his trend tables, redrawn) and the panes' labels: the hovered minute, else the newest
   legend() {
     const R = this.R; if (!R || !R.N) return;
-    this.stats();
+    this.stats(); this.plan();
     const j = this.hover !== null && this.hover < R.N ? this.hover : R.N - 1, js = Math.min(j, R.N - 1 - (this.forming && j === R.N - 1 ? 1 : 0));
     const fx = (v, d) => ok(v) ? (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(d) : '–';
     const dot = v => v === 1 ? '<i class="u">▲</i>' : v === -1 ? '<i class="d">▼</i>' : '<i class="z">•</i>';
@@ -1099,6 +1112,43 @@ Column.prototype.tick = function () {
   }, 330));
   ticks.get(this)();
 };
+
+Column.prototype.plan = function () {
+  const el = $(`${this.key}-plan`), R = this.R; if (!el) return;
+  if (!R || !R.ctxAt || !this.spec || this.spec.k !== 'cme' || this.spec.s !== 'MNQ') { el.hidden = true; return; }
+  const j = this.hover !== null && this.hover < R.N ? this.hover : R.N - 1, L = R.sigL[j], S_ = R.sigS[j], sd = L >= S_ ? 1 : -1, n = Math.max(L, S_);
+  const cx = R.ctxAt(j, sd); if (!cx.rr) { el.hidden = true; return; }
+  const sc = cx.fl.filter(f => f[1]).length, word = sd > 0 ? 'LONG' : 'SHORT', cls = sd > 0 ? 'u' : 'd', stopPts = 0.12 * cx.rr, d = this.dig;
+  const open = R.ctx && R.ctx.trades.find(T => T.i0 <= j && (T.i1 === null || T.i1 >= j));
+  const late = cx.since >= 21.5 * HOUR;
+  let verdict, vc;
+  if (open && open.i0 === j) { verdict = `TAKE IT: ${open.side > 0 ? "LONG" : "SHORT"} star, context ${open.score}/6`; vc = open.side > 0 ? "u" : "d"; }
+  else if (open) { verdict = `IN A TRADE: ${open.side > 0 ? 'LONG' : 'SHORT'} since ${new Date(R.t[open.i0]).toLocaleTimeString('en-GB', { timeZone: TZS[TZ], hour: '2-digit', minute: '2-digit' })}`; vc = open.side > 0 ? 'u' : 'd'; }
+  else if (late) { verdict = 'NO NEW TRADES (15:30-18:00 ET)'; vc = 'no'; }
+  else if (R.star[j] && sc >= 5) { verdict = `TAKE IT: ${word} star, context ${sc}/6`; vc = cls; }
+  else if (sc < 5) { verdict = `STAND ASIDE: context ${sc}/6 for a ${word}`; vc = 'no'; }
+  else if (n >= SIG.length - 1) { verdict = `GET READY: ${word} ${n}/${SIG.length}, context ${sc}/6`; vc = cls; }
+  else { verdict = `WAIT: ${word} side ${n}/${SIG.length}, context ${sc}/6`; vc = 'no'; }
+  const pts = v => `${v.toFixed(d)} pts ($${(v * 2).toFixed(0)} a micro)`;
+  const T = open || (R.star[j] ? R.ctx.trades.find(x => x.i0 === j) : null);
+  const plan = ND_PLAN.get();
+  el.hidden = false;
+  el.innerHTML = `<div><h4>Should I trade?</h4><div class="v ${vc}">${verdict}</div>
+      <div class="no" style="margin-top:3px">${plan ? plan : 'Plan of record: see Next Day'}</div></div>
+    <div><h4>Conditions for a ${word} (${sc}/6, need 5)</h4><ul>${cx.fl.map(([nm, v]) => `<li class="${v ? 'ok' : 'no'}">${v ? '✓' : '✗'} ${nm}</li>`).join('')}</ul></div>
+    <div><h4>Bracket</h4><ul><li>Stop ${pts(stopPts)}</li><li>Target: none - let it run</li><li>Out: count ≤ ${EXIT_AT}, 15:35 ET, or the stop</li>
+      ${T && T.heat ? `<li style="color:#FF9800">Likely heat ${pts(T.heat)}</li><li style="color:#00E5FF">Likely run ${pts(T.run)}</li>` : '<li class="no">heat / run forecast at the star</li>'}</ul></div>
+    <div><h4>Size (flat)</h4><ul><li>2026 per micro: avg $${LP.perMicro.avg.toFixed(1)} a trade, win ${Math.round(LP.perMicro.win * 100)}%</li>
+      <li>worst trade -$${LP.perMicro.worst}, year's drawdown -$${LP.perMicro.dd.toLocaleString()}</li>
+      <li>micros ≈ drawdown room ÷ $${LP.perMicro.dd.toLocaleString()} (e.g. $${(LP.perMicro.dd * 2).toLocaleString()} → 2)</li>
+      <li class="no">Same size every trade: sizing up quiet trades did worse</li></ul></div>`;
+};
+// today's plan of record (Next Day page data): the MNQ line, for the Live Plan
+const ND_PLAN = { txt: null, at: 0, get() { if (Date.now() - this.at > 10 * MIN) { this.at = Date.now();
+  fetch('data/rdx/nextday.json', { cache: 'no-cache' }).then(r => r.json()).then(j => { const r = j.snapshot && j.snapshot.rec && j.snapshot.rec.MNQ, c = j.contracts && j.contracts.MNQ;
+    if (r && c) { const b = c.branches[r.used] || c.branches.all, best = b.L && b.S ? (b.L.avg >= b.S.avg ? 'L' : 'S') : null;
+      this.txt = `Plan for the ${j.snapshot.session} session (made ${j.snapshot.at}): opens ${r.branch}` + (best ? `; ${best === 'L' ? 'longs' : 'shorts'} paid better on days like this (${b[best].avg >= 0 ? '+' : '−'}$${Math.abs(b[best].avg).toFixed(0)}/trade)` : ''); } }).catch(() => {}); }
+  return this.txt; } };
 
 // ---- the symbol picker (any slot) ------------------------------------------------------------------------------------------------
 let picking = null;
