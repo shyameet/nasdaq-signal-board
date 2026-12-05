@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Live Plan · Indra Quant Signal Board</title>
+<meta name="description" content="Your NQ RDX Confluence setup on any two charts side by side: CME futures, Hyperliquid markets or a basket, with every indicator live.">
+<meta name="theme-color" content="#0a0d12">
+<link rel="stylesheet" href="appbar.css?v=2">  <!-- room for the status bar in the tablet app (owner 13/11/2026) -->
+<link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="brand/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
+<link rel="manifest" href="brand/site.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<script src="lightweight-charts.js"></script>
+<script>window.LightweightCharts || document.write('<script src="lightweight-charts.js?retry=1"><\/script>');  // once more when it did not load (owner 27/10: "LightweightCharts is not defined")</script>
+<script src="labels.js?v=3" defer></script>
+<script src="cme.js?v=1"></script>
+<script src="macd.js?v=34"></script>
+<script src="engine.js?v=19"></script>
+<script src="draw.js?v=14"></script>
+<script>window.RDX_MODE = 'liveplan';</script>
+<script src="rdx.js?v=44"></script>
+<script src="live.js?v=5"></script>
+<style>
+  .iq-lock { height: 26px; width: auto; display: block; flex: none; }
+  /* the candle size: one dropdown (owner 24/10/2026) */
+  .tf-sel { padding: 4px 6px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text);
+            font: 500 12px var(--font-num); cursor: pointer; }
+  .tf-sel:hover { border-color: var(--line-strong); }   /* the official Indra Quant lockup (logo + wordmark), as is */
+  .brand .board-name { font-size: 14px; font-weight: 700; letter-spacing: .01em; white-space: nowrap; }
+  /* The MNQ page (owner 24/10/2026): the Replay page with the real MNQ future on the right instead of XYZ100, and the
+     Divergence page's marks (MNQ alone / stocks first / other) on both charts instead of the 2m/3m signals. Remade 3/11/2026
+     (owner): one MNQ chart, and under it three panes, Basket 1, Basket 2 and MNQ, each with the 1m to 15m lines. Split in
+     two 4/11/2026 (owner): that on the left, and a copy on the right whose panes have the 1h waves too, each its own baskets;
+     the same day the right's panes became the long waves only, 30m, 1h, 4h, 1D and 1W, and both MNQ charts are shaded only
+     where the two sides' MNQ gates agree. 5/11/2026 (owner): the right's chart shows its Basket 1 or Basket 2 (a switch) on
+     MNQ's candles, the left's stays MNQ; every pane also has MACDs, 1m to 7m on the left and 9m to 1h on the right, each with
+     a signal line switched on and off by itself. The same day (owner) the right's waves also on the 1M candles, the left's
+     Waves tab the 1m, 2m and 3m MACDs again (the Entry lines), the right's MACD tab also the 4h, 1D, 1W and 1M MACDs, and on
+     both sides the MNQ pane first, the baskets' under it. 18/11/2026 (owner): the shading, on both charts and every pane, only
+     where MNQ, Basket 1 and Basket 2 all agree on both sides, each from its lines switched on, the MACDs too (on either tab),
+     a basket from its combined candles; the Gate words, chips and marks the same way. 2/12/2026 (owner): three sections side
+     by side, fixed: MNQ, Basket 1 and Basket 2 (the right's switch between the two baskets gone); both baskets' sections are
+     the right's as before (its panes, waves and MACDs), the shading and the gates unchanged.
+     The Replay page's notes: one trading day at a time (from the CME open). Left: your stocks' composite; right: the Nasdaq-100 perp (XYZ100). Each
+     has the same indicators (the RDX WIP gate, the 5m EMA 8/21/47, the Entry MACD and Trend waves panes; owner
+     28/10/2026, Rahul's RDX WIP Trend). */
+  :root {
+    color-scheme: dark;
+    --bg: #0a0d12; --surface: #0e131a; --tile: #121922; --tile-2: #161e29; --line: #1c2430; --line-strong: #283240;
+    --text: #e8eef6; --muted: #8d99ab; --faint: #5c6879; --up: #2bb68a; --down: #f0555f; --accent: #5b8cff; --warn: #f2b33d;
+    --font-ui: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+    --font-num: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  /* installed app on a tablet (fullscreen, owner 30/10/2026): the page reaches the screen's top edge; it keeps clear of a
+     camera cut-out only where there is one (0 everywhere else, and in a desktop browser) */
+  body { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+  body { margin: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--text);
+         font: 13px/1.4 var(--font-ui); -webkit-font-smoothing: antialiased; }
+  button, select { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+  .up { color: var(--up); } .down { color: var(--down); }
+
+  /* ---- top bar ---- */
+  .topbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 6px 12px;
+            background: var(--surface); border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand .mark { width: 26px; height: 26px; flex: none; display: block; }
+  .brand b { display: block; font-size: 14px; font-weight: 700; letter-spacing: .01em; }
+  .tabs { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+  .tabs a { padding: 5px 12px; border-radius: 6px; color: var(--muted); text-decoration: none; font-size: 12.5px; font-weight: 500; }
+  .tabs a:hover { color: var(--text); }
+  .tabs a[aria-current="page"] { background: var(--tile); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .spacer { flex: 1; }
+
+  /* ---- the replay controls ---- */
+  .controls { flex: none; display: flex; flex-direction: column; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .crow { display: flex; align-items: center; padding: 5px 12px; min-height: 38px; }
+  .cgrps { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; row-gap: 6px; }
+  .crow + .crow { border-top: 1px solid var(--line); }
+  .crow > .rname { width: 74px; flex: none; color: var(--muted); font-size: 11px; font-weight: 600; }
+  .grp { display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; }
+  .cgrps > .grp:first-child { padding-left: 0; }
+  .grp + .grp { border-left: 1px solid var(--line); }
+  /* ---- one slim bar (owner 24/10/2026): every control in the top bar, How it works behind ? ---- */
+  .topbar { gap: 5px 10px; padding: 5px 10px; }
+  .topbar .brand .iq-lock { height: 24px; }
+  .topbar .grp { padding: 0 0 0 8px; border-left: 1px solid var(--line); gap: 4px; }
+  .topbar .tabs a { padding: 4px 9px; }
+  .topbar .seg button { padding: 3px 7px; }
+  .topbar .lbl { font-size: 10px; }
+  #dataNote { cursor: help; white-space: nowrap; }
+  .badge { display: inline-block; padding: 3px 9px; border-radius: 6px; background: var(--tile); color: var(--muted); font-weight: 700;
+           font-size: 11.5px; letter-spacing: .06em; white-space: nowrap; }
+  .badge.alone { background: rgba(255, 138, 61, .2); color: #ff8a3d; } .badge.first { background: rgba(43, 182, 138, .2); color: var(--up); }
+  .badge.other { background: rgba(141, 153, 171, .16); color: var(--muted); } .badge.sync { color: var(--text); }
+  .older { position: fixed; left: 12px; bottom: 12px; z-index: 40; padding: 5px 10px; border: 1px solid var(--line-strong); border-radius: 8px;
+           background: var(--surface); color: var(--muted); font-size: 12px; }
+  .older[hidden] { display: none; }
+  /* a contract switch on the day shown or the next trading day (rolls.js) */
+  .rollnote { flex: none; padding: 5px 12px; border-bottom: 1px solid rgba(242, 179, 61, .35); background: rgba(242, 179, 61, .08);
+              color: var(--warn); font-size: 12.5px; }
+  .rollnote[hidden] { display: none; }
+  .grp > .lbl { color: var(--faint); font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+  .seg { display: inline-flex; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+  .seg button { padding: 3px 9px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer;
+                font-family: var(--font-num); font-size: 12px; }
+  .seg button:hover { color: var(--text); }
+  .seg button[aria-pressed="true"] { background: var(--tile); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .btn { padding: 3px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text); cursor: pointer;
+         font-size: 12px; white-space: nowrap; }
+  .btn:hover:not(:disabled) { border-color: var(--line-strong); background: var(--tile); }
+  .btn:disabled { opacity: .35; cursor: default; }
+  .btn[aria-pressed="true"] { border-color: var(--accent); background: rgba(91, 140, 255, .14); }
+  select.btn { padding-right: 4px; }
+  .day { font-family: var(--font-num); }
+  .note { color: var(--muted); font-size: 11.5px; }
+  .note.warn { color: var(--warn); }
+
+  
+  /* ---- the RDX tab: two charts, each with his panes (owner 05/12/2026) ---- */
+  .board { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, var(--w1, 1fr)) 8px minmax(0, var(--w2, 1fr)); gap: 0; }
+  /* the divider between the charts (owner 05/12/2026): drag to resize, double-click or 50/50 to split evenly */
+  .split { position: relative; cursor: col-resize; background: var(--surface); border-left: 1px solid var(--line-strong); border-right: 1px solid var(--line-strong); touch-action: none; }
+  .split::before { content: ''; position: absolute; left: 2px; right: 2px; top: 50%; height: 44px; margin-top: -22px; border-radius: 3px;
+    background: repeating-linear-gradient(180deg, var(--muted) 0 2px, transparent 2px 5px); opacity: .55; }
+  .split:hover, .split.drag { background: rgba(91, 140, 255, .22); }
+  .split button { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); z-index: 6; padding: 1px 4px; border: 1px solid var(--line-strong); border-radius: 5px;
+    background: var(--bg); color: var(--muted); font: 600 9px/1.2 var(--font-num); cursor: pointer; writing-mode: vertical-rl; }
+  .split button:hover { color: var(--text); border-color: var(--accent); }
+  body.splitting { cursor: col-resize; user-select: none; }
+  body.splitting .col { pointer-events: none; }
+  .board[data-solo] { grid-template-columns: minmax(0, 1fr); }
+  .board[data-solo] .split { display: none; }
+  .board[data-solo="c1"] #c2, .board[data-solo="c2"] #c1 { display: none; }
+  .col { min-width: 0; min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
+  .col:last-child { border-right: 0; }
+  .chead { flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid var(--line); background: var(--surface); min-width: 0; }
+  .sym { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--bg); cursor: pointer; font-weight: 700; font-size: 13px; }
+  .sym:hover { border-color: var(--accent); } .sym .caret { font-size: 9px; color: var(--muted); }
+  .bl { color: var(--muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .maxb { display: inline-grid; place-items: center; flex: none; width: 26px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; font-size: 14px; }
+  .maxb:hover, .maxb[aria-pressed="true"] { color: var(--text); border-color: var(--line-strong); background: var(--tile); }
+  /* the slim strip: his trend tables in one line */
+  .strip { flex: none; display: flex; align-items: center; gap: 6px; padding: 3px 8px; min-height: 24px; border-bottom: 1px solid var(--line); font-size: 11px; white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .strip .px { font-weight: 700; color: var(--text); font-size: 17px; }   /* bigger (owner 05/12/2026) */
+  .strip .px + .num { font-size: 13.5px; font-weight: 600; }
+  .strip .sep { width: 1px; height: 14px; background: var(--line-strong); flex: none; }
+  .strip .grpx { display: inline-flex; align-items: center; gap: 3px; }
+  .strip .grpx b { color: var(--faint); font-size: 9.5px; letter-spacing: .08em; margin-right: 1px; }
+  .strip .tfx { display: inline-flex; flex-direction: column; align-items: center; line-height: 1; }
+  .strip .tfx small { font-size: 8.5px; color: var(--faint); font-family: var(--font-num); }
+  .strip i { font-style: normal; font-size: 9px; } .strip i.u { color: #089981; } .strip i.d { color: #F23645; } .strip i.z { color: #5c6879; }
+  .chip { padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 10.5px; background: var(--tile); color: var(--muted); }
+  .chip.u { background: rgba(0, 230, 118, .14); color: #00e676; } .chip.u1 { background: rgba(129, 212, 250, .12); color: #81d4fa; }
+  .chip.d { background: rgba(255, 23, 68, .14); color: #ff5a78; } .chip.d1 { background: rgba(255, 204, 128, .12); color: #ffcc80; }
+  .stack { flex: 1; min-height: 0; display: grid; grid-template-rows: 3680fr 757fr 880fr 767fr 764fr;   /* his TV panes' heights: price, MACD 2m 1m, RDX PBR, MACD 9m 5m 3m, Waves */ }
+  .pane { position: relative; min-height: 0; min-width: 0; overflow: hidden; border-top: 2px solid var(--line-strong); }
+  /* (owner 05/12/2026: "the price scales keep disappearing ... if i zoom in or out on chrome"): a chart's box was held at its content's
+     width, so a narrower column pushed the price scale out of sight; every box may shrink now and the chart resizes to it */
+  .col, .stack, .stack > * { min-width: 0; }
+  .col { overflow: hidden; }
+  .chead { overflow: hidden; }
+  .pane.main { border-top: 0; }
+  .tag { position: absolute; left: 6px; top: 3px; z-index: 5; display: flex; flex-wrap: wrap; gap: 2px 9px; pointer-events: none; font: 10.5px/1.3 var(--font-num); color: var(--muted);
+         background: rgba(10, 13, 18, .72); padding: 1px 5px; border-radius: 4px; max-width: calc(100% - 90px); }
+  .tag .tn { color: var(--text); font-weight: 600; font-family: var(--font-ui); }
+  .tag .lc { pointer-events: auto; cursor: pointer; border-radius: 3px; padding: 0 2px; }   /* a timeframe switch (owner 05/12/2026) */
+  .tag .lc:hover { background: rgba(232, 238, 246, .08); }
+  .tag .lc i { font-style: normal; font-weight: 600; }
+  .tag .lc.off { color: var(--faint); border: 1px dashed var(--line-strong); padding: 0 4px; font-size: 10px; }
+  .tag .lc.off:hover { color: var(--text); border-color: var(--accent); }
+  /* the picker */
+  .pick-pop { position: fixed; z-index: 60; left: 50%; top: 56px; transform: translateX(-50%); width: min(760px, 96vw); max-height: calc(100vh - 80px); display: flex; flex-direction: column; gap: 8px;
+              padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); box-shadow: 0 18px 50px rgba(0, 0, 0, .55); }
+  .pick-pop[hidden] { display: none; }
+  .pick-pop h3 { margin: 0; font-size: 14px; } .pick-pop .lbl2 { color: var(--faint); font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+  .pick-cme, .pick-pre { display: flex; flex-wrap: wrap; gap: 5px; }
+  .pick-cme button, .pick-pre button { padding: 4px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text); cursor: pointer; font: 12px var(--font-num); }
+  .pick-cme button:hover, .pick-pre button:hover, .pick-cme button[aria-pressed="true"] { border-color: var(--accent); background: rgba(91, 140, 255, .14); }
+  .pick-q { padding: 6px 9px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg); color: var(--text); font: 13px var(--font-ui); }
+  .pick-list { overflow: auto; min-height: 120px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+  .pkh { color: var(--faint); font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; margin: 6px 0 3px; }
+  .pkg { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 1px 6px; }
+  .pk { display: flex; align-items: center; gap: 5px; font: 12px var(--font-num); cursor: pointer; padding: 1px 0; } .pk input { margin: 0; }
+  .pick-act { display: flex; align-items: center; gap: 8px; } .pick-act .msg { flex: 1; color: var(--muted); font-size: 12px; }
+  .pick-act button { padding: 5px 14px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--text); cursor: pointer; }
+  .pick-act .go { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  /* the signal: blink at 9 of 10, star when all 10 are met (owner 05/12/2026) */
+  .blink { position: absolute; z-index: 4; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; pointer-events: none; border: 2px solid; animation: rdxpulse 1s ease-in-out infinite; }
+  /* (owner 05/12/2026: "a bit more pronounced"): two rings ripple out from it, sonar-like */
+  .blink::before, .blink::after { content: ''; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid currentColor; animation: rdxripple 1.6s ease-out infinite; }
+  .blink::after { animation-delay: .8s; }
+  .blink.u { color: #3FBF7F; } .blink.d { color: #E8604C; }
+  @keyframes rdxripple { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(3.6); opacity: 0; } }
+  /* the signal gauge in each chart's header: SHORT (left) - LONG (right), its count; glows at 9/10, gold at 10/10 */
+  .gauge { display: inline-flex; align-items: center; gap: 5px; margin-left: 6px; padding: 1px 6px 1px 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+  .gauge svg { width: 54px; height: 30px; overflow: visible; }
+  .gauge .ndl { transition: transform .35s cubic-bezier(.3, 1.4, .5, 1); transform-origin: 27px 27px; }
+  .gauge .gt { font: 700 11px var(--font-num); color: var(--muted); min-width: 66px; }
+  .gauge.rdy { border-color: #f2b33d; box-shadow: 0 0 0 0 rgba(242, 179, 61, .6); animation: rdxglow 1.1s ease-out infinite; }
+  .gauge.rdy .gt { color: #f2b33d; }
+  .gauge.full { border-color: #FFD600; background: rgba(255, 214, 0, .1); } .gauge.full .gt { color: #FFD600; }
+  @keyframes rdxglow { 0% { box-shadow: 0 0 0 0 rgba(242, 179, 61, .65); } 100% { box-shadow: 0 0 0 9px rgba(242, 179, 61, 0); } }
+  .blink.u { border-color: #3FBF7F; box-shadow: 0 0 10px #3FBF7F; } .blink.d { border-color: #E8604C; box-shadow: 0 0 10px #E8604C; }
+  .blink[hidden] { display: none; }
+  @keyframes rdxpulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .15; transform: scale(1.6); } }
+  .chip.sig.rdy { background: rgba(242, 179, 61, .16); color: #f2b33d; animation: rdxchip 1s ease-in-out infinite; }
+  @keyframes rdxchip { 50% { opacity: .35; } }
+  .clock { display: inline-flex; align-items: baseline; gap: 5px; margin-left: 6px; white-space: nowrap; }
+  .clock .cd { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .clock b { font-size: 15px; font-weight: 700; color: var(--text); letter-spacing: .02em; }
+  .clock small { font-size: 10px; color: var(--muted); font-weight: 600; }
+  .clock .co { font-size: 11px; color: var(--faint); margin-left: 4px; }
+  body.nrec-on .maxb .kit-dot { animation: rdxpulse 1s steps(2) infinite; }
+  /* the look back in the header: each exit number's idea trades over the loaded days (owner 05/12/2026) */
+  .strip .sl { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+  .tstats { display: inline-flex; align-items: center; gap: 3px; margin-left: auto; padding-left: 8px; min-width: 0; white-space: nowrap; }
+  .tstats .ro { margin-left: 8px; font: 700 9.5px var(--font-num); color: var(--faint); letter-spacing: .04em; }
+  .tstats .rk { padding: 1px 4px; border-radius: 5px; font: 600 10.5px var(--font-num); color: var(--muted); }
+  .tstats .rk b.u { color: #3FBF7F; } .tstats .rk b.d { color: #E8604C; } .tstats .rk small { font-size: 9px; color: var(--faint); }
+  .tstats .rk.on { background: rgba(255, 214, 0, .14); outline: 1px solid #FFD600; color: var(--text); }
+  .tstats .fe { margin-left: 4px; font: 600 10.5px var(--font-num); color: var(--muted); } .tstats .fe .u { color: #3FBF7F; } .tstats .fe .d { color: #E8604C; }
+  .tstats .sd { font: 600 10px var(--font-num); color: var(--faint); margin-right: 2px; }
+  .tstats .st { padding: 1px 5px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--muted); cursor: pointer; font: 600 10.5px var(--font-num); }
+  .tstats .st b { font-weight: 700; } .tstats .st.u b { color: #3FBF7F; } .tstats .st.d b { color: #E8604C; }
+  .tstats .st small { font-size: 9.5px; color: var(--faint); }
+  .tstats .st:hover { border-color: var(--line-strong); color: var(--text); }
+  .tstats .st.on { border-color: #f2b33d; background: rgba(242, 179, 61, .12); color: var(--text); }
+  #loading { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: var(--bg); color: var(--muted); }
+  #loading[hidden] { display: none; } #loading img { width: 56px; height: 56px; }
+  .wk { color: #00E5FF; font: 600 12px var(--font-num); padding: 1px 8px; border: 1px solid rgba(0, 229, 255, .4); border-radius: 6px; white-space: nowrap; } .wk small { color: var(--muted); font-weight: 400; } .wk[hidden] { display: none; }
+  /* the Live Plan (owner 05/12/2026) */
+  .lplan { display: grid; grid-template-columns: 1.1fr 1fr 1fr 1fr; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--line); background: #0c1017; font: 12px var(--font-num); }
+  .lplan[hidden] { display: none; } .lplan > div { border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; min-width: 0; }
+  .lplan h4 { margin: 0 0 3px; font: 600 10.5px var(--font-ui); color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+  .lplan .v { font: 700 14px var(--font-num); } .lplan .ok { color: #3FBF7F; } .lplan .no { color: #5c6879; } .lplan .u { color: #3FBF7F; } .lplan .d { color: #E8604C; }
+  .lplan ul { margin: 0; padding: 0; list-style: none; } .lplan li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 1100px) { .lplan { grid-template-columns: 1fr 1fr; } }
+  /* Live Plan page (owner 05/12/2026): MNQ alone, the plan big on top */
+  #c2, #split { display: none !important; }
+  .lplan { grid-template-columns: 1.2fr 1.1fr 1fr 1fr 1.2fr 1fr; font-size: 13.5px; padding: 10px 12px; gap: 8px; }
+  .lplan h4 { font-size: 11.5px; } .lplan .v { font-size: 18px; } .lplan > div { padding: 8px 10px; }
+  .lplan li { white-space: normal; }
+  @media (max-width: 1500px) { .lplan { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 900px) { .lplan { grid-template-columns: 1fr; } }
+</style>
+<script src="rec.js?v=7" defer></script>  <!-- video notes: screen + voice recording (owner 05/12/2026) -->
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="replay.html" title="Indra Quant Signal Board"><img class="iq-lock" src="brand/iq_lockup.svg" alt="Indra Quant" height="26"></a>
+  <nav class="tabs" aria-label="Pages"><a href="replay.html">Nasdaq</a><a href="india-replay.html">India</a><a href="commodities.html">Commodities</a><a href="perps.html" title="Stock and crypto perps">Perps</a><a href="weekend-gap.html" title="The weekend gap: US markets beside Hyperliquid, and the gold strategy">Weekend Gap</a><a href="compare.html" title="One chart or two, any market of the board">Compare</a><a href="paper.html">Paper</a><a href="rdx.html" title="Your NQ RDX Confluence setup: any two charts, every indicator">RDX</a><a href="stars.html" title="Star Journal: every RDX star recorded, by order, window and week">Stars</a><a href="nextday.html" title="Next Day Plan: the next CME session's open and whole-day approach">Next Day</a><a href="dayguide.html" title="Day Guide: the day as it unfolds, every 15 minutes">Day Guide</a><a href="liveplan.html" aria-current="page" title="Live Plan: trade or not, the bracket, the size - now">Live Plan</a><!-- What If link hidden (owner 17/11/2026: "remove the what if section from the website for now"; the page and its nightly stay) --></nav>
+  <div class="grp"><span class="note" title="RDX Magic MA (5m), RDX MACD MTF Cross (2m 1m and 9m 5m 3m), RDX MTF EMA Waves (9m 5m 3m), RDX Pullback Reversal (3m 9m) - his settings, colours and widths. Marks: ★ his signal (all 10 conditions), ✕ reversal (the 9m MACD and 9m wave both flip side). States change at a candle's close; the lines move with every price.">NQ RDX Confluence · 1m</span></div>
+  <div class="grp"><button type="button" class="btn" id="chimeBtn" aria-pressed="true" style="font-size:14px;padding:2px 8px">🔔</button><input type="range" id="chimeVol" min="0" max="100" step="5" aria-label="Chime volume" style="width:74px;accent-color:#5b8cff;cursor:pointer"></div>
+  <div class="grp"><button type="button" class="btn" id="shotAll" title="Screenshot of the charts on screen, side by side (JPEG)">Screenshot</button></div>
+  <div class="grp"><div class="seg" id="tzSeg" role="group" aria-label="Clock" title="The clock every time on the page is shown in"><button type="button" data-tz="ET">NY ET</button><button type="button" data-tz="IST">IST</button></div><span class="clock" id="clock" title="Now: the chosen clock, and the other one beside it"></span></div>
+  <div class="spacer"></div>
+  <a class="devtab" href="devices.html" title="The machines and the bus">Devices</a>
+</header>
+<main class="board" id="board">
+  <section class="col" id="c1">
+    <div class="chead" id="c1-head"><button type="button" class="sym" id="c1-sym" title="Pick the symbol: a CME future, a Hyperliquid market, or a basket"><span class="sn" id="c1-symname">…</span><span class="caret">▼</span></button><span class="bl" id="c1-list"></span><span class="gauge" id="c1-gauge" title="The signal: how many of its 10 conditions agree - needle left SHORT, right LONG; glows at 9/10 (the blink), gold at 10/10 (the star)"></span><span class="note" id="c1-note"></span><span class="spacer"></span><button type="button" class="maxb" id="c1-shot" title="Screenshot of this chart (JPEG)"><svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3 6.5h3l1.5-2h5l1.5 2h3v9H3z"/><circle cx="10" cy="11" r="3"/></svg></button><button type="button" class="maxb" id="c1-rec" title="Record a video note of this chart (with your voice)"><i class="kit-dot" style="width:9px;height:9px;border-radius:50%;background:#f0555f;display:block"></i></button><button type="button" class="maxb" id="c1-max" aria-pressed="false" title="This chart alone, full width">⤢</button></div>
+    <div class="strip" id="c1-strip"><span class="sl" id="c1-sl"></span><span class="wk" id="c1-wk" hidden></span><span class="tstats" id="c1-stats"></span></div>
+    <div class="lplan" id="c1-plan" hidden></div>
+    <div class="stack">
+      <div class="pane main" id="c1-main"><div class="tag" id="c1-tm"></div></div>
+      <div class="pane" id="c1-pa"><div class="tag mix" id="c1-ta"></div></div>
+      <div class="pane" id="c1-pp"><div class="tag mix" id="c1-tp"></div></div>
+      <div class="pane" id="c1-pb"><div class="tag mix" id="c1-tb"></div></div>
+      <div class="pane" id="c1-pw"><div class="tag mix" id="c1-tw"></div></div>
+    </div>
+  </section>
+  <div class="split" id="split" title="Drag to resize the charts · double-click: 50/50"><button type="button" id="split50" title="Both charts the same width">50/50</button></div>
+  <section class="col" id="c2">
+    <div class="chead" id="c2-head"><button type="button" class="sym" id="c2-sym" title="Pick the symbol: a CME future, a Hyperliquid market, or a basket"><span class="sn" id="c2-symname">…</span><span class="caret">▼</span></button><span class="bl" id="c2-list"></span><span class="gauge" id="c2-gauge" title="The signal: how many of its 10 conditions agree - needle left SHORT, right LONG; glows at 9/10 (the blink), gold at 10/10 (the star)"></span><span class="note" id="c2-note"></span><span class="spacer"></span><button type="button" class="maxb" id="c2-shot" title="Screenshot of this chart (JPEG)"><svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3 6.5h3l1.5-2h5l1.5 2h3v9H3z"/><circle cx="10" cy="11" r="3"/></svg></button><button type="button" class="maxb" id="c2-rec" title="Record a video note of this chart (with your voice)"><i class="kit-dot" style="width:9px;height:9px;border-radius:50%;background:#f0555f;display:block"></i></button><button type="button" class="maxb" id="c2-max" aria-pressed="false" title="This chart alone, full width">⤢</button></div>
+    <div class="strip" id="c2-strip"><span class="sl" id="c2-sl"></span><span class="wk" id="c2-wk" hidden></span><span class="tstats" id="c2-stats"></span></div>
+    <div class="lplan" id="c2-plan" hidden></div>
+    <div class="stack">
+      <div class="pane main" id="c2-main"><div class="tag" id="c2-tm"></div></div>
+      <div class="pane" id="c2-pa"><div class="tag mix" id="c2-ta"></div></div>
+      <div class="pane" id="c2-pp"><div class="tag mix" id="c2-tp"></div></div>
+      <div class="pane" id="c2-pb"><div class="tag mix" id="c2-tb"></div></div>
+      <div class="pane" id="c2-pw"><div class="tag mix" id="c2-tw"></div></div>
+    </div>
+  </section>
+</main>
+<div class="pick-pop" id="pickPop" role="dialog" aria-labelledby="pickTitle" hidden>
+  <h3 id="pickTitle">Pick a symbol</h3>
+  <div class="lbl2">CME futures</div>
+  <div class="pick-cme" id="pickCme"></div>
+  <div class="lbl2">Hyperliquid · tick one for the market alone, several for an equal-weight basket</div>
+  <div class="pick-pre" id="pickPresets"></div>
+  <input class="pick-q" id="pickQ" type="search" placeholder="Search Hyperliquid markets (NVDA, BTC, GOLD…)" autocomplete="off">
+  <div class="pick-list" id="pickList"></div>
+  <div class="pick-act"><span class="msg" id="pickMsg"></span><button type="button" id="pickCancel">Cancel</button><button type="button" class="go" id="pickGo">Apply</button></div>
+</div>
+<div id="loading"><img src="brand/iq_emblem.svg" alt=""><div id="loading-text">Loading…</div><a href="https://www.tradingview.com/" target="_blank" rel="noopener" style="margin-top:18px;font-size:11px;color:var(--muted);text-decoration:none">Charts: TradingView Lightweight Charts™</a></div>
+</body>
+</html>

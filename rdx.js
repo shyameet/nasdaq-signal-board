@@ -1065,10 +1065,12 @@ setInterval(() => { if (H.ws && H.ws.readyState === WebSocket.OPEN) H.ws.send('{
 
 // ---- a slot: its source, loaded and drawn (throttled to ~3 a second, board rule 02/12/2026) ---------------------------------------
 const calm = (fn, ms) => { let due = 0, timer = 0; return () => { if (timer) return; const w = Math.max(0, due - Date.now()); timer = setTimeout(() => { timer = 0; due = Date.now() + ms; fn(); }, w); }; };
-const SLOT_KEY = k => `nsb.rdx.slot.${k}`;
+const LPM = window.RDX_MODE === 'liveplan';   // the Live Plan page (owner 05/12/2026: "build the page")
+const SLOT_KEY = k => `${LPM ? 'nsb.lp' : 'nsb.rdx'}.slot.${k}`;
 const specName = s => s.k === 'cme' ? s.s : s.c.length === 1 ? tk(s.c[0]) : `Basket · ${s.c.length}`;
 Object.assign(Column.prototype, {
   async setSpec(spec, save = true) {
+    if (LPM && this.key === 'c2') { this.spec = spec; return; }
     this.spec = spec; this.R = null; this.drawnN = 0; this.minute = 0; this.data = null; this.ver = (this.ver || 0) + 1;
     const v = this.ver;
     if (save) try { localStorage.setItem(SLOT_KEY(this.key), JSON.stringify(spec)); } catch (e) {}
@@ -1101,6 +1103,7 @@ Object.assign(Column.prototype, {
 });
 const ticks = new WeakMap();
 Column.prototype.tick = function () {
+  if (LPM && this.key === 'c2') return;   // the Live Plan page draws one chart
   if (!ticks.has(this)) ticks.set(this, calm(() => {
     const S = this.build(); if (!S || S.t.length <= S.n1) return;
     const R = compute(S), lastT = R.t[R.N - 1];
@@ -1141,8 +1144,27 @@ Column.prototype.plan = function () {
     <div><h4>Size (flat)</h4><ul><li>2026 per micro: avg $${LP.perMicro.avg.toFixed(1)} a trade, win ${Math.round(LP.perMicro.win * 100)}%</li>
       <li>worst trade -$${LP.perMicro.worst}, year's drawdown -$${LP.perMicro.dd.toLocaleString()}</li>
       <li>micros ≈ drawdown room ÷ $${LP.perMicro.dd.toLocaleString()} (e.g. $${(LP.perMicro.dd * 2).toLocaleString()} → 2)</li>
-      <li class="no">Same size every trade: sizing up quiet trades did worse</li></ul></div>`;
+      <li class="no">Same size every trade: sizing up quiet trades did worse</li></ul></div>` + (LPM ? lpExtra(R, j, cx, d) : '');
 };
+const DG = { j: null, at: 0, get() { if (!this.at) { this.at = 1; fetch('data/rdx/dayguide.json', { cache: 'no-cache' }).then(r => r.json()).then(j => { this.j = j; }).catch(() => {}); } return this.j; } };
+function lpExtra(R, j, cx, d) {
+  const d0 = NsbCme.day0(R.t[j]), T = (R.ctx ? R.ctx.trades : []).filter(x => R.t[x.i0] >= d0 && x.i0 <= j);
+  const hm = t => new Date(t).toLocaleTimeString('en-GB', { timeZone: TZS[TZ], hour: '2-digit', minute: '2-digit' });
+  let tot = 0;
+  const rows = T.map(x => { const done = x.i1 !== null && x.i1 <= j, px = done ? x.p1 : R.c[j], p = (px - x.p0) * x.side; tot += p;
+    return `<li><b class="${x.side > 0 ? 'u' : 'd'}">${x.side > 0 ? 'L' : 'S'}</b> ${hm(R.t[x.i0])} ${x.p0.toFixed(d)} → ${done ? hm(R.t[x.i1]) + ' ' + x.why : '<span style="color:#00E5FF">open</span>'} <b class="${p >= 0 ? 'u' : 'd'}">${p >= 0 ? '+' : '−'}${Math.abs(p).toFixed(d)}</b></li>`; }).join('');
+  const today = `<div><h4>Today so far · ${T.length} context trade${T.length === 1 ? '' : 's'}</h4><ul>${rows || '<li class="no">none yet</li>'}</ul>
+    ${T.length ? `<div class="v ${tot >= 0 ? 'u' : 'd'}" style="margin-top:3px">${tot >= 0 ? '+' : '−'}${Math.abs(tot).toFixed(d)} pts = ${tot >= 0 ? '+' : '−'}$${Math.abs(tot * 2).toFixed(0)} a micro</div>` : ''}</div>`;
+  const G = DG.get(), C = G && G.contracts.MNQ, k15 = Math.min(91, Math.floor(cx.since / (15 * MIN))), cur = R.c[j];
+  let nxt = '<div><h4>Next 15 / 30 / 60 minutes</h4><div class="no">loading…</div></div>';
+  if (C && C.q15 && C.q15[k15]) {
+    const w = 1.12, line = (h, n) => { const q = C.q15[k15][h]; if (!q) return ''; const m = q.all[2], a = v => (cur + (m + (v - m) * w) * cx.rr).toFixed(d);
+      return `<li>${n}: 50% ${a(q.all[1])}–${a(q.all[3])} · 80% ${a(q.all[0])}–${a(q.all[4])}</li>`; };
+    nxt = `<div><h4>Next 15 / 30 / 60 minutes · ranges, not direction</h4><ul>${line(1, '15m')}${line(2, '30m')}${line(4, '60m')}</ul>
+      <div class="no" style="margin-top:3px">Up or down ~50/50 (tested): the side comes from the stars</div></div>`;
+  }
+  return today + nxt;
+}
 // today's plan of record (Next Day page data): the MNQ line, for the Live Plan
 const ND_PLAN = { txt: null, at: 0, get() { if (Date.now() - this.at > 10 * MIN) { this.at = Date.now();
   fetch('data/rdx/nextday.json', { cache: 'no-cache' }).then(r => r.json()).then(j => { const r = j.snapshot && j.snapshot.rec && j.snapshot.rec.MNQ, c = j.contracts && j.contracts.MNQ;
@@ -1267,10 +1289,10 @@ async function start() {
   });
   await Promise.all([hlUniverse(), futIndex(), NsbLive.ready(2500)]);
   const saved = k => { try { const s = JSON.parse(localStorage.getItem(SLOT_KEY(k))); if (s && (s.k === 'cme' && CME[s.s] || s.k === 'hl' && Array.isArray(s.c) && s.c.length)) return s; } catch (e) {} return null; };
-  const s1 = saved('c1') || { k: 'cme', s: 'MNQ' }, s2 = saved('c2') || { k: 'hl', c: H.dflt.length ? H.dflt : ['xyz:NVDA'] };
+  const s1 = LPM ? { k: 'cme', s: 'MNQ' } : saved('c1') || { k: 'cme', s: 'MNQ' }, s2 = LPM ? { k: 'cme', s: 'MNQ' } : saved('c2') || { k: 'hl', c: H.dflt.length ? H.dflt : ['xyz:NVDA'] };
   NsbLive.on((kind, s) => { for (const c of Object.values(cols)) if (c.spec && c.spec.k === 'cme' && (!s || c.spec.s === s)) c.tick(); });
   let sv = ''; try { sv = localStorage.getItem('nsb.rdx.solo') || ''; } catch (e) {}
-  if (sv) solo(sv);
+  if (LPM) $('board').dataset.solo = 'c1'; else if (sv) solo(sv);
   await Promise.all([cols.c1.setSpec(s1, false), cols.c2.setSpec(s2, false)]);
   $('loading').hidden = true;
   setTimeout(() => { const a = cols.c1, r = a.R && a.main.timeScale().getVisibleLogicalRange(); if (r) cols.c2.follow(a, r); }, 600);   // both on chart 1's times once laid out
