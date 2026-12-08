@@ -1,68 +1,68 @@
 {
- "asof": "2026-12-07",
- "created": "2026-12-07T22:17:55Z",
+ "asof": "2026-12-08",
+ "created": "2026-12-08T22:18:09Z",
  "window_nights": 10,
  "rule": "enter: top 8 on 2 reviews running; leave: below 15 or not liquid; at most 2 swaps a review; 10 names, equal weight; score = 10-night sync with MNQ",
  "members": [
   {
    "tk": "ARM",
    "coin": "xyz:ARM",
-   "sync": 0.853,
-   "rank": 10
+   "sync": 0.855,
+   "rank": 11
   },
   {
    "tk": "MRVL",
    "coin": "xyz:MRVL",
-   "sync": 0.862,
-   "rank": 7
+   "sync": 0.867,
+   "rank": 5
   },
   {
    "tk": "AMD",
    "coin": "xyz:AMD",
-   "sync": 0.873,
-   "rank": 3
+   "sync": 0.87,
+   "rank": 4
   },
   {
    "tk": "AVGO",
    "coin": "xyz:AVGO",
-   "sync": 0.85,
-   "rank": 12
+   "sync": 0.841,
+   "rank": 13
   },
   {
    "tk": "INTC",
    "coin": "xyz:INTC",
-   "sync": 0.871,
-   "rank": 4
+   "sync": 0.883,
+   "rank": 1
   },
   {
    "tk": "BE",
    "coin": "xyz:BE",
-   "sync": 0.846,
-   "rank": 14
+   "sync": 0.849,
+   "rank": 12
   },
   {
    "tk": "LITE",
    "coin": "xyz:LITE",
-   "sync": 0.852,
-   "rank": 11
+   "sync": 0.857,
+   "rank": 9
   },
   {
    "tk": "RKLB",
    "coin": "xyz:RKLB",
-   "sync": 0.875,
+   "sync": 0.873,
    "rank": 2
   },
   {
    "tk": "CRWV",
    "coin": "xyz:CRWV",
    "sync": 0.857,
-   "rank": 8
+   "rank": 10
   },
   {
    "tk": "ORCL",
    "coin": "xyz:ORCL",
-   "sync": 0.876,
-   "rank": 1
+   "sync": 0.865,
+   "rank": 6
   }
  ],
  "weights": {
@@ -81,35 +81,35 @@
   {
    "tk": "NBIS",
    "coin": "xyz:NBIS",
-   "sync": 0.864,
-   "rank": 5,
+   "sync": 0.872,
+   "rank": 3,
+   "streak": 2
+  },
+  {
+   "tk": "IREN",
+   "coin": "xyz:IREN",
+   "sync": 0.863,
+   "rank": 7,
    "streak": 1
   },
   {
    "tk": "PLTR",
    "coin": "xyz:PLTR",
-   "sync": 0.864,
-   "rank": 6,
-   "streak": 6
+   "sync": 0.861,
+   "rank": 8,
+   "streak": 7
   },
   {
-   "tk": "IREN",
-   "coin": "xyz:IREN",
-   "sync": 0.854,
-   "rank": 9,
+   "tk": "NVDA",
+   "coin": "xyz:NVDA",
+   "sync": 0.837,
+   "rank": 14,
    "streak": 0
   },
   {
-   "tk": "TSLA",
-   "coin": "xyz:TSLA",
-   "sync": 0.847,
-   "rank": 13,
-   "streak": 0
-  },
-  {
-   "tk": "META",
-   "coin": "xyz:META",
-   "sync": 0.843,
+   "tk": "WDC",
+   "coin": "xyz:WDC",
+   "sync": 0.835,
    "rank": 15,
    "streak": 0
   }
