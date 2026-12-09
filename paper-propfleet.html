@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow, noarchive">
-<title>Prop maths fleets preview · Indra Quant Signal Board</title>
-<meta name="description" content="PAPER ONLY - no real money. Preview of the redesigned Prop maths fleets section: funded from day 1 or eval then funded, a month calendar, every line.">
+<title>Prop maths fleets · Indra Quant Signal Board</title>
+<meta name="description" content="PAPER ONLY - no real money. Prop maths fleets: funded from day 1 or eval then funded, a month calendar, every line.">
 <meta name="theme-color" content="#0a0d12">
 <link rel="stylesheet" href="appbar.css?v=2">
 <link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
@@ -17,31 +17,29 @@
 <link rel="stylesheet" href="paper.css?v=15">
 <link rel="stylesheet" href="propfleet.css?v=4">
 <link rel="stylesheet" href="propfleet2.css?v=1">
-<!-- owner 3/12/2026: a PREVIEW of the redesigned Prop maths fleets section ("run the funded strategies on the funded accounts ... add
+<!-- owner 3/12/2026, LIVE 9/12/2026 (owner: "update the paper section"): the redesigned Prop maths fleets section, the Paper page's "Prop maths fleets" view ("run the funded strategies on the funded accounts ... add
      all our eval passing strategies ... proper calendar and all"). paper.html and propfleet.js are unchanged: propfleet.js is loaded
      here only as the record reader (window.PropFleet; it draws nothing without the paper page's #pf-sec), propfleet2.js draws this page. -->
 <script src="propfleet.js?v=5" defer></script>
-<script src="propfleet2.js?v=1" defer></script>
-<script src="clock.js?v=1" defer></script>  <!-- live 24-hour clock + date in the top bar (owner 05/12/2026) -->
-<script src="rec.js?v=7" defer></script>  <!-- video notes: screen + voice recording (owner 05/12/2026) -->
+<script src="propfleet2.js?v=2" defer></script>
+<script src="clock.js?v=2" defer></script>  <!-- live 24-hour clock + date in the top bar (owner 05/12/2026) -->
+<script src="rec.js?v=8" defer></script>  <!-- video notes: screen + voice recording (owner 05/12/2026) -->
 </head>
 <body>
-<header class="topbar" id="bar">
+<header class="topbar" id="bar" data-clock="right">
   <a class="brand" href="replay.html" title="Indra Quant Signal Board"><img class="iq-lock" src="brand/iq_lockup.svg" alt="Indra Quant" height="24"></a>
   <nav class="tabs" aria-label="Pages"><a href="replay.html">Nasdaq</a><a href="india-replay.html">India</a><a href="commodities.html">Commodities</a><a href="perps.html" title="Stock and crypto perps">Perps</a><a href="weekend-gap.html" title="The weekend gap: US markets beside Hyperliquid, and the gold strategy">Weekend Gap</a><a href="compare.html" title="One chart or two, any market of the board">Compare</a><a href="paper.html" aria-current="page">Paper</a><a href="rdx.html" title="Your NQ RDX Confluence setup: any two charts, every indicator">RDX</a><a href="stars.html" title="Star Journal: every RDX star recorded, by order, window and week">Stars</a><a href="nextday.html" title="Next Day Plan: the next CME session's open and whole-day approach">Next Day</a><a href="dayguide.html" title="Day Guide: the day as it unfolds, every 15 minutes">Day Guide</a><a href="liveplan.html" title="Live Plan: trade or not, the bracket, the size - now">Live Plan</a></nav>
-  <span class="ttl">Prop maths fleets<small>preview</small></span>
   <span class="spacer"></span>
   <a class="devtab" href="devices.html" title="The machines and the bus">Devices</a>
 </header>
 <div class="band" role="note">PAPER ONLY - Sim, no real money</div>
 <main id="main">
   <nav class="seg mkt" aria-label="Market"><a href="paper.html" aria-current="page">US futures (Lucid)</a><a href="paper-india.html">India options</a><a href="paper-mcx.html">MCX options</a><a href="paper-forex.html">Forex props</a></nav>
-  <nav class="views seg pv-views" aria-label="Views"><a href="paper.html">Overview</a><a href="paper.html#trades">Live trades</a><a href="paper.html#plans">Plan fleets</a><a href="paper.html#botdays">Bot days</a><a href="propfleet-preview.html" aria-current="page">Prop maths fleets</a></nav>
+  <nav class="views seg pv-views" aria-label="Views"><a href="paper.html">Overview</a><a href="paper.html#trades">Live trades</a><a href="paper.html#plans">Plan fleets</a><a href="paper.html#botdays">Bot days</a><a href="paper-propfleet.html" aria-current="page">Prop maths fleets</a></nav>
 
   <section class="pv" id="pv-sec" aria-labelledby="h-pv">
     <div class="pv-head">
-      <h1 id="h-pv">Prop maths fleets - preview</h1>
-      <p class="pv-pre" role="note">Preview of the new layout - the live Paper page is unchanged</p>
+      <h1 id="h-pv">Prop maths fleets</h1>
     </div>
 
     <!-- the two records, same layout: funded from day 1 (data/propfleet/funded.json) | eval then funded (data/propfleet/fleets.json) -->

@@ -162,6 +162,7 @@
 
   // ---------------------------------------------------------------- render
   function setView(v, push) {
+    if (v === 'propfleet') { location.href = 'paper-propfleet.html'; return; }  // owner 9/12/2026: the redesigned Prop maths fleets (month calendar, funded from day 1)
     view = v === 'trades' || v === 'plans' || v === 'botdays' || v === 'propfleet' ? v : 'main';
     for (const s of document.querySelectorAll('main > section[data-view]')) s.hidden = s.dataset.view !== view;
     for (const b of document.querySelectorAll('#views button')) b.setAttribute('aria-pressed', b.dataset.view === view ? 'true' : 'false');

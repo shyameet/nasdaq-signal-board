@@ -1,4 +1,4 @@
-// Prop maths fleets - PREVIEW of the redesigned section (propfleet-preview.html only; paper.html and propfleet.js are unchanged).
+// Prop maths fleets - the redesigned section (paper-propfleet.html; LIVE 9/12/2026 as the Paper page's "Prop maths fleets" view, was the preview).
 // Owner 3/12/2026: "I told you to run the funded strategies on the funded accounts, as if we were trading the real funded accounts
 // instead of evals ... add all our eval passing strategies on those tabs as well ... redesign that section properly with proper
 // calendar and all". His answers: funded accounts from day 1 (no evaluation, no fee); eval fleets for every eval-passing strategy
@@ -327,7 +327,7 @@
     const k = mode || 'eval', R = REC[k], D = R.D, fm = k === 'funded';
     for (const b of document.querySelectorAll('#pv-rec button')) b.setAttribute('aria-pressed', String(b.dataset.rec === mode));
     $('pv-rec-f').textContent = REC.funded.D ? '' : REC.funded.at ? (REC.funded.err === 'none' ? 'waiting' : 'not read') : '';
-    const bh = D ? PF.bandHtml(D, SAMPLE && !fm).replace('paper.html#propfleet', 'propfleet-preview.html') : '';
+    const bh = D ? PF.bandHtml(D, SAMPLE && !fm).replace('paper.html#propfleet', 'paper-propfleet.html') : '';
     $('pv-band').hidden = !bh; $('pv-band').innerHTML = bh;
     $('pv-alerts').innerHTML = D ? PF.alertsHtml(D, new Date()) : '';
     const emp = $('pv-empty');
