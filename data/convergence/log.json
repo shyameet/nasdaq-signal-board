@@ -80,5 +80,15 @@
    "CRWV"
   ],
   "applies_from": "2026-12-04"
+ },
+ {
+  "night": "2026-12-09",
+  "out": [
+   "AVGO"
+  ],
+  "inn": [
+   "NBIS"
+  ],
+  "applies_from": "2026-12-10"
  }
 ]
