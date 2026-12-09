@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Weekend Gap · Indra Quant Signal Board</title>
-<meta name="description" content="The weekend gap: US futures (NinjaTrader) and the Nvidia stock beside their Hyperliquid twins, which trade all weekend - gold (with the gold strategy), silver, S&amp;P 500, Nasdaq - and the dollar index beside Hyperliquid's USDT.">
+<meta name="description" content="The weekend gap: US futures (NinjaTrader) beside their Hyperliquid twins, which trade all weekend - gold (with the gold strategy), silver, S&amp;P 500, Nasdaq - and the dollar index beside Hyperliquid's USDT.">
 <meta name="theme-color" content="#0a0d12">
 <script>
 // Gold is the full Gold view (gold.html, part of this tab): a ?m=gold link, or Gold picked last (or first visit), goes there
@@ -33,7 +33,7 @@
 <script src="draw.js?v=14"></script>
 <style>
   /* The Weekend Gap tab (owner 28/11/2026 as "New Strategy", renamed 29/11). One market at a time - Gold, Silver, S&P 500,
-     Nasdaq - each a US market (NinjaTrader's futures; for Nvidia the real stock) beside its Hyperliquid twin, which trades
+     Nasdaq - each a US market (NinjaTrader's futures) beside its Hyperliquid twin, which trades
      through the weekend. The weekend close is marked: two dotted lines from the US market's last minute before the weekend,
      its close and Hyperliquid's price at that minute, on through the Monday. Gold is the full Gold view (gold.html: the gold
      strategy, the gap pane, the daily chart). Clean on purpose (owner: "keep it clean and simple"): no indicators; the
@@ -205,7 +205,7 @@
 'use strict';
 const MIN = 60000, HOUR = 3600000, DAY = 86400000, FILL = 15 * MIN;  // a price is carried over quiet minutes for at most 15 minutes
 const { candleRows, toBar } = NdxEngine.internals;
-// the markets (owner 28/11/2026): each pair = a US market and its Hyperliquid twin; Nasdaq has two pairs. Gold = gold.html.
+// the markets (owner 28/11/2026): each pair = a US market and its Hyperliquid twin; Gold = gold.html.
 // exp: the expected-open line (owner 1/12/2026, after the test of each market's weekends); hl null: no Hyperliquid twin
 // strat (owner 3/12/2026, "the same thing as you have done for the gold"): the US chart with the 50-day side, its line and
 // the daily chart; with a trade rule (Nasdaq TG, Russell TS-B) also the day's trade: the entry (the first minute's open at
@@ -220,8 +220,7 @@ const MARKETS = [
   { id: 'sp', name: 'S&P 500', pairs: [{ dp: 2, exp: true, strat: NO_TRADE, real: { kind: 'fut', sym: 'MES', name: 'MES futures' }, hl: { coin: 'xyz:SP500', file: 'SP500', name: 'Hyperliquid SP500' } }] },
   { id: 'nasdaq', name: 'Nasdaq', pairs: [{ dp: 2, exp: true, real: { kind: 'fut', sym: 'MNQ', name: 'MNQ futures' }, hl: { coin: 'xyz:XYZ100', file: 'XYZ100', name: 'Hyperliquid XYZ100' },
                                            strat: { T: 19.75, S: 123.75, pv: 16, fee: 15.04, size: '8 MNQ', entry: k => openOf(k), at: 'opens', out: k => nyAt(k, 15, 35), name: 'The Nasdaq strategy (TG): its 50-day line and the day\'s trade',
-                                                    tip: `Nasdaq strategy (TG): ${SIDE_RULE} 8 MNQ from the first trade at 18:00 New York (none by 18:15: no trade), target 19.75 points, stop at most 123.75 points (the funded bot fits it to the account's room), out 15:35 New York.` } },
-                                         { dp: 2, real: { kind: 'stock', sym: 'NVDA', name: 'Nvidia stock' }, hl: { coin: 'xyz:NVDA', file: 'NVDA', name: 'Hyperliquid NVDA' } }] },
+                                                    tip: `Nasdaq strategy (TG): ${SIDE_RULE} 8 MNQ from the first trade at 18:00 New York (none by 18:15: no trade), target 19.75 points, stop at most 123.75 points (the funded bot fits it to the account's room), out 15:35 New York.` } }] },  // owner 9/12/2026: the Nvidia stock pair removed from the Nasdaq tab
   // owner 29/11/2026: one pair on two charts (split: the index on top, USDT below; their prices are not alike); 1/12 the %
   // pane under USDT. Hyperliquid has served USDT0/USDC minutes from 19 Nov 2026 (no file is asked for before that).
   { id: 'dollar', name: 'Dollar', split: true, pct: true, pairs: [{ dp: 3, dpH: 5, pct: true, smooth: 30, strat: NO_TRADE, real: { kind: 'index', sym: 'DXY', name: 'Dollar index (DXY)' }, hl: { coin: '@166', file: 'USDT0', name: 'Hyperliquid USDT0/USDC', from: '2026-11-19' } }] },
