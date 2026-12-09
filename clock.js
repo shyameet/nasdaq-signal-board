@@ -16,7 +16,12 @@ const css = `
   .nclk b { font: 700 15px "IBM Plex Mono", ui-monospace, monospace; color: var(--text, #e8eef6); letter-spacing: .02em; }
   .nclk small { font-size: 10px; color: var(--muted, #8d99ab); font-weight: 600; }
   .nclk .co { font: 11px "IBM Plex Mono", ui-monospace, monospace; color: var(--faint, #5c6879); margin-left: 2px; }
-  @media (max-width: 1100px) { .nclk .co, .nclk .cd { display: none; } }`;
+  @media (max-width: 1100px) { .nclk .co, .nclk .cd { display: none; } }
+  .topbar[data-clock="right"] .nclk { border-left: 0; padding-left: 0; }
+  .topbar[data-clock="right"] .nclk .co, .topbar[data-clock="right"] .nclk .cd { display: none; }`;
+// (owner 9/12/2026, Weekend Gap: "put the timer and the NY ET or IST and the recorder button on the right side"): a top bar with
+// data-clock="right" gets the clock after its spacer (the right side), the time and its zone only; the page's own times
+// follow the switch (the 'nsb:tz' event, this page; 'storage', other tabs)
 const fmtOf = zone => new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZone: zone });
 const F = { ET: fmtOf('America/New_York'), IST: fmtOf('Asia/Kolkata') };
 const part = (f, d) => { const o = {}; for (const p of f.formatToParts(d)) o[p.type] = p.value; return { date: `${o.weekday} ${o.day} ${o.month}`, time: `${o.hour}:${o.minute}:${o.second}` }; };
@@ -33,12 +38,12 @@ function mount() {
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
   box = document.createElement('div'); box.className = 'nclk'; box.title = 'Now: the chosen clock, and the other one beside it';
   box.innerHTML = '<span class="seg2" role="group" aria-label="Clock"><button type="button" data-tz="ET">NY ET</button><button type="button" data-tz="IST">IST</button></span><span class="now"></span>';
-  box.addEventListener('click', e => { const z = e.target.dataset && e.target.dataset.tz; if (!z) return; tz = z; try { localStorage.setItem(KEY, z); } catch (x) {} paint(); });
+  box.addEventListener('click', e => { const z = e.target.dataset && e.target.dataset.tz; if (!z) return; tz = z; try { localStorage.setItem(KEY, z); } catch (x) {} paint(); window.dispatchEvent(new CustomEvent('nsb:tz', { detail: z })); });
   const sp = bar.querySelector(':scope > .spacer');
-  if (sp) sp.before(box); else bar.appendChild(box);
+  if (sp) { if (bar.dataset.clock === 'right') sp.after(box); else sp.before(box); } else bar.appendChild(box);
   paint(); setInterval(paint, 1000);
 }
 window.addEventListener('storage', e => { if (e.key === KEY && e.newValue) { tz = e.newValue === 'IST' ? 'IST' : 'ET'; paint(); } });
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
-window.NsbClock = { paint };
+window.NsbClock = { paint, tz: () => tz };
 })();

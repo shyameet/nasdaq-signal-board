@@ -277,8 +277,9 @@ function mount() {
   box = document.createElement('div'); box.className = 'nrec';
   box.innerHTML = '<button type="button"></button><span class="t"></span><span class="m"></span>';
   box.querySelector('button').addEventListener('click', () => (rec ? stop() : pop && !pop.hidden ? closePicker() : picker()));
-  const sp = bar.querySelector(':scope > .spacer');
-  if (sp) sp.before(box); else bar.appendChild(box);
+  const sp = bar.querySelector(':scope > .spacer'), ck = bar.querySelector(':scope > .nclk');
+  if (sp && bar.dataset.clock === 'right') (ck || sp).after(box);  // (owner 9/12/2026: on the right, after the clock)
+  else if (sp) sp.before(box); else bar.appendChild(box);
   ui('off');
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
