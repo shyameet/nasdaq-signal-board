@@ -1,115 +1,115 @@
 {
- "asof": "2026-12-09",
- "created": "2026-12-09T22:17:56Z",
+ "asof": "2026-12-10",
+ "created": "2026-12-10T22:18:26Z",
  "window_nights": 10,
  "rule": "enter: top 8 on 2 reviews running; leave: below 15 or not liquid; at most 2 swaps a review; 10 names, equal weight; score = 10-night sync with MNQ",
  "members": [
   {
    "tk": "ARM",
    "coin": "xyz:ARM",
-   "sync": 0.854,
-   "rank": 10
+   "sync": 0.851,
+   "rank": 7
   },
   {
    "tk": "MRVL",
    "coin": "xyz:MRVL",
-   "sync": 0.858,
-   "rank": 6
+   "sync": 0.85,
+   "rank": 8
   },
   {
    "tk": "AMD",
    "coin": "xyz:AMD",
-   "sync": 0.865,
-   "rank": 3
+   "sync": 0.866,
+   "rank": 2
   },
   {
    "tk": "NBIS",
    "coin": "xyz:NBIS",
-   "sync": 0.872,
-   "rank": 2
+   "sync": 0.863,
+   "rank": 4
   },
   {
    "tk": "INTC",
    "coin": "xyz:INTC",
-   "sync": 0.879,
+   "sync": 0.875,
    "rank": 1
   },
   {
    "tk": "BE",
    "coin": "xyz:BE",
-   "sync": 0.841,
-   "rank": 13
+   "sync": 0.846,
+   "rank": 10
   },
   {
    "tk": "LITE",
    "coin": "xyz:LITE",
-   "sync": 0.85,
+   "sync": 0.842,
    "rank": 11
   },
   {
    "tk": "RKLB",
    "coin": "xyz:RKLB",
-   "sync": 0.858,
-   "rank": 5
+   "sync": 0.853,
+   "rank": 6
   },
   {
    "tk": "CRWV",
    "coin": "xyz:CRWV",
-   "sync": 0.855,
-   "rank": 8
+   "sync": 0.841,
+   "rank": 13
   },
   {
    "tk": "ORCL",
    "coin": "xyz:ORCL",
-   "sync": 0.855,
-   "rank": 7
+   "sync": 0.849,
+   "rank": 9
   }
  ],
  "weights": {
-  "ARM": 0.00321,
-  "MRVL": 0.00618,
-  "AMD": 0.03283,
-  "NBIS": 0.00106,
-  "INTC": 0.01396,
+  "ARM": 0.00335,
+  "MRVL": 0.00644,
+  "AMD": 0.03411,
+  "NBIS": 0.00114,
+  "INTC": 0.01443,
   "BE": 0.0,
-  "LITE": 0.0024,
-  "RKLB": 0.00164,
-  "CRWV": 0.00099,
+  "LITE": 0.00249,
+  "RKLB": 0.00166,
+  "CRWV": 0.00103,
   "ORCL": 0.0
  },
  "challengers": [
   {
    "tk": "IREN",
    "coin": "xyz:IREN",
-   "sync": 0.862,
-   "rank": 4,
-   "streak": 2
+   "sync": 0.863,
+   "rank": 3,
+   "streak": 3
   },
   {
    "tk": "PLTR",
    "coin": "xyz:PLTR",
-   "sync": 0.855,
-   "rank": 9,
-   "streak": 0
-  },
-  {
-   "tk": "AAOI",
-   "coin": "xyz:AAOI",
-   "sync": 0.843,
-   "rank": 12,
-   "streak": 0
+   "sync": 0.859,
+   "rank": 5,
+   "streak": 1
   },
   {
    "tk": "DELL",
    "coin": "xyz:DELL",
-   "sync": 0.84,
-   "rank": 14,
+   "sync": 0.842,
+   "rank": 12,
    "streak": 0
   },
   {
    "tk": "NVDA",
    "coin": "xyz:NVDA",
-   "sync": 0.835,
+   "sync": 0.828,
+   "rank": 14,
+   "streak": 0
+  },
+  {
+   "tk": "WDC",
+   "coin": "xyz:WDC",
+   "sync": 0.824,
    "rank": 15,
    "streak": 0
   }
@@ -214,6 +214,7 @@
   "QCOM",
   "ASML",
   "CRWD",
+  "AAOI",
   "NET"
  ],
  "note": "Written by review_daily.py (rdx-quant-lab Backtest/mnq_pull/signalboard). Applies from the next 18:00 ET open."
