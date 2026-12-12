@@ -747,7 +747,7 @@ class Column {
     put(this.goS, line(R.pGo));
     [2, 1, 0].forEach((k, q) => put(this.aS[q], line(R.pA[k], j => R.sk[j] === 1 ? P.u[k] : R.sk[j] === -1 ? P.d[k] : P.ns)));
     put(this.ncS, line(R.pNc));
-    if (R.pcl) for (const k of FKEYS) { const a = R.pcl[k], up = CFG.force.up[k], dn = CFG.force.dn[k]; if (a) put(this.pcS[k], line(a, j => a[j] >= 0 ? up : dn)); else if (full) this.pcS[k].setData([]); }
+    if (R.pcl) for (const k of FKEYS) { const a = R.pcl[k], up = CFG.force.up[k], dn = CFG.force.dn[k]; const sr = this.pcS[k], f0 = line(a || [], j => a[j] >= 0 ? up : dn), sig = a ? R.t[0] + ':' + R.N + ':' + (a.findIndex(ok)) : ''; if (!a) { if (sr._sig) { sr.setData([]); sr._sig = ''; } } else if (full || sr._sig !== sig) { const d = new Array(R.N); for (let j = 0; j < R.N; j++) d[j] = f0(j); sr.setData(d); sr._sig = sig; } else put(sr, f0); }
     P.extra.forEach((x, k) => { const a = R.pX[k]; if (a) put(this.xS[k], line(a, j => a[j] >= 0 ? x.up : x.dn)); else if (full) this.xS[k].setData([]); });
     if (R.force) for (const k of FKEYS) { const a = R.force[k], up = CFG.force.up[k], dn = CFG.force.dn[k]; if (a) put(this.fS[k], line(a, j => a[j] >= 0 ? up : dn)); else if (full) this.fS[k].setData([]); }
     // the waves' cross marks (his Waves script's "Dot every cross", and where the fast wave crosses the slow one on a timeframe)

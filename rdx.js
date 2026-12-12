@@ -976,7 +976,7 @@ class Column {
     PL.B.forEach((x, k) => put(this.mB[k], line(R.macd[x.tf], j => R.macd[x.tf][j] >= 0 ? x.up : x.dn)));
     PL.W.forEach((x, k) => put(this.wv[k], line(R.wave[x.tf], j => R.wave[x.tf][j] > 0 ? x.up : x.dn)));
     put(this.ncS, line(R.nc, j => R.ncCol[j]));
-    if (this.pcS && R.pcl) for (const k of FKEYS) { const a = R.pcl[k], up = FCFG.up[k], dn = FCFG.dn[k]; if (a) put(this.pcS[k], line(a, j => a[j] >= 0 ? up : dn)); else if (full) this.pcS[k].setData([]); }
+    if (this.pcS && R.pcl) for (const k of FKEYS) { const a = R.pcl[k], up = FCFG.up[k], dn = FCFG.dn[k]; const sr = this.pcS[k], f0 = line(a || [], j => a[j] >= 0 ? up : dn), sig = a ? R.t[0] + ':' + R.N + ':' + (a.findIndex(ok)) : ''; if (!a) { if (sr._sig) { sr.setData([]); sr._sig = ''; } } else if (full || sr._sig !== sig) { const d = new Array(R.N); for (let j = 0; j < R.N; j++) d[j] = f0(j); sr.setData(d); sr._sig = sig; } else put(sr, f0); }
     PBR.slots.forEach((s, k) => { const { v, p } = R.slot[s.tf]; put(this.slS[k], line(v, j => v[j] >= (ok(p[j]) ? p[j] : v[j]) ? s.up : s.dn)); });
     this.drawnN = R.N; this.drawnT0 = R.t[0];
     if (this.stars.requestUpdate) this.stars.requestUpdate();
