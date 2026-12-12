@@ -136,7 +136,7 @@ const DEF = {
   // (12/12/2026: "plot the force index for leads neuts and mnq / xyz in a single pane / i should be able to select and deselect which ones
   // i want to show in the pane / just one line for each group"): every line = the mean sign of its MACDs x 100; a group = its members' mean
   // no thresholds: the 0 line only; each line its own colour PAIR, the member shown by its side of 0 (owner 12/12/2026)
-  clean1: false, clean2: false, clean3: false,
+  clean1: false, clean2: false, clean3: false, clean4: false,
   // the MNQ trend + entries (owner 12/12/2026): "if both pbr and force and their 3 groups are above 0 - then its a long bias / trade is the
   // 1m macd 0 cross / mirror for short ... mark these trend price pane tints and the 1m macd entries and a stop of 50pts and tp of 15pts on
   // 1 mini". On the MNQ chart only; states and entries at candle closes; flat 15:35 ET, no entries 15:30-18:00 ET
@@ -145,7 +145,8 @@ const DEF = {
     // all six lines sync on the OPPOSITE side to the last sync (every line has crossed 0); a re-sync the same way is the same trend
     plan: 'B',   // B (owner 12/12/2026): "when both force and pbr become in sync and then one enters into a trade using 2 micros - tp of
     // 200 and sl of 600" = in at the close of the minute the tint starts, 2 MNQ, +$200 / -$600 on the position (50 / 150 pts)
-    bQty: 2, bPv: 2, bFee: 1.90, bTp: 200, bSl: 600, per: 2, on: true, marks: true,   // per: only the first N trades of each new trend (owner 12/12/2026: "only focus on the first two trades"; 0 = every one)
+    bQty: 4, bPv: 2, bFee: 1.90, bTp: 240, bSl: 800,   // owner 12/12/2026: "make it 4 micros and points target of 30 pts and sl of 100 pts" ($240 / $800)
+    per: 2, on: true, marks: true,   // per: only the first N trades of each new trend (owner 12/12/2026: "only focus on the first two trades"; 0 = every one)
     up: '#089981', dn: '#f23645', alpha: 0.13, tp: 15, sl: 50, pv: 20, fee: 5, slip: 1 },
   force: { on: true, tfs: [1, 5, 7, 9], look: 15, w: 3, w3: false,   // width 3 (owner 12/12/2026: "increase the weight of the force line by 1")
     show: { S: true, N: true, L: false, MNQ: true, XYZ: true },
@@ -165,6 +166,7 @@ const saveCfg = () => { try { localStorage.setItem(CFG_KEY, JSON.stringify(CFG))
 // later"): a page saved before then drops them too
 // once (12/12/2026): the PBR pane shows just the % change lines
 if (!CFG.clean2) { CFG.pbr.showA = [false, false, false]; CFG.pbr.showNc = false; CFG.pbr.extra.forEach(x => { x.on = false; }); CFG.clean2 = true; saveCfg(); }
+if (!CFG.clean4) { Object.assign(CFG.bias, { bQty: 4, bTp: 240, bSl: 800 }); CFG.clean4 = true; saveCfg(); }
 if (!CFG.clean3) { CFG.bias.plan = 'B'; CFG.bias.full = true; CFG.bias.tint = false; CFG.bias.on = true; CFG.bias.marks = true; CFG.clean3 = true; saveCfg(); }
 if (!CFG.clean1) { CFG.macdB.states = false; CFG.pbr.band = false; CFG.pbr.marks = false; CFG.pbr.offMarks = false; CFG.clean1 = true; saveCfg(); }
 if (!CFG.force.w3) { if (CFG.force.w === 2) CFG.force.w = 3; CFG.force.w3 = true; saveCfg(); }   // a page saved at the old width 2 moves to 3 once
@@ -892,7 +894,7 @@ class Column {
       chip('magic.gxOn', M.gxOn, 'Globex open', M.gxColor, px(R.gx[j])) + chip('magic.pcOn', M.pcOn, 'Prior close', M.pcColor, px(R.refP[j])) +
       (R.bias ? (() => { const Bb = CFG.bias, v = R.bias[Math.min(j, R.N - 1)], done = R.btr.filter(q => q.usd !== null), net = done.reduce((a, q) => a + q.usd, 0), w = done.filter(q => q.usd > 0).length, lv = R.btr.find(q => q.live), cl = v > 0 ? Bb.up : v < 0 ? Bb.dn : '#787b86';
         return chip('bias.tint', Bb.tint, 'sync tint', cl, `<b style="color:${cl}">${v > 0 ? 'LONG' : v < 0 ? 'SHORT' : '–'}</b>`) +
-          `<span>full flips <b class="t-v">${R.bflip ? R.bflip.reduce((a, v) => a + v, 0) : 0}</b></span>` + chip('bias.marks', Bb.marks, Bb.plan === 'B' ? `${Bb.full ? 'full-flip trades' : 'in at sync'} (${Bb.bQty} MNQ, +$${Bb.bTp} / −$${Bb.bSl})` : `1m MACD trades${Bb.per ? `, first ${Bb.per} a trend` : ''} (TP ${Bb.tp} / SL ${Bb.sl} pts, 1 NQ)`, '#d1d4dc', `<b class="t-v">${done.length} · ${w} won · <span style="color:${net >= 0 ? '#3FBF7F' : '#E8604C'}">${net >= 0 ? '+' : '−'}$${Math.abs(Math.round(net)).toLocaleString('en-US')}</span>${lv ? ` · open ${lv.d > 0 ? 'L' : 'S'} ${lv.pts >= 0 ? '+' : ''}${lv.pts.toFixed(2)} pts` : ''}</b>`); })() : '') +
+          `<span>full flips <b class="t-v">${R.bflip ? R.bflip.reduce((a, v) => a + v, 0) : 0}</b></span>` + chip('bias.marks', Bb.marks, Bb.plan === 'B' ? `${Bb.full ? 'full-flip trades' : 'in at sync'} (${Bb.bQty} MNQ, TP ${+(Bb.bTp / (Bb.bPv * Bb.bQty)).toFixed(2)} / SL ${+(Bb.bSl / (Bb.bPv * Bb.bQty)).toFixed(2)} pts = +$${Bb.bTp} / −$${Bb.bSl})` : `1m MACD trades${Bb.per ? `, first ${Bb.per} a trend` : ''} (TP ${Bb.tp} / SL ${Bb.sl} pts, 1 NQ)`, '#d1d4dc', `<b class="t-v">${done.length} · ${w} won · <span style="color:${net >= 0 ? '#3FBF7F' : '#E8604C'}">${net >= 0 ? '+' : '−'}$${Math.abs(Math.round(net)).toLocaleString('en-US')}</span>${lv ? ` · open ${lv.d > 0 ? 'L' : 'S'} ${lv.pts >= 0 ? '+' : ''}${lv.pts.toFixed(2)} pts` : ''}</b>`); })() : '') +
       (B.states ? `<span>Set 1 <b style="color:${R.set1[j] ? B.tier[R.set1[j]] : '#787b86'}">${TIER_NAME[R.set1[j]]}</b></span><span>Set 2 <b style="color:${R.set2[j] ? B.tier[R.set2[j]] : '#787b86'}">${TIER_NAME[R.set2[j]]}</b></span>` : ''));
     const macTag = (Q, base) => `<span class="tn">MACD</span>` + Q.lines.map((x, k) => { const m = R.macd[x.tf][j]; return chip(`${base}.lines.${k}.on`, x.on, tfName(x.tf), x.up, val(m, m >= 0 ? x.up : x.dn, dg)); }).join('') +
       chip(`${base}.sig`, Q.sig, 'signals', '#8d99ab', '');
