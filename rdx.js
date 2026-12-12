@@ -1079,7 +1079,11 @@ class Column {
     else { const fm = full || wasBars, putM = (series, fn) => { if (fm) { const d = new Array(R.N); for (let j = 0; j < R.N; j++) d[j] = fn(j); series.setData(d); } else for (let j = from; j < R.N; j++) series.update(fn(j)); };
       putM(this.candles, j => ({ time: T(j), open: R.o[j], high: R.h[j], low: R.l[j], close: R.c[j] }));
       putM(this.ma1, line(R.ma1, j => R.ma1c[j])); putM(this.ma2, line(R.ma2, j => R.ma2c[j])); putM(this.mid, line(R.mid, j => R.midc[j])); }
-    if (this.fS && R.force) for (const k of FKEYS) { const a = R.force[k], up = FCFG.up[k], dn = FCFG.dn[k]; if (a) put(this.fS[k], line(a, j => a[j] >= 0 ? up : dn)); else if (full) this.fS[k].setData([]); }
+    // a line whose data arrived after the chart's first full draw is drawn in full, not just its newest point
+    if (this.fS && R.force) for (const k of FKEYS) { const a = R.force[k], up = FCFG.up[k], dn = FCFG.dn[k], sr = this.fS[k], sig = a ? R.t[0] + ':' + R.N + ':' + a.findIndex(v => v === v) : '';
+      if (!a) { if (full || sr._sig) { sr.setData([]); sr._sig = ''; } }
+      else if (full || sr._sig !== sig) { const f0 = line(a, j => a[j] >= 0 ? up : dn), d = new Array(R.N); for (let j = 0; j < R.N; j++) d[j] = f0(j); sr.setData(d); sr._sig = sig; }
+      else put(sr, line(a, j => a[j] >= 0 ? up : dn)); }
     const zero = j => ({ time: T(j), value: 0 });
     for (const z of this.zeros) put(z, zero);
     PL.A.forEach((x, k) => put(this.mA[k], line(R.macd[x.tf], j => R.macd[x.tf][j] >= 0 ? x.up : x.dn)));
