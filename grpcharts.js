@@ -440,7 +440,7 @@ function biasTrades(R, nClosed) {
       if (x) { open.xj = x.j !== undefined ? x.j : j; open.xpx = x.px; open.why = x.why; open.pts = (x.px - open.px) * d;
         open.usd = open.pts * B.pv - B.fee - (x.why === 'target' ? 1 : 2) * B.slip * tick * B.pv; tr.push(open); open = null; continue; } }
     if (!open && bias[j] && (!B.per || cnt < B.per) && !(em >= 15 * 60 + 30 && em < 18 * 60) && !newDay && (isB ? bias[j] !== bias[j - 1] : m[j - 1] * bias[j] <= 0 && m[j] * bias[j] > 0))
-      { open = { j, d: bias[j], px: R.c[j], k: ++cnt }; }
+      { open = { j, d: bias[j], px: R.c[j], k: ++cnt, tp: R.c[j] + bias[j] * B.tp, sl: R.c[j] - bias[j] * B.sl }; }
   }
   if (open) { open.pts = (R.c[R.N - 1] - open.px) * open.d; open.usd = null; open.live = true; tr.push(open); }
   R.bias = bias; R.btr = tr;
@@ -562,6 +562,33 @@ class Tags {
   }
 }
 // the waves' cross marks drawn over the pane (no effect on its scale): dots at a wave's 0 cross, triangles where the fast wave crosses 21/47
+// each bias trade as a position box: entry to target (green), entry to stop (red), from the entry to the exit, with its result
+class PosBoxes {
+  constructor(col) { this.col = col; this.boxes = []; this.views = [{ zOrder: () => 'normal', renderer: () => ({ draw: t => this.render(t) }) }]; }
+  attached({ requestUpdate }) { this.requestUpdate = requestUpdate; }
+  detached() { this.requestUpdate = null; }
+  paneViews() { return this.views; }
+  idx(j) { const c = this.col; if (!c.bars) return j; const B = c.bars; let lo = 0, hi = B.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (B[m].j >= j) hi = m; else lo = m + 1; } return lo; }
+  updateAllViews() {
+    const c = this.col, R = c.R, out = []; this.boxes = out; if (!R || !R.btr || !CFG.bias.on || !CFG.bias.marks) return;
+    const ts = c.main.timeScale(), y = v => c.candles.priceToCoordinate(v);
+    for (const q of R.btr) { const a = ts.logicalToCoordinate(this.idx(q.j)), b = ts.logicalToCoordinate(this.idx(q.xj !== undefined ? q.xj : R.N - 1));
+      const ye = y(q.px), yt = y(q.tp), ys = y(q.sl); if (a === null || b === null || ye === null || yt === null || ys === null) continue; out.push([a, Math.max(b, a + 4), ye, yt, ys, q]); }
+  }
+  render(target) {
+    target.useMediaCoordinateSpace(({ context: g }) => {
+      g.font = '600 10px "IBM Plex Mono", monospace'; g.textBaseline = 'middle';
+      for (const [a, b, ye, yt, ys, q] of this.boxes) {
+        g.fillStyle = 'rgba(8,153,129,.22)'; g.fillRect(a, Math.min(ye, yt), b - a, Math.abs(yt - ye));
+        g.fillStyle = 'rgba(242,54,69,.20)'; g.fillRect(a, Math.min(ye, ys), b - a, Math.abs(ys - ye));
+        g.strokeStyle = '#d1d4dc'; g.lineWidth = 1; g.beginPath(); g.moveTo(a, ye); g.lineTo(b, ye); g.stroke();
+        if (q.xpx !== undefined) { const yx = this.col.candles.priceToCoordinate(q.xpx); if (yx !== null) { g.strokeStyle = q.usd > 0 ? '#3FBF7F' : '#E8604C'; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(a, ye); g.lineTo(b, yx); g.stroke(); g.setLineDash([]); } }
+        const txt = q.usd === null ? `${q.d > 0 ? 'LONG' : 'SHORT'} open ${q.pts >= 0 ? '+' : ''}${q.pts.toFixed(2)} pts` : `${q.d > 0 ? 'LONG' : 'SHORT'} ${q.usd > 0 ? '+' : '−'}$${Math.abs(Math.round(q.usd)).toLocaleString('en-US')} ${q.why}`;
+        g.fillStyle = q.usd === null ? '#d1d4dc' : q.usd > 0 ? '#3FBF7F' : '#E8604C'; g.fillText(txt, a + 3, (q.d > 0 ? Math.min(ye, ys) : Math.max(ye, ys)) + (q.d > 0 ? -8 : 8) * -1);
+      }
+    });
+  }
+}
 class WaveMarks {
   constructor(col) { this.col = col; this.pts = []; this.views = [{ zOrder: () => 'top', renderer: () => ({ draw: t => this.render(t) }) }]; }
   attached({ requestUpdate }) { this.requestUpdate = requestUpdate; }
@@ -610,6 +637,7 @@ class Column {
     this.candles.attachPrimitive(this.ribB); this.candles.attachPrimitive(this.ribT);
     this.candles.attachPrimitive(new DayLines(() => this.main, () => this.dayBars(), 30, 'cme'));
     this.gxl = new OpenLines(this); this.candles.attachPrimitive(this.gxl);
+    this.pbox = new PosBoxes(this); this.candles.attachPrimitive(this.pbox);
     const fmt = { type: 'price', precision: 4, minMove: 0.0001 };
     // pane 1: MACD 2m / 1m (in TrendTrades' place)
     this.pA = mk('pa', false, false); this.zA = pl(this.pA, MACD_ZERO, 1, { priceFormat: fmt });
@@ -772,7 +800,7 @@ class Column {
         else if (P.offMarks && a === 0 && b !== 0) { mk.push({ time: tm, position: 'aboveBar', shape: 'circle', color: '#8d99ab', size: 0.5 }); seen.add(tm); } }
       if (CFG.bias.on && CFG.bias.marks && R.btr) for (const q of R.btr) { const u = q.d > 0;
         mk.push({ time: this.mSec(q.j), position: u ? 'belowBar' : 'aboveBar', shape: u ? 'arrowUp' : 'arrowDown', color: u ? CFG.bias.up : CFG.bias.dn, size: 1.4, text: (u ? 'L' : 'S') + (q.k || '') });
-        if (q.xj !== undefined) { const w = q.usd > 0; mk.push({ time: this.mSec(q.xj), position: u ? 'aboveBar' : 'belowBar', shape: 'circle', color: w ? '#3FBF7F' : '#E8604C', size: 0.8,
+        if (false && q.xj !== undefined) { const w = q.usd > 0; mk.push({ time: this.mSec(q.xj), position: u ? 'aboveBar' : 'belowBar', shape: 'circle', color: w ? '#3FBF7F' : '#E8604C', size: 0.8,
           text: (w ? '+' : '−') + '$' + Math.abs(Math.round(q.usd)).toLocaleString('en-US') + (q.why === '15:35 flat' ? ' flat' : '') }); } }
       mk.sort((x, y) => x.time - y.time); this.candles.setMarkers(mk); }
     const zero = j => ({ time: T(j), value: 0 });
@@ -801,7 +829,7 @@ class Column {
           if (d0 * d1 < 0) out.push({ j, v: a[j], k: d1 > 0 ? 'up' : 'dn', color: d1 > 0 ? p.up : p.dn, text: tfName(W.tfs[k]) }); } } }));
       this.wMarks = out; }
     this.drawnN = R.N; this.drawnT0 = R.t[0];
-    for (const p of [this.btint, this.bg, this.ribB, this.ribT, this.gxl, this.ptint, this.tags, this.wmk]) if (p.requestUpdate) p.requestUpdate();
+    for (const p of [this.pbox, this.btint, this.bg, this.ribB, this.ribT, this.gxl, this.ptint, this.tags, this.wmk]) if (p.requestUpdate) p.requestUpdate();
     if (this.level) this.level();
     NsbDraw.redraw();
     if (first || (full && !touched)) requestAnimationFrame(() => requestAnimationFrame(() => {
