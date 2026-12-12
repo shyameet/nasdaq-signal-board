@@ -576,15 +576,29 @@ class PosBoxes {
       const ye = y(q.px), yt = y(q.tp), ys = y(q.sl); if (a === null || b === null || ye === null || yt === null || ys === null) continue; out.push([a, Math.max(b, a + 4), ye, yt, ys, q]); }
   }
   render(target) {
+    // owner 12/12/2026: "put the markings more clearly - draw some lines too": solid entry / target / stop lines with their prices,
+    // a box edge, the path to the exit and an exit mark, the result in a label
     target.useMediaCoordinateSpace(({ context: g }) => {
-      g.font = '600 10px "IBM Plex Mono", monospace'; g.textBaseline = 'middle';
+      const dig = this.col.dig, f = v => v.toFixed(dig), money = v => (v >= 0 ? '+' : '−') + '$' + Math.abs(Math.round(v)).toLocaleString('en-US');
+      const B = CFG.bias, isB = B.plan === 'B', mult = isB ? B.bPv * B.bQty : B.pv;
+      const tag = (x, y, text, bg, fg) => { g.font = '600 11px "IBM Plex Mono", monospace'; const w = g.measureText(text).width + 8; g.fillStyle = bg; g.fillRect(x, y - 8, w, 16); g.fillStyle = fg; g.textBaseline = 'middle'; g.fillText(text, x + 4, y); return w; };
+      const hline = (a, b, y, col, w, dash) => { g.strokeStyle = col; g.lineWidth = w; g.setLineDash(dash || []); g.beginPath(); g.moveTo(a, y); g.lineTo(b, y); g.stroke(); g.setLineDash([]); };
       for (const [a, b, ye, yt, ys, q] of this.boxes) {
-        g.fillStyle = 'rgba(8,153,129,.22)'; g.fillRect(a, Math.min(ye, yt), b - a, Math.abs(yt - ye));
-        g.fillStyle = 'rgba(242,54,69,.20)'; g.fillRect(a, Math.min(ye, ys), b - a, Math.abs(ys - ye));
-        g.strokeStyle = '#d1d4dc'; g.lineWidth = 1; g.beginPath(); g.moveTo(a, ye); g.lineTo(b, ye); g.stroke();
-        if (q.xpx !== undefined) { const yx = this.col.candles.priceToCoordinate(q.xpx); if (yx !== null) { g.strokeStyle = q.usd > 0 ? '#3FBF7F' : '#E8604C'; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(a, ye); g.lineTo(b, yx); g.stroke(); g.setLineDash([]); } }
-        const txt = q.usd === null ? `${q.d > 0 ? 'LONG' : 'SHORT'} open ${q.pts >= 0 ? '+' : ''}${q.pts.toFixed(2)} pts` : `${q.d > 0 ? 'LONG' : 'SHORT'} ${q.usd > 0 ? '+' : '−'}$${Math.abs(Math.round(q.usd)).toLocaleString('en-US')} ${q.why}`;
-        g.fillStyle = q.usd === null ? '#d1d4dc' : q.usd > 0 ? '#3FBF7F' : '#E8604C'; g.fillText(txt, a + 3, (q.d > 0 ? Math.min(ye, ys) : Math.max(ye, ys)) + (q.d > 0 ? -8 : 8) * -1);
+        const win = q.usd !== null && q.usd > 0, done = q.usd !== null, rc = !done ? '#d1d4dc' : win ? '#3FBF7F' : '#E8604C';
+        g.fillStyle = 'rgba(8,153,129,.28)'; g.fillRect(a, Math.min(ye, yt), b - a, Math.abs(yt - ye));
+        g.fillStyle = 'rgba(242,54,69,.24)'; g.fillRect(a, Math.min(ye, ys), b - a, Math.abs(ys - ye));
+        g.strokeStyle = 'rgba(209,212,220,.55)'; g.lineWidth = 1; g.strokeRect(a, Math.min(yt, ys), b - a, Math.abs(ys - yt));
+        hline(a, b, yt, '#089981', 2); hline(a, b, ys, '#f23645', 2); hline(a, b, ye, '#ffffff', 2);
+        g.strokeStyle = '#ffffff'; g.lineWidth = 2; g.beginPath(); g.moveTo(a, Math.min(yt, ys)); g.lineTo(a, Math.max(yt, ys)); g.stroke();   // the entry edge
+        if (q.xpx !== undefined) { const yx = this.col.candles.priceToCoordinate(q.xpx);
+          if (yx !== null) { g.strokeStyle = rc; g.lineWidth = 2; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(a, ye); g.lineTo(b, yx); g.stroke(); g.setLineDash([]);
+            g.fillStyle = rc; g.beginPath(); g.arc(b, yx, 4.5, 0, Math.PI * 2); g.fill(); g.strokeStyle = '#131722'; g.lineWidth = 1.5; g.stroke(); } }
+        const lx = a + 4;
+        tag(lx, yt + (q.d > 0 ? -10 : 10), `TP ${f(q.tp)}  ${money((q.tp - q.px) * q.d * mult)}`, 'rgba(8,153,129,.9)', '#ffffff');
+        tag(lx, ys + (q.d > 0 ? 10 : -10), `SL ${f(q.sl)}  ${money((q.sl - q.px) * q.d * mult)}`, 'rgba(242,54,69,.9)', '#ffffff');
+        const head = `${q.d > 0 ? 'LONG' : 'SHORT'} @ ${f(q.px)}`, res = !done ? `open ${q.pts >= 0 ? '+' : ''}${q.pts.toFixed(2)} pts` : `${money(q.usd)} ${q.why}`;
+        const yh = q.d > 0 ? Math.min(yt, ys) - 26 : Math.max(yt, ys) + 26;
+        const w1 = tag(lx, yh, head, 'rgba(19,23,34,.92)', '#ffffff'); tag(lx + w1 + 4, yh, res, 'rgba(19,23,34,.92)', rc);
       }
     });
   }
