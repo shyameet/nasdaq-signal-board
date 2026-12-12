@@ -432,7 +432,17 @@ function biasTrades(R, nClosed) {
     for (const k of BIASK) { const a = P[k] ? P[k][j] : NaN, f = F[k] ? F[k][j] : NaN; if (!(a > 0 && f > 0)) up = false; if (!(a < 0 && f < 0)) dn = false; }
     bias[j] = up ? 1 : dn ? -1 : 0; }
   // the trend: the side of the last sync, held through the gaps; a full flip = the first sync on the other side
-  const trend = new Int8Array(N), flip = new Uint8Array(N); { let last = 0; for (let j = 0; j < nClosed; j++) { if (bias[j] && bias[j] !== last) { if (last) flip[j] = 1; last = bias[j]; } trend[j] = last; } }
+  // a full flip (owner 12/12/2026, on 8 Dec 19:43 not being marked): a sync in which EVERY one of the six lines has been on the other
+  // side of 0 since the last synced minute (or since the start of the loaded history), so one or two lines wobbling never counts
+  const trend = new Int8Array(N), flip = new Uint8Array(N), lines = [];
+  for (const k of BIASK) { if (P[k]) lines.push(P[k]); if (F[k]) lines.push(F[k]); }
+  { let last = 0; const neg = lines.map(() => false), pos = lines.map(() => false);
+    for (let j = 0; j < nClosed; j++) {
+      lines.forEach((a, i) => { if (a[j] < 0) neg[i] = true; else if (a[j] > 0) pos[i] = true; });
+      if (bias[j] && (j === 0 || bias[j] !== bias[j - 1]) && lines.length === 6 && (bias[j] > 0 ? neg : pos).every(Boolean)) { flip[j] = 1; last = bias[j]; }
+      else if (bias[j] && !last) last = bias[j];
+      if (bias[j]) lines.forEach((a, i) => { neg[i] = a[j] < 0; pos[i] = a[j] > 0; });   // a synced minute: start counting again
+      trend[j] = last; } }
   const tr = []; let open = null, cnt = 0;
   for (let j = 1; j < nClosed; j++) {
     const em = etMinOf(R.t[j]), flatNow = em >= 15 * 60 + 35 && em < 18 * 60, newDay = NsbCme.dayNo(R.t[j]) !== NsbCme.dayNo(R.t[j - 1]);
@@ -824,7 +834,7 @@ class Column {
           text: (w ? '+' : '−') + '$' + Math.abs(Math.round(q.usd)).toLocaleString('en-US') + (q.why === '15:35 flat' ? ' flat' : '') }); } }
       if (CFG.bias.on && CFG.bias.marks && CFG.bias.full && R.bflip && R.btr) { const taken = new Set(R.btr.map(q => q.j));
         for (let j = 0; j < R.N; j++) if (R.bflip[j] && !taken.has(j)) { const u = R.bias[j] > 0;
-          mk.push({ time: this.mSec(j), position: u ? 'belowBar' : 'aboveBar', shape: u ? 'arrowUp' : 'arrowDown', color: '#8d99ab', size: 1, text: 'flip (in a trade)' }); } }
+          mk.push({ time: this.mSec(j), position: u ? 'belowBar' : 'aboveBar', shape: u ? 'arrowUp' : 'arrowDown', color: '#8d99ab', size: 1, text: (em => em >= 930 && em < 1080 ? 'flip (no entries 15:30-18:00)' : 'flip (in a trade)')(etMinOf(R.t[j])) }); } }
       mk.sort((x, y) => x.time - y.time); this.candles.setMarkers(mk); }
     const zero = j => ({ time: T(j), value: 0 });
     for (const z of this.zeros) put(z, zero);
