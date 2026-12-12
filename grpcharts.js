@@ -96,7 +96,7 @@ function chartOpts(main, showTime) {
 const DEF = {
   zero: { color: '#FFFFFF', w: 2 },
   // range / Renko candles on the price pane only (owner 12/12/2026), built from the 1-minute candles: MNQ / XYZ100 in ticks of 0.25, a group in bp
-  bars: { mnqTicks: 30, xyzTicks: 30, tick: 0.25, bp: 10, renkoSame: true, renkoTicks: 30, renkoBp: 10,
+  bars: { mnqTicks: 30, xyzTicks: 30, tick: 0.25, bp: 10, renkoSame: false, renkoTicks: 30, renkoBp: 10, renkoXyz: 30,
     tkMNQ: 2500, tkXYZ: 30, tkGrp: 50 },   // tick bars (owner 12/12/2026: "we can also have tick charts right..ticks can remain custom too"): trades per bar; MNQ = contracts (no trade count in its minutes)   // every 0 line, every pane (owner 12/12/2026: "all 0 lines should have the same white color with 2 weight")
   magic: { tf: 5, l1: 8, l2: 21, l5: 601, w: 4, len: 8,   // len 8 (owner 12/12/2026: "it should be 8 ema on the max for magic mas and not 50")
     up: '#4CAF50', upRev: '#FFEB3B', down: '#FF5252', downRev: '#FFEB3B', flat: '#787B86',
@@ -627,10 +627,17 @@ class Column {
       for (let j = 0; j < R.N; j++) n[j] = +v.get(R.t[j]) || 0; }
     else for (const coin of s.c) { const d = H.data.get(coin); if (!d || !d.mins) continue; for (let j = 0; j < R.N; j++) { const b = d.mins.get(R.t[j]); if (b && b.n > 0) n[j] += +b.n; } }
     return n; }
-  barSize(mode) { if (mode === 'Tick') { const B = CFG.bars, g = this.spec ? this.spec.g : ''; return g === 'MNQ' ? B.tkMNQ : g === 'XYZ' ? B.tkXYZ : B.tkGrp; } const B = CFG.bars, g = this.spec ? this.spec.g : '', ren = mode === 'Renko' && !B.renkoSame;
-    if (g === 'MNQ' || g === 'XYZ') return (ren ? B.renkoTicks : g === 'MNQ' ? B.mnqTicks : B.xyzTicks) * B.tick;
-    const lv = this.R ? this.R.c[this.R.N - 1] : 100; return lv * (ren ? B.renkoBp : B.bp) / 10000; }
-  setBars(m) { this.bmode = m; try { localStorage.setItem(`nsb.grp.bars.${this.key}`, m); } catch (e) {} for (const b of $(`${this.key}-bt`).querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.b === m)); this.full = true; this._db = null; this.tick(); }
+  sizeKey(mode) {   // the setting behind this chart's size box, and its unit (owner 12/12/2026: "the ability to change the range renko candle tick units")
+    const g = this.spec ? this.spec.g : '', k = g === 'MNQ' ? 'm' : g === 'XYZ' ? 'x' : 'g';
+    if (mode === 'Tick') return { p: { m: 'tkMNQ', x: 'tkXYZ', g: 'tkGrp' }[k], u: k === 'm' ? 'contracts' : 'trades' };
+    if (mode === 'Renko') return { p: { m: 'renkoTicks', x: 'renkoXyz', g: 'renkoBp' }[k], u: k === 'g' ? 'bp' : 'ticks' };
+    return { p: { m: 'mnqTicks', x: 'xyzTicks', g: 'bp' }[k], u: k === 'g' ? 'bp' : 'ticks' };
+  }
+  sizeBox() { const m = this.bmode || 'Time', el = $(`${this.key}-bs`); if (!el) return; el.hidden = m === 'Time'; if (m === 'Time') return;
+    const { p, u } = this.sizeKey(m), inp = $(`${this.key}-bsv`); if (document.activeElement !== inp) inp.value = CFG.bars[p]; $(`${this.key}-bsu`).textContent = u;
+    el.title = `${m} size for ${GROUP[this.spec.g]}: ${CFG.bars[p]} ${u}${u === 'ticks' ? ` (${CFG.bars.tick} each)` : ''} - type a new number`; }
+  barSize(mode) { const B = CFG.bars, { p, u } = this.sizeKey(mode); if (u === 'ticks') return B[p] * B.tick; if (u === 'bp') return (this.R ? this.R.c[this.R.N - 1] : 100) * B[p] / 10000; return B[p]; }
+  setBars(m) { this.bmode = m; setTimeout(() => this.sizeBox(), 0); try { localStorage.setItem(`nsb.grp.bars.${this.key}`, m); } catch (e) {} for (const b of $(`${this.key}-bt`).querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.b === m)); this.full = true; this._db = null; this.tick(); }
   closed(i) { return this.R && i < this.R.N - (this.forming ? 1 : 0); }   // states at a candle's close only
   drawBars() { const R = this.R; if (!R) return []; if (this.bars) return this.bars.map(b => ({ time: b.tm * 1000, open: b.o, close: b.c })); if (!this._dw || this._dw.n !== R.N || this._dw.c !== R.c[R.N - 1]) this._dw = { n: R.N, c: R.c[R.N - 1], a: Array.from(R.t, (t, j) => ({ time: t, open: R.o[j], close: R.c[j] })) }; return this._dw.a; }
   dayBars() { if (!this.R) return []; const n = this.nM(); if (!this._db || this._db.n !== n || this._db.b !== !!this.bars) this._db = { n, b: !!this.bars, a: this.bars ? this.bars.map(b => ({ time: b.tm * 1000 })) : Array.from(this.R.t, t => ({ time: t })) }; return this._db.a; }
@@ -918,6 +925,7 @@ Object.assign(Column.prototype, {
     const v = this.ver;
     if (save) try { localStorage.setItem(SLOT_KEY(this.key), g); } catch (e) {}
     for (const b of $(`${this.key}-grp`).querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.g === g));
+    setTimeout(() => this.sizeBox(), 0);
     $(`${this.key}-list`).textContent = ms.length ? `${ms.length} · ` + ms.map(x => x.tk).join(' ') : GROUP_TIP[g];
     $(`${this.key}-list`).title = !ms.length ? GROUP_TIP[g] : `${GROUP_TIP[g]}. Equal-weight composite of their Hyperliquid perps from 100 (review of ${G.asof}):\n` + ms.map(x => `${x.tk} ${x.sync.toFixed(3)}`).join(', ');
     $(`${this.key}-note`).textContent = 'Loading…';
@@ -965,7 +973,7 @@ function settingsForm() {
   const S = [];
   S.push(['Every pane', [[f('zero.color', '0 line colour'), f('zero.w', '0 line width')],
     [f('bars.mnqTicks', 'Range: MNQ ticks'), f('bars.xyzTicks', 'XYZ100 ticks'), f('bars.tick', 'tick size'), f('bars.bp', 'groups (bp)')],
-    [f('bars.renkoSame', 'Renko = the range sizes'), f('bars.renkoTicks', 'else Renko ticks'), f('bars.renkoBp', 'Renko bp (groups)')],
+    [f('bars.renkoTicks', 'Renko: MNQ ticks'), f('bars.renkoXyz', 'XYZ100 ticks'), f('bars.renkoBp', 'groups (bp)')],
     [f('bars.tkMNQ', 'Tick bars: MNQ contracts a bar'), f('bars.tkXYZ', 'XYZ100 trades'), f('bars.tkGrp', 'groups (members\' trades together)')]]]);
   S.push(['Price · RDX Magic MA', [[f('magic.tf', 'EMA timeframe (min)'), f('magic.l1', 'EMA 1'), f('magic.l2', 'EMA 2'), f('magic.l5', 'colour against EMA'), f('magic.w', 'width')],
     [f('magic.len', 'Max / Mid / Entry: EMA length'), f('magic.max', 'Max TFs (min)', 'list'), f('magic.mid', 'Mid TFs', 'list'), f('magic.entry', 'Entry TFs', 'list')],
@@ -1083,7 +1091,10 @@ async function start() {
     $(`${k}-max`).addEventListener('click', () => solo(k));
     { let m = 'Time'; try { m = localStorage.getItem(`nsb.grp.bars.${k}`) || 'Time'; } catch (e) {} cols[k].bmode = ['Time', 'Range', 'Renko', 'Tick'].includes(m) ? m : 'Time';
       for (const b of $(`${k}-bt`).querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.b === cols[k].bmode));
-      $(`${k}-bt`).addEventListener('click', e => { const m2 = e.target.dataset.b; if (m2 && m2 !== cols[k].bmode) cols[k].setBars(m2); }); }
+      $(`${k}-bt`).addEventListener('click', e => { const m2 = e.target.dataset.b; if (m2 && m2 !== cols[k].bmode) cols[k].setBars(m2); });
+      cols[k].sizeBox();
+      $(`${k}-bsv`).addEventListener('change', e => { const v = +e.target.value, c = cols[k]; if (!(v > 0)) { c.sizeBox(); return; }
+        CFG.bars[c.sizeKey(c.bmode).p] = v; saveCfg(); for (const o of Object.values(cols)) { o.full = true; o._db = null; o.sizeBox(); if (o.spec) o.tick(); } }); }
   }
   NsbStatus.add('Hyperliquid', () => { const open = H.ws && H.ws.readyState === WebSocket.OPEN;
     return { state: open ? (Date.now() - H.wsLast < 2 * MIN ? 'live' : 'quiet') : 'reconnecting', last: H.wsLast, price: H.wsLast }; });
