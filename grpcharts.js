@@ -830,7 +830,7 @@ class Column {
       putM(this.ma1, line(R.ma1, j => R.ma1c[j])); putM(this.ma2, line(R.ma2, j => R.ma2c[j]));
       putM(this.mx, line(R.mx, j => R.agc[j])); putM(this.mid, line(R.mid, j => R.agc[j])); putM(this.en, line(R.en, j => R.agc[j])); }
     // PBR Early's trend-on / trend-off marks on the price pane (closed candles only)
-    const mkB = R.btr ? R.btr.length + ':' + (R.btr.length ? R.btr[R.btr.length - 1].xj : '') : '';
+    const mkB = R.btr ? R.btr.length + ':' + (R.btr.length ? R.btr[R.btr.length - 1].xj : '') : '' + '|' + (R.bflip ? (() => { let h = 0, n = 0; for (let j = 0; j < R.bflip.length; j++) if (R.bflip[j]) { n++; h = (h * 31 + j * (R.bias[j] > 0 ? 1 : 2)) % 1000000007; } return n + ':' + h; })() : '');   // the flips too: they change when late perps arrive
     if (full || this._mkN !== R.N || this.bars || this._mkB !== mkB) { this._mkN = R.N; this._mkB = mkB; const mk = [], seen = new Set();
       for (let j = 1; j < R.N; j++) { if (!this.closed(j)) continue; const a = R.tr[j], b = R.tr[j - 1], tm = this.mSec(j); if (seen.has(tm)) continue;
         if (P.marks && a === 1 && b !== 1) { mk.push({ time: tm, position: 'belowBar', shape: 'arrowUp', color: P.cU, size: 1 }); seen.add(tm); }
