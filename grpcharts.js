@@ -97,12 +97,12 @@ const DEF = {
   zero: { color: '#FFFFFF', w: 2 },
   // range / Renko candles on the price pane only (owner 12/12/2026), built from the 1-minute candles: MNQ / XYZ100 in ticks of 0.25, a group in bp
   bars: { mnqTicks: 30, xyzTicks: 30, tick: 0.25, bp: 10, renkoSame: false, renkoTicks: 30, renkoBp: 10, renkoXyz: 30,
-    tkMNQ: 2500, tkXYZ: 30, tkGrp: 50 },   // tick bars (owner 12/12/2026: "we can also have tick charts right..ticks can remain custom too"): trades per bar; MNQ = contracts (no trade count in its minutes)   // every 0 line, every pane (owner 12/12/2026: "all 0 lines should have the same white color with 2 weight")
+    tkMNQ: 2500, tkXYZ: 30, tkGrp: 250 },   // tick bars (owner 12/12/2026: "we can also have tick charts right..ticks can remain custom too"): trades per bar; MNQ = contracts (no trade count in its minutes)   // every 0 line, every pane (owner 12/12/2026: "all 0 lines should have the same white color with 2 weight")
   magic: { tf: 5, l1: 8, l2: 21, l5: 601, w: 4, len: 8,   // len 8 (owner 12/12/2026: "it should be 8 ema on the max for magic mas and not 50")
     up: '#4CAF50', upRev: '#FFEB3B', down: '#FF5252', downRev: '#FFEB3B', flat: '#787B86',
     max: [1440, 240, 120, 60], mid: [30, 15, 11, 9], entry: [7, 5, 4], show1: true, show2: true, showMax: false, showMid: true, showEntry: false, aw: 4,
     stk: { bull: '#089981', bear: '#F23645', shallow: '#FFEB3B', deep: '#FF9800', flat: '#787B86' },
-    gxOn: true, gxColor: '#FFEB3B', gxW: 2 },
+    gxOn: true, gxColor: '#FFEB3B', gxW: 2, pcOn: true, pcColor: '#FFFFFF', pcW: 1 },   // + the prior CME session's close (owner 12/12/2026)
   // pane 1 (in TrendTrades' place, owner 12/12/2026): the RDX MACD MTF Cross on 2m and 1m, as his old Bw3e3G instance
   macdA: { w: 4, sig: false, lines: [{ on: true, tf: 2, up: '#4caf50', dn: '#673ab7' }, { on: true, tf: 1, up: '#b8b8b8', dn: '#f57c00' },
     { on: false, tf: 3, up: '#00bcd4', dn: '#f57f17' }, { on: false, tf: 5, up: '#ffffff', dn: '#ab47bc' }] },
@@ -127,13 +127,16 @@ const DEF = {
     tint: true, band: false, marks: false, offMarks: false, cU: '#3FBF7F', cD: '#E8604C',   // no band / arrows on the price pane (owner 12/12/2026)
     tW: 7, tE: 5, tMa: 5, tMb: 7, mZero: 'True zero', mSg: 9,
     u: ['#089981', '#2962FF', '#FFFFFF'], d: ['#F23645', '#FFEB3B', '#AB47BC'], ns: '#787B86', nc: '#00E5FF', go: '#FF9100', goOn: false, showA: [true, true, true], showNc: true,
+    // % change lines of MNQ / the groups / XYZ100 on this chart's minutes (owner 12/12/2026: "on the pbr..just the %change line for mnq / leads
+    // neuts..and colors based on 0 cross"): each its own pair, the member by its side of 0
+    pc: { S: true, N: true, L: false, MNQ: true, XYZ: false }, pcW: 2,
     // more PBR averages (owner 12/12/2026: "i also want other timeframes on the PBR too"): the same EMA 13 / 13 on price, each its own pair, coloured by its side of 0
     extra: [{ on: false, tf: 2, up: '#a3e635', dn: '#c084fc' }, { on: false, tf: 7, up: '#22c55e', dn: '#fb7185' }, { on: false, tf: 9, up: '#90caf9', dn: '#ffab91' }, { on: false, tf: 15, up: '#C6FF00', dn: '#FF4081' }], w: 4, ncW: 2, goW: 4 },   // no Globex line on the PBR pane (owner 12/12/2026)
   // pane 5: the Force Index (owner 12/12/2026): the group's members' MACD sides, -100 all bear .. +100 all bull
   // (12/12/2026: "plot the force index for leads neuts and mnq / xyz in a single pane / i should be able to select and deselect which ones
   // i want to show in the pane / just one line for each group"): every line = the mean sign of its MACDs x 100; a group = its members' mean
   // no thresholds: the 0 line only; each line its own colour PAIR, the member shown by its side of 0 (owner 12/12/2026)
-  clean1: false,
+  clean1: false, clean2: false,
   force: { on: true, tfs: [1, 5, 7, 9], look: 15, w: 3, w3: false,   // width 3 (owner 12/12/2026: "increase the weight of the force line by 1")
     show: { S: true, N: true, L: false, MNQ: true, XYZ: true },
     up: { S: '#089981', N: '#2962ff', L: '#b0bec5', MNQ: '#ffffff', XYZ: '#00bcd4' }, dn: { S: '#f23645', N: '#ffeb3b', L: '#ff9800', MNQ: '#ab47bc', XYZ: '#f57f17' } },
@@ -150,6 +153,8 @@ let CFG = (() => { try { return merge(DEF, JSON.parse(localStorage.getItem(CFG_K
 const saveCfg = () => { try { localStorage.setItem(CFG_KEY, JSON.stringify(CFG)); } catch (e) {} };
 // once (owner 12/12/2026: "remove all shadings and signals on the price pane...we will need to find better confluence based shades / tints
 // later"): a page saved before then drops them too
+// once (12/12/2026): the PBR pane shows just the % change lines
+if (!CFG.clean2) { CFG.pbr.showA = [false, false, false]; CFG.pbr.showNc = false; CFG.pbr.extra.forEach(x => { x.on = false; }); CFG.clean2 = true; saveCfg(); }
 if (!CFG.clean1) { CFG.macdB.states = false; CFG.pbr.band = false; CFG.pbr.marks = false; CFG.pbr.offMarks = false; CFG.clean1 = true; saveCfg(); }
 if (!CFG.force.w3) { if (CFG.force.w === 2) CFG.force.w = 3; CFG.force.w3 = true; saveCfg(); }   // a page saved at the old width 2 moves to 3 once
 const tfName = m => m >= 1440 ? `${m / 1440}D` : m >= 60 ? `${m / 60}h` : `${m}m`;
@@ -275,6 +280,7 @@ function compute(S) {
   const refA = new Float64Array(N); { let r = cc[0]; for (let j = 0; j < N; j++) { if (j && day[j] !== day[j - 1]) r = cc[j - 1]; refA[j] = r; } }
   const pct = (p, j) => (p / refA[j] - 1) * 100;
   R.pX = P.extra.map(x => x.on ? Float64Array.from(cut(priceAvg(t, c, x.tf, lrU, lrN, eA, eB).v), (v, j) => pct(v, j)) : null);
+  R.refP = Float64Array.from(refA, (v, j) => day[j] === day[0] ? NaN : v);
   R.pA = A.map(a => Float64Array.from(a, (v, j) => pct(v, j))); R.pNc = Float64Array.from(cc, (v, j) => pct(v, j)); R.pGo = Float64Array.from(R.go, (v, j) => pct(v, j));
   R.stk = new Int8Array(N); R.sk = new Int8Array(N); R.tr = new Int8Array(N); R.fan = new Uint8Array(N); R.aln = new Int8Array(N);
   { let run = 0, lst = 0, tr = 0;
@@ -316,7 +322,8 @@ function buildBars(R, mode, size, cnt) {
         while (c0 + w >= size && guard++ < 2000) { const need = size - c0; done += need; const p = a + (z - a) * Math.min(1, done / (n / 3 || 1)); add(p, j); out.push(b); b = null; add(p, j); w -= need; c0 = 0; }
         add(z, j); c0 += w; } }
     if (b) { b.forming = true; out.push(b); }
-    let last = -Infinity; for (const x of out) { x.tm = Math.max(sec(R.t[x.j]), last + 1); last = x.tm; }
+    if (out.length > 60000) out.splice(0, out.length - 60000);   // a size far too small for the data: keep the newest 60,000 bars
+  let last = -Infinity; for (const x of out) { x.tm = Math.max(sec(R.t[x.j]), last + 1); last = x.tm; }
     return out;
   }
   if (mode === 'Range') {
@@ -344,7 +351,37 @@ function buildBars(R, mode, size, cnt) {
 // ---- the Force Index lines: Leaders / Neutrals / Laggards (their members' mean), MNQ and XYZ100 (their own), on any chart's minutes ----
 const FKEYS = ['S', 'N', 'L', 'MNQ', 'XYZ'], FNAME_ = { S: 'Leaders', N: 'Neutrals', L: 'Laggards', MNQ: 'MNQ', XYZ: 'XYZ100' };
 const FD = { mnq: null, mnqP: null };
-const forceCoins = () => { const sh = CFG.force.on ? CFG.force.show : {}; return [...['S', 'N', 'L'].filter(g => sh[g]).flatMap(g => members(g).map(x => x.coin)), ...(sh.XYZ ? ['xyz:XYZ100'] : [])]; };
+const forceCoins = () => { const f = CFG.force.on ? CFG.force.show : {}, p = CFG.pbr.pc, sh = k => f[k] || p[k];
+  return [...['S', 'N', 'L'].filter(sh).flatMap(g => members(g).map(x => x.coin)), ...(sh('XYZ') ? ['xyz:XYZ100'] : [])]; };
+// % change from the prior CME session's last close, for each line shown, on this chart's minutes (the first loaded day: none)
+// for each minute of the 1-minute part: the grid index of the prior CME session's close (the last minute before 17:00 ET), -1 if not loaded
+function cmeRefIdx(t, n1) {
+  const N = t.length - n1, o = new Int32Array(N).fill(-1); let d = null, r = -1;
+  for (let j = 0; j < N; j++) { const d0 = NsbCme.day0(t[n1 + j]);
+    if (d0 !== d) { d = d0; const lim = d0 - 60 * MIN; let lo = 0, hi = t.length - 1; r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (t[m] < lim) { r = m; lo = m + 1; } else hi = m - 1; }
+      if (r >= 0 && lim - t[r] > 6 * HOUR) r = -1; }   // nothing near that close in the loaded minutes
+    o[j] = r; }
+  return o;
+}
+function pcLines(S, own, R) {
+  const t = S.t, n1 = S.n1, N = t.length - n1, out = {}, P = CFG.pbr.pc, day = Int32Array.from(t.subarray(n1), x => NsbCme.dayNo(x));
+  // the reference = each line's value at the CME close (the last minute before 17:00 ET) of the prior session, on every chart alike
+  const ri = cmeRefIdx(t, n1);
+  const pctOf = lv => { const o = new Float64Array(N).fill(NaN); for (let j = 0; j < N; j++) { const r = ri[j], ref = r >= 0 ? lv[r] : NaN; o[j] = ok(ref) && ref > 0 ? (lv[n1 + j] / ref - 1) * 100 : NaN; } return o; };
+  for (const k of FKEYS) {
+    if (!P[k]) continue;
+    if (k === own) { out[k] = pctOf(S.c); continue; }
+    if (k === 'XYZ') { const c = onGrid(t, n1, 'xyz:XYZ100'); if (c) out[k] = pctOf(c); }
+    else if (k === 'MNQ') { const M = FD.mnq && cmeSeries('MNQ', FD.mnq); if (M) { const c = new Float64Array(t.length); let q = 0, prev = NaN;
+        for (let i = 0; i < t.length; i++) { while (q < M.t.length && M.t[q] <= t[i]) { prev = M.c[q]; q++; } c[i] = prev; }
+        const cur = NsbLive.cur('MNQ'); if (cur && cur.t === t[t.length - 1]) c[t.length - 1] = cur.c; out[k] = pctOf(c); } }
+    else { const ms = members(k).map(x => onGrid(t, n1, x.coin)).filter(Boolean); if (!ms.length) continue;   // the equal-weight composite: mean log return
+      const lv = new Float64Array(t.length); let acc = 0;
+      for (let i = 1; i < t.length; i++) { let sm = 0, n = 0; for (const c of ms) if (c[i] > 0 && c[i - 1] > 0) { sm += Math.log(c[i] / c[i - 1]); n++; } if (n) acc += sm / n; lv[i] = Math.exp(acc); }
+      lv[0] = 1; out[k] = pctOf(lv); }
+  }
+  return out;
+}
 async function ensureForce() {
   if (CFG.force.on && CFG.force.show.MNQ && !FD.mnqP) FD.mnqP = cmeLoad('MNQ').then(d => { FD.mnq = d; }).catch(() => { FD.mnqP = null; });
   const cs = forceCoins().filter(c => !H.data.has(c));
@@ -353,7 +390,7 @@ async function ensureForce() {
   hlStream(); for (const c of Object.values(cols)) { c._fc = null; if (c.spec) c.tick(); }
 }
 function lineToggle(path) {   // a line's switch in a pane's label: both charts, kept in this browser
-  set(CFG, path, !get(CFG, path)); saveCfg();
+  set(CFG, path, !get(CFG, path)); saveCfg(); if (path.startsWith('pbr.pc.')) ensureForce();
   for (const c of Object.values(cols)) { c.applyVis(); c.full = true; c._fN = -1; if (c.spec) c.tick(); }
 }
 function forceToggle(k) {
@@ -447,19 +484,23 @@ class OpenLines {
   detached() { this.requestUpdate = null; }
   paneViews() { return this.views; }
   updateAllViews() {
-    const c = this.col, R = c.R, out = []; this.segs = out; if (!R || !CFG.magic.gxOn) return;
+    const c = this.col, R = c.R, out = []; this.segs = out; this.psegs = []; if (!R) return;
     const ts = c.main.timeScale(), r = ts.getVisibleLogicalRange(); if (!r) return;
     const x0 = ts.logicalToCoordinate(0), x1 = ts.logicalToCoordinate(1); if (x0 === null || x1 === null) return;
     const step = x1 - x0, lo = Math.max(0, Math.floor(r.from) - 1), hi = Math.min(c.nM() - 1, Math.ceil(r.to) + 1), gx = b => R.gx[c.mj(b)];
-    let i = lo;
-    while (i <= hi) { let j = i; const v = gx(i); while (j + 1 <= hi && gx(j + 1) === v) j++;
-      if (ok(v)) { const y = c.candles.priceToCoordinate(v); if (y !== null) out.push([x0 + (i - 0.5) * step, x0 + (j + 0.5) * step, y, v]); }
-      i = j + 1; }
+    const runs = (f, dst) => { let i = lo; while (i <= hi) { let j = i; const v = f(i); while (j + 1 <= hi && f(j + 1) === v) j++;
+      if (ok(v)) { const y = c.candles.priceToCoordinate(v); if (y !== null) dst.push([x0 + (i - 0.5) * step, x0 + (j + 0.5) * step, y, v]); }
+      i = j + 1; } };
+    if (CFG.magic.gxOn) runs(gx, out);
+    if (CFG.magic.pcOn && R.refP) runs(b => R.refP[c.mj(b)], this.psegs);
   }
   render(target) {
     target.useMediaCoordinateSpace(({ context: g }) => {
       g.strokeStyle = CFG.magic.gxColor; g.lineWidth = CFG.magic.gxW; g.fillStyle = CFG.magic.gxColor; g.font = '11px "IBM Plex Mono", monospace'; g.textBaseline = 'bottom';
       for (const [a, b, y, v] of this.segs) { g.beginPath(); g.moveTo(a, y); g.lineTo(b, y); g.stroke(); if (b - a > 110) g.fillText('Globex open ' + v.toFixed(this.col.dig), b - 150, y - 2); }
+      g.strokeStyle = CFG.magic.pcColor; g.fillStyle = CFG.magic.pcColor; g.lineWidth = CFG.magic.pcW; g.setLineDash([6, 4]);
+      for (const [a, b, y, v] of this.psegs || []) { g.beginPath(); g.moveTo(a, y); g.lineTo(b, y); g.stroke(); if (b - a > 110) g.fillText('Prior close ' + v.toFixed(this.col.dig), b - 150, y - 2); }
+      g.setLineDash([]);
     });
   }
 }
@@ -556,6 +597,7 @@ class Column {
     this.goS = pl(this.pP, P.go, P.goW, { priceFormat: pf, lineType: 0, visible: P.goOn });
     this.aS = [2, 1, 0].map(k => pl(this.pP, P.u[k], P.w, { priceFormat: pf, lastValueVisible: true }));
     this.ncS = pl(this.pP, P.nc, P.ncW, { priceFormat: pf, lastValueVisible: true });
+    this.pcS = {}; for (const k of FKEYS) this.pcS[k] = pl(this.pP, CFG.force.up[k], P.pcW, { priceFormat: pf, lastValueVisible: P.pc[k], visible: P.pc[k] });
     this.xS = P.extra.map(x => pl(this.pP, x.up, 2, { priceFormat: pf, lastValueVisible: x.on, visible: x.on }));
     // pane 5: the Force Index
     const FC = CFG.force, ff = { type: 'custom', minMove: 1, formatter: v => (v > 0 ? '+' : '') + v.toFixed(0) }, fix = () => ({ priceRange: { minValue: -100, maxValue: 100 } });
@@ -619,13 +661,17 @@ class Column {
     W.pairs.forEach((ps, k) => ps.forEach((p, q) => v(this.wv[k][q], p.on)));
     [2, 1, 0].forEach((k, q) => v(this.aS[q], P.showA[k])); v(this.ncS, P.showNc); P.extra.forEach((x, k) => v(this.xS[k], x.on)); this.goS.applyOptions({ visible: P.goOn });
     for (const k of FKEYS) v(this.fS[k], FC.on && FC.show[k]);
+    for (const k of FKEYS) v(this.pcS[k], P.pc[k]);
     if (this.gxl.requestUpdate) this.gxl.requestUpdate();
   }
   tickCounts() {   // trades a minute: a group = its members' trades together; MNQ = contracts traded (its minutes carry no trade count)
     const R = this.R, s = this.spec, n = new Float64Array(R.N);
     if (s.k === 'cme') { const v = new Map(); for (const r of (this.data && this.data.rows) || []) v.set(r.t, r.v); for (const b of NsbLive.bars('MNQ')) if (b.v != null) v.set(b.t, b.v);
       for (let j = 0; j < R.N; j++) n[j] = +v.get(R.t[j]) || 0; }
-    else for (const coin of s.c) { const d = H.data.get(coin); if (!d || !d.mins) continue; for (let j = 0; j < R.N; j++) { const b = d.mins.get(R.t[j]); if (b && b.n > 0) n[j] += +b.n; } }
+    else for (const coin of s.c) { const d = H.data.get(coin); if (!d || !d.mins) continue;
+      // older minutes (the board's archive) carry no trade count (and their volume is in other units): this coin's median count a minute
+      const ns = []; for (const b of d.mins.values()) if (b.n > 0) ns.push(+b.n); ns.sort((x, y) => x - y); const med = ns.length ? ns[ns.length >> 1] : 0;
+      for (let j = 0; j < R.N; j++) { const b = d.mins.get(R.t[j]); if (!b) continue; n[j] += b.n != null ? +b.n || 0 : b.v === 0 ? 0 : med; } }
     return n; }
   sizeKey(mode) {   // the setting behind this chart's size box, and its unit (owner 12/12/2026: "the ability to change the range renko candle tick units")
     const g = this.spec ? this.spec.g : '', k = g === 'MNQ' ? 'm' : g === 'XYZ' ? 'x' : 'g';
@@ -701,6 +747,7 @@ class Column {
     put(this.goS, line(R.pGo));
     [2, 1, 0].forEach((k, q) => put(this.aS[q], line(R.pA[k], j => R.sk[j] === 1 ? P.u[k] : R.sk[j] === -1 ? P.d[k] : P.ns)));
     put(this.ncS, line(R.pNc));
+    if (R.pcl) for (const k of FKEYS) { const a = R.pcl[k], up = CFG.force.up[k], dn = CFG.force.dn[k]; if (a) put(this.pcS[k], line(a, j => a[j] >= 0 ? up : dn)); else if (full) this.pcS[k].setData([]); }
     P.extra.forEach((x, k) => { const a = R.pX[k]; if (a) put(this.xS[k], line(a, j => a[j] >= 0 ? x.up : x.dn)); else if (full) this.xS[k].setData([]); });
     if (R.force) for (const k of FKEYS) { const a = R.force[k], up = CFG.force.up[k], dn = CFG.force.dn[k]; if (a) put(this.fS[k], line(a, j => a[j] >= 0 ? up : dn)); else if (full) this.fS[k].setData([]); }
     // the waves' cross marks (his Waves script's "Dot every cross", and where the fast wave crosses the slow one on a timeframe)
@@ -738,7 +785,7 @@ class Column {
     const px = v => `<b class="t-v">${ok(v) ? v.toFixed(this.dig) : '–'}</b>`;
     tag('tm', `<span class="tn">Magic MA ${M.tf}m</span>` + chip('magic.show1', M.show1, `EMA ${M.l1}`, R.ma1c[j], px(R.ma1[j])) + chip('magic.show2', M.show2, `EMA ${M.l2}`, R.ma2c[j], px(R.ma2[j])) +
       chip('magic.showMax', M.showMax, `Max ${M.len}`, R.agc[j], px(R.mx[j])) + chip('magic.showMid', M.showMid, `Mid ${M.len}`, R.agc[j], px(R.mid[j])) + chip('magic.showEntry', M.showEntry, `Entry ${M.len}`, R.agc[j], px(R.en[j])) +
-      chip('magic.gxOn', M.gxOn, 'Globex open', M.gxColor, px(R.gx[j])) +
+      chip('magic.gxOn', M.gxOn, 'Globex open', M.gxColor, px(R.gx[j])) + chip('magic.pcOn', M.pcOn, 'Prior close', M.pcColor, px(R.refP[j])) +
       (B.states ? `<span>Set 1 <b style="color:${R.set1[j] ? B.tier[R.set1[j]] : '#787b86'}">${TIER_NAME[R.set1[j]]}</b></span><span>Set 2 <b style="color:${R.set2[j] ? B.tier[R.set2[j]] : '#787b86'}">${TIER_NAME[R.set2[j]]}</b></span>` : ''));
     const macTag = (Q, base) => `<span class="tn">MACD</span>` + Q.lines.map((x, k) => { const m = R.macd[x.tf][j]; return chip(`${base}.lines.${k}.on`, x.on, tfName(x.tf), x.up, val(m, m >= 0 ? x.up : x.dn, dg)); }).join('') +
       chip(`${base}.sig`, Q.sig, 'signals', '#8d99ab', '');
@@ -752,7 +799,9 @@ class Column {
         if (!on) return `<span class="lc off" data-f="${k}" title="${FNAME_[k]}: click to add">+${FNAME_[k]}</span>`;
         return `<span class="lc" data-f="${k}" title="${FNAME_[k]}: click to hide"><i style="color:${col}">${FNAME_[k]}</i> <b class="t-v" style="color:${col}">${ok(v) ? (v > 0 ? '+' : '') + v.toFixed(0) : a ? '–' : '…'}</b></span>`; }).join('')); }
     const nm = P.preset === 'Early' ? ['1m', '3m', '5m'] : P.preset === 'Custom' ? P.cTfs.map(tfName) : ['1m', '2m', '3m'];
-    tag('tp', `<span class="tn">RDX PBR Early</span>` + chip('pbr.showNc', P.showNc, '% chg', P.nc, val(R.pNc[j], P.nc, 3)) +
+    tag('tp', `<span class="tn">RDX PBR Early</span>` + FKEYS.map(k => { const a = R.pcl && R.pcl[k], v = a ? a[j] : NaN, col = ok(v) && v < 0 ? CFG.force.dn[k] : CFG.force.up[k];
+        return chip(`pbr.pc.${k}`, P.pc[k], `${FNAME_[k]} %`, col, a ? val(v, col, 2) : '…'); }).join('') +
+      chip('pbr.showNc', P.showNc, 'this chart % chg', P.nc, val(R.pNc[j], P.nc, 3)) +
       [0, 1, 2].map(k => chip(`pbr.showA.${k}`, P.showA[k], nm[k], R.sk[j] === 1 ? P.u[k] : R.sk[j] === -1 ? P.d[k] : P.ns, val(R.pA[k][j], R.sk[j] === 1 ? P.u[k] : R.sk[j] === -1 ? P.d[k] : P.ns, 3))).join('') +
       P.extra.map((x, k) => { const a = R.pX[k]; return chip(`pbr.extra.${k}.on`, x.on, tfName(x.tf), a && a[j] < 0 ? x.dn : x.up, a ? val(a[j], a[j] >= 0 ? x.up : x.dn, 3) : ''); }).join('') +
       chip('pbr.goOn', P.goOn, 'Globex open', P.go, val(R.pGo[j], P.go, 3)) +
@@ -929,7 +978,7 @@ Object.assign(Column.prototype, {
     $(`${this.key}-list`).textContent = ms.length ? `${ms.length} · ` + ms.map(x => x.tk).join(' ') : GROUP_TIP[g];
     $(`${this.key}-list`).title = !ms.length ? GROUP_TIP[g] : `${GROUP_TIP[g]}. Equal-weight composite of their Hyperliquid perps from 100 (review of ${G.asof}):\n` + ms.map(x => `${x.tk} ${x.sync.toFixed(3)}`).join(', ');
     $(`${this.key}-note`).textContent = 'Loading…';
-    for (const s of [this.candles, this.ma1, this.ma2, this.mx, this.mid, this.en, ...this.zeros, ...this.mA, ...this.sA, ...this.mB, ...this.sB, this.qW, this.qM, ...this.wv.flat(), this.goS, ...this.aS, this.ncS, ...Object.values(this.fS), ...this.xS]) s.setData([]); this.wMarks = [];
+    for (const s of [this.candles, this.ma1, this.ma2, this.mx, this.mid, this.en, ...this.zeros, ...this.mA, ...this.sA, ...this.mB, ...this.sB, this.qW, this.qM, ...this.wv.flat(), this.goS, ...this.aS, this.ncS, ...Object.values(this.fS), ...Object.values(this.pcS), ...this.xS]) s.setData([]); this.wMarks = [];
     if (spec.k === 'hl' && !spec.c.length) { $(`${this.key}-note`).textContent = 'No names in this group tonight'; return; }
     try {
       if (spec.k === 'cme') { const d = await cmeLoad('MNQ'); if (v !== this.ver) return; this.data = d; this.fmtSet = true; this.unit = 'ticks'; this.setFormat(2, 4); }
@@ -955,6 +1004,8 @@ Column.prototype.tick = function () {
     if (!this._fc || this._fc.t !== lastT || this._fc.n !== R.N) this._fc = { t: lastT, n: R.N, f: forceLines(S, this.spec.g === 'MNQ' || this.spec.g === 'XYZ' ? this.spec.g : null) };
     else this._fc.f.step(S);   // the newest minute with the newest prices
     R.force = this._fc.f;
+    R.pcl = pcLines(S, this.spec.g === 'MNQ' || this.spec.g === 'XYZ' ? this.spec.g : null, R);
+    { const ri = cmeRefIdx(S.t, S.n1); R.refP = Float64Array.from(ri, r => r >= 0 ? S.c[r] : NaN); }   // the prior CME close, as the % lines
     if (lastT !== this.minute) { this.full = true; this.minute = lastT; }   // a new minute: everything again (the closed states too)
     const cur = this.spec.k === 'cme' ? NsbLive.cur('MNQ') : null, forming = this.spec.k === 'cme' ? !!cur && cur.t === lastT : lastT + MIN > Date.now();
     if (this.first) { this.first = false; this.R = null; }
@@ -979,7 +1030,8 @@ function settingsForm() {
     [f('magic.len', 'Max / Mid / Entry: EMA length'), f('magic.max', 'Max TFs (min)', 'list'), f('magic.mid', 'Mid TFs', 'list'), f('magic.entry', 'Entry TFs', 'list')],
     [f('magic.showMax', 'Max line'), f('magic.showMid', 'Mid line'), f('magic.showEntry', 'Entry line'), f('magic.aw', 'their width')],
     [f('magic.up', 'EMA up'), f('magic.upRev', 'up, falling'), f('magic.down', 'down'), f('magic.flat', 'flat')],
-    [f('magic.gxOn', 'Globex open line'), f('magic.gxColor', 'colour'), f('magic.gxW', 'width')]]]);
+    [f('magic.gxOn', 'Globex open line'), f('magic.gxColor', 'colour'), f('magic.gxW', 'width')],
+    [f('magic.pcOn', 'Prior close line'), f('magic.pcColor', 'colour'), f('magic.pcW', 'width')]]]);
   S.push(['Pane 1 · MACD (TrendTrades\' place)', [[f('macdA.w', 'MACD width'), f('macdA.sig', 'signal lines')], ...lines('macdA.lines', CFG.macdA.lines.length)]]);
   S.push(['Pane 2 · RDX MTF EMA Waves', [[...CFG.waves.tfs.map((x, k) => f(`waves.tfs.${k}`, `TF ${k + 1} (min)`)), f('waves.widths.0', 'width A'), f('waves.widths.1', 'B'), f('waves.widths.2', 'C')],
     [f('waves.xDots', 'a dot at every 0 cross'), f('waves.xWaves', 'mark where the fast wave crosses 21/47')],
@@ -998,6 +1050,7 @@ function settingsForm() {
     FKEYS.flatMap(k => [f(`force.show.${k}`, FNAME_[k]), f(`force.up.${k}`, 'above 0'), f(`force.dn.${k}`, 'below 0')])]]);
   S[5][1].push(CFG.pbr.extra.flatMap((x, k) => [f(`pbr.extra.${k}.on`, `Extra ${k + 1}`), f(`pbr.extra.${k}.tf`, 'TF (min)'), f(`pbr.extra.${k}.up`, 'above 0'), f(`pbr.extra.${k}.dn`, 'below 0')]));
   S[5][1].push([f('pbr.goOn', 'Globex open line (PBR pane)')]);
+  S[5][1].push([...FKEYS.map(k => f(`pbr.pc.${k}`, `${FNAME_[k]} % change`)), f('pbr.pcW', 'their width')]);
   return S;
 }
 function settingsOpen() {
