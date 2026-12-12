@@ -263,8 +263,8 @@ const S = {
   cN: lineOf(Gc, { color: '#b39ddb', lineWidth: 1, priceFormat: { type: 'custom', minMove: 0.1, formatter: v => v.toFixed(1) } }),
   cL: lineOf(Gc, { color: '#80cbc4', lineWidth: 1, lineStyle: 2, priceFormat: { type: 'custom', minMove: 0.1, formatter: v => v.toFixed(1) } }),
 };
-S.cS.createPriceLine({ price: 0, color: 'rgba(232,238,246,.5)', lineWidth: 1, lineStyle: 0, axisLabelVisible: false });   // solid, as the MACD panes' 0
-S.mnq.createPriceLine({ price: 0, color: 'rgba(232,238,246,.35)', lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+S.cS.createPriceLine({ price: 0, color: '#FFFFFF', lineWidth: 2, lineStyle: 0, axisLabelVisible: false });   // white, width 2 (owner 12/12/2026)   // solid, as the MACD panes' 0
+S.mnq.createPriceLine({ price: 0, color: '#FFFFFF', lineWidth: 2, lineStyle: 0, axisLabelVisible: false });
 for (const v of [0.10, -0.10]) S.gap.createPriceLine({ price: v, color: 'rgba(91,140,255,.5)', lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
 for (const v of [80, 20]) S.br.createPriceLine({ price: v, color: 'rgba(255,209,128,.55)', lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
 S.br.createPriceLine({ price: 50, color: 'rgba(141,153,171,.25)', lineWidth: 1, lineStyle: 0, axisLabelVisible: false });
@@ -277,7 +277,7 @@ Gb.priceScale('right').applyOptions({ autoScale: true });
 const fFmt = { type: 'custom', minMove: 1, formatter: v => (v > 0 ? '+' : '') + v.toFixed(0) };
 S.fS = lineOf(Gf, { color: GC.S, priceFormat: fFmt }); S.fN = lineOf(Gf, { color: GC.N, lineWidth: 1, priceFormat: fFmt }); S.fL = lineOf(Gf, { color: GC.L, lineWidth: 1, lineStyle: 2, priceFormat: fFmt });
 for (const s of [S.fS, S.fN, S.fL]) s.applyOptions({ autoscaleInfoProvider: () => ({ priceRange: { minValue: -100, maxValue: 100 } }) });
-S.fS.createPriceLine({ price: 0, color: 'rgba(232,238,246,.5)', lineWidth: 1, lineStyle: 0, axisLabelVisible: false });   // the 0 line only (owner 12/12/2026: "no thresholds")
+S.fS.createPriceLine({ price: 0, color: '#FFFFFF', lineWidth: 2, lineStyle: 0, axisLabelVisible: false });   // the 0 line only (owner 12/12/2026: "no thresholds")
 let FMODE = 'br';
 $('fBr').onclick = () => setF('br'); $('fPu').onclick = () => setF('pu');
 function setF(m) { FMODE = m; $('fBr').setAttribute('aria-pressed', String(m === 'br')); $('fPu').setAttribute('aria-pressed', String(m === 'pu')); if (CUR && CUR.R) { CUR.FX = forceOf(CUR.R); drawForce(); show(CUR.hoverQ != null ? CUR.hoverQ : CUR.R.n - 1); } }

@@ -94,6 +94,7 @@ function chartOpts(main, showTime) {
 }
 // ---- his settings (NQ RDX Confluence ANnG50zi, MNQ chart, read 12/12/2026) - every one editable in Settings, kept in this browser ----
 const DEF = {
+  zero: { color: '#FFFFFF', w: 2 },   // every 0 line, every pane (owner 12/12/2026: "all 0 lines should have the same white color with 2 weight")
   magic: { tf: 5, l1: 8, l2: 21, l5: 601, w: 4, len: 8,   // len 8 (owner 12/12/2026: "it should be 8 ema on the max for magic mas and not 50")
     up: '#4CAF50', upRev: '#FFEB3B', down: '#FF5252', downRev: '#FFEB3B', flat: '#787B86',
     max: [1440, 240, 120, 60], mid: [30, 15, 11, 9], entry: [7, 5, 4], show1: true, show2: true, showMax: false, showMid: true, showEntry: false, aw: 4,
@@ -518,6 +519,7 @@ class Column {
     this.level = level;
     for (const ch of [this.main, ...this.panes]) ch.timeScale().subscribeVisibleLogicalRangeChange(level);
     this.zeros = [this.zA, this.zB, this.zW, this.zP, this.zF];
+    for (const z of this.zeros) z.applyOptions({ color: CFG.zero.color, lineWidth: CFG.zero.w });
     this.main.timeScale().subscribeVisibleLogicalRangeChange(r => {
       if (!r) return;
       for (const p of this.panes) p.timeScale().setVisibleLogicalRange(r);
@@ -597,7 +599,7 @@ class Column {
       put(this.mB[k], line(m, j => m[j] >= 0 ? x.up : x.dn)); put(this.sB[k], line(s, j => fade(m[j] >= 0 ? x.up : x.dn, 0.45))); });
     W.pairs.forEach((ps, k) => ps.forEach((p, q) => { const a = R.wave[k][q]; if (a) put(this.wv[k][q], line(a, j => a[j] > 0 ? p.up : p.dn)); }));
     // the wave pane's zero line: grey, or (his switch, off) green / red by the first two waves shown
-    if (W.zeroOn) { const sh = R.wave.flat().filter(Boolean); if (sh.length > 1) put(this.zW, j => ({ time: T(j), value: 0, color: sh[0][j] > sh[1][j] ? W.zUp : sh[0][j] < sh[1][j] ? W.zDn : 'rgba(120,123,134,.6)' })); }
+    if (W.zeroOn) { const sh = R.wave.flat().filter(Boolean); if (sh.length > 1) put(this.zW, j => ({ time: T(j), value: 0, color: sh[0][j] > sh[1][j] ? W.zUp : sh[0][j] < sh[1][j] ? W.zDn : CFG.zero.color })); }
     if (B.pbr) {
       put(this.qW, line(R.qW, j => R.qW[j] >= 0 ? B.qWU : B.qWD)); put(this.qM, line(R.qM));
     }
@@ -872,6 +874,7 @@ function settingsForm() {
   const f = (p, label, type, opts) => ({ p, label, type: type || (typeof get(CFG, p) === 'boolean' ? 'bool' : typeof get(CFG, p) === 'number' ? 'num' : /^#|^rgba?\(/.test(get(CFG, p)) ? 'color' : 'text'), opts });
   const lines = (base, n) => Array.from({ length: n }, (_, i) => [f(`${base}.${i}.on`, `Line ${i + 1}`), f(`${base}.${i}.tf`, 'timeframe (min)'), f(`${base}.${i}.up`, 'above 0'), f(`${base}.${i}.dn`, 'below 0')]);
   const S = [];
+  S.push(['Every pane', [[f('zero.color', '0 line colour'), f('zero.w', '0 line width')]]]);
   S.push(['Price · RDX Magic MA', [[f('magic.tf', 'EMA timeframe (min)'), f('magic.l1', 'EMA 1'), f('magic.l2', 'EMA 2'), f('magic.l5', 'colour against EMA'), f('magic.w', 'width')],
     [f('magic.len', 'Max / Mid / Entry: EMA length'), f('magic.max', 'Max TFs (min)', 'list'), f('magic.mid', 'Mid TFs', 'list'), f('magic.entry', 'Entry TFs', 'list')],
     [f('magic.showMax', 'Max line'), f('magic.showMid', 'Mid line'), f('magic.showEntry', 'Entry line'), f('magic.aw', 'their width')],
@@ -893,8 +896,8 @@ function settingsForm() {
     [f('pbr.nc', '% change'), f('pbr.go', 'Globex open'), f('pbr.cU', 'up'), f('pbr.cD', 'down'), f('pbr.w', 'average width'), f('pbr.ncW', '% change width'), f('pbr.goW', 'Globex width')]]]);
   S.push(['Pane 5 · Force Index', [[f('force.on', 'show the pane'), f('force.tfs', 'MACD timeframes (min)', 'list'), f('force.look', 'improving: against N min ago'), f('force.w', 'width')],
     FKEYS.flatMap(k => [f(`force.show.${k}`, FNAME_[k]), f(`force.up.${k}`, 'above 0'), f(`force.dn.${k}`, 'below 0')])]]);
-  S[4][1].push(CFG.pbr.extra.flatMap((x, k) => [f(`pbr.extra.${k}.on`, `Extra ${k + 1}`), f(`pbr.extra.${k}.tf`, 'TF (min)'), f(`pbr.extra.${k}.up`, 'above 0'), f(`pbr.extra.${k}.dn`, 'below 0')]));
-  S[4][1].push([f('pbr.goOn', 'Globex open line (PBR pane)')]);
+  S[5][1].push(CFG.pbr.extra.flatMap((x, k) => [f(`pbr.extra.${k}.on`, `Extra ${k + 1}`), f(`pbr.extra.${k}.tf`, 'TF (min)'), f(`pbr.extra.${k}.up`, 'above 0'), f(`pbr.extra.${k}.dn`, 'below 0')]));
+  S[5][1].push([f('pbr.goOn', 'Globex open line (PBR pane)')]);
   return S;
 }
 function settingsOpen() {
