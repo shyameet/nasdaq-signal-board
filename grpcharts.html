@@ -21,7 +21,7 @@
 <script src="macd.js?v=34"></script>
 <script src="engine.js?v=19"></script>
 <script src="draw.js?v=14"></script>
-<script src="grpcharts.js?v=8"></script>
+<script src="grpcharts.js?v=9"></script>
 <script src="live.js?v=5"></script>
 <style>
   .iq-lock { height: 26px; width: auto; display: block; flex: none; }
@@ -167,6 +167,14 @@
   .col { overflow: hidden; }
   .chead { overflow: hidden; }
   .pane.main { border-top: 0; }
+  /* pane controls (owner 12/12/2026: "the option to minimise a pane and also to move any pane up or down") */
+  .pctl { position: absolute; top: 2px; right: 76px; z-index: 6; display: flex; gap: 2px; opacity: .35; transition: opacity .15s; }
+  .pane:hover .pctl, .pane.mini .pctl { opacity: 1; }
+  .pctl button { width: 18px; height: 16px; padding: 0; border: 1px solid var(--line-strong); border-radius: 3px; background: rgba(14,19,26,.85); color: var(--muted); font: 10px/1 sans-serif; cursor: pointer; }
+  .pctl button:hover { color: var(--text); border-color: var(--accent); }
+  .pane.mini > div:not(.tag):not(.pctl) { visibility: hidden; }
+  .pane.mini { background: #0c1017; }
+  .pane.first { border-top: 0; }
   .tag { position: absolute; left: 6px; top: 3px; z-index: 5; display: flex; flex-wrap: wrap; gap: 2px 9px; pointer-events: none; font: 10.5px/1.3 var(--font-num); color: var(--muted);
          background: rgba(10, 13, 18, .72); padding: 1px 5px; border-radius: 4px; max-width: calc(100% - 90px); }
   .tag .tn { color: var(--text); font-weight: 600; font-family: var(--font-ui); }

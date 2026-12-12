@@ -916,6 +916,39 @@ function settingsOpen() {
   pop.hidden = false;
 }
 
+// ---- pane layout: order and minimised panes, the same on both charts, kept in this browser ----
+const PANES = [['main', 'Price', 3602], ['pa', 'MACD 2m / 1m', 909], ['pw', 'Waves', 835], ['pb', 'MACD MTF', 767], ['pp', 'RDX PBR Early', 1000], ['pf', 'Force', 900]];
+const LAY_KEY = 'nsb.grp.panes';
+const LAY = (() => { let v = null; try { v = JSON.parse(localStorage.getItem(LAY_KEY)); } catch (e) {} const ids = PANES.map(p => p[0]);
+  const order = v && Array.isArray(v.order) && v.order.length === ids.length && ids.every(i => v.order.includes(i)) ? v.order : ids.slice();
+  return { order, min: (v && v.min) || {} }; })();
+const saveLay = () => { try { localStorage.setItem(LAY_KEY, JSON.stringify(LAY)); } catch (e) {} };
+function layout() {
+  const W = Object.fromEntries(PANES.map(p => [p[0], p[2]]));
+  for (const k of ['c1', 'c2']) {
+    const st = $(k).querySelector('.stack');
+    st.style.gridTemplateRows = LAY.order.map(id => LAY.min[id] ? '22px' : `${W[id]}fr`).join(' ');
+    LAY.order.forEach((id, i) => { const el = $(`${k}-${id}`); el.style.order = String(i); el.classList.toggle('mini', !!LAY.min[id]); el.classList.toggle('first', i === 0);
+      const b = el.querySelector('.pctl'); if (b) { b.querySelector('[data-a="up"]').disabled = i === 0; b.querySelector('[data-a="dn"]').disabled = i === LAY.order.length - 1;
+        const m = b.querySelector('[data-a="min"]'); m.textContent = LAY.min[id] ? '▢' : '–'; m.title = LAY.min[id] ? 'Restore this pane' : 'Minimise this pane'; } });
+  }
+  // the time axis under the lowest open pane only
+  const last = [...LAY.order].reverse().find(id => !LAY.min[id]);
+  for (const c of Object.values(cols)) for (const [id, ch] of [['main', c.main], ['pa', c.pA], ['pw', c.pW], ['pb', c.pB], ['pp', c.pP], ['pf', c.pF]]) ch.applyOptions({ timeScale: { visible: id === last || id === 'main' } });
+}
+function paneCtl(k) {
+  for (const [id, name] of PANES) {
+    const el = $(`${k}-${id}`), d = document.createElement('div'); d.className = 'pctl';
+    d.innerHTML = `<button type="button" data-a="up" title="Move ${name} up">▲</button><button type="button" data-a="dn" title="Move ${name} down">▼</button><button type="button" data-a="min" title="Minimise this pane">–</button>`;
+    d.addEventListener('pointerdown', e => e.stopPropagation(), true);
+    d.addEventListener('click', e => { const a = e.target.dataset.a; if (!a) return; e.stopPropagation(); const i = LAY.order.indexOf(id);
+      if (a === 'up' && i > 0) [LAY.order[i - 1], LAY.order[i]] = [LAY.order[i], LAY.order[i - 1]];
+      else if (a === 'dn' && i < LAY.order.length - 1) [LAY.order[i + 1], LAY.order[i]] = [LAY.order[i], LAY.order[i + 1]];
+      else if (a === 'min') LAY.min[id] = !LAY.min[id];
+      saveLay(); layout(); for (const c of Object.values(cols)) if (c.level) c.level(); });
+    el.appendChild(d);
+  }
+}
 function solo(key) {
   const b = $('board');
   if (!key || b.dataset.solo === key) delete b.dataset.solo; else b.dataset.solo = key;
@@ -947,6 +980,7 @@ async function start() {
       $('clock').innerHTML = `<span class="cd">${m.date}</span><b class="num">${m.time}</b><small>${TZ}</small><span class="co num">${o.date === m.date ? '' : o.date + ' '}${o.time} ${on}</span>`; };
     tk_(); setInterval(tk_, 1000); tzSeg.addEventListener('click', tk_); }
   $('setBtn').addEventListener('click', settingsOpen);
+  paneCtl('c1'); paneCtl('c2'); layout();
   document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (!$('setPop').hidden) { $('setPop').hidden = true; return; } if (board.dataset.solo) solo(null); });
   for (const k of ['c1', 'c2']) {
     $(`${k}-grp`).addEventListener('click', e => { const g = e.target.dataset.g; if (g && (!cols[k].spec || cols[k].spec.g !== g)) cols[k].setGroup(g); });
