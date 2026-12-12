@@ -189,7 +189,7 @@
       <div class="chart" id="Gg"><div class="legend" id="Ggl"></div></div>
       <div class="ph sub"><b>Breadth</b> supporters above their own open (solid) · on MNQ's side (dotted) · events at 80% / 20%</div>
       <div class="chart" id="Gb"><div class="legend" id="Gbl"></div></div>
-      <div class="ph sub" title="Force Index (owner 12/12/2026): each member's side = the mean sign of its 1m / 5m / 7m / 9m MACD(12, 26), the four the nightly sync uses. Breadth = the group's average side x 100 (equal weight). Push = weighted by Nasdaq-100 weight x beta to MNQ: how hard the group pulls the index (names outside the Nasdaq-100 count 0)."><b>Force</b> each group's members' 1/5/7/9m MACD sides · −100 all bear, +100 all bull · ▲▼ a complete flip · bands 80 / 90
+      <div class="ph sub" title="Force Index (owner 12/12/2026): each member's side = the mean sign of its 1m / 5m / 7m / 9m MACD(12, 26), the four the nightly sync uses. Breadth = the group's average side x 100 (equal weight). Push = weighted by Nasdaq-100 weight x beta to MNQ: how hard the group pulls the index (names outside the Nasdaq-100 count 0)."><b>Force</b> each group's members' 1/5/7/9m MACD sides · −100 all bear, +100 all bull · each line in its pair's colours by its side of 0
         <span class="seg small" role="group" aria-label="Force"><button type="button" id="fBr" aria-pressed="true" title="Equal weight: the share of the group's names (and their MACDs) on each side">breadth</button><button type="button" id="fPu" aria-pressed="false" title="Weighted by Nasdaq-100 weight x beta: how hard the group pulls MNQ">push</button></span></div>
       <div class="chart" id="Gf"><div class="legend" id="Gfl"></div></div>
     </section>
@@ -277,8 +277,7 @@ Gb.priceScale('right').applyOptions({ autoScale: true });
 const fFmt = { type: 'custom', minMove: 1, formatter: v => (v > 0 ? '+' : '') + v.toFixed(0) };
 S.fS = lineOf(Gf, { color: GC.S, priceFormat: fFmt }); S.fN = lineOf(Gf, { color: GC.N, lineWidth: 1, priceFormat: fFmt }); S.fL = lineOf(Gf, { color: GC.L, lineWidth: 1, lineStyle: 2, priceFormat: fFmt });
 for (const s of [S.fS, S.fN, S.fL]) s.applyOptions({ autoscaleInfoProvider: () => ({ priceRange: { minValue: -100, maxValue: 100 } }) });
-for (const [v, a, st] of [[0, .45, 0], [80, .35, 2], [-80, .35, 2], [90, .55, 2], [-90, .55, 2], [100, .3, 0], [-100, .3, 0]])
-  S.fS.createPriceLine({ price: v, color: v > 0 ? `rgba(63,191,127,${a})` : v < 0 ? `rgba(232,96,76,${a})` : 'rgba(232,238,246,.45)', lineWidth: 1, lineStyle: st, axisLabelVisible: false });
+S.fS.createPriceLine({ price: 0, color: 'rgba(232,238,246,.5)', lineWidth: 1, lineStyle: 0, axisLabelVisible: false });   // the 0 line only (owner 12/12/2026: "no thresholds")
 let FMODE = 'br';
 $('fBr').onclick = () => setF('br'); $('fPu').onclick = () => setF('pu');
 function setF(m) { FMODE = m; $('fBr').setAttribute('aria-pressed', String(m === 'br')); $('fPu').setAttribute('aria-pressed', String(m === 'pu')); if (CUR && CUR.R) { CUR.FX = forceOf(CUR.R); drawForce(); show(CUR.hoverQ != null ? CUR.hoverQ : CUR.R.n - 1); } }
@@ -299,11 +298,8 @@ function forceOf(R) {   // each group: breadth and push, -100 .. +100, a value a
 function drawForce() {
   const R = CUR.R, FX = CUR.FX, closedN = R.n - (liveNight(CUR.night) ? 1 : 0);
   for (const g of ['S', 'N', 'L']) {
-    const a = FX[g][FMODE], s = S['f' + g], mk = [];
-    s.setData(pts(R.n, i => a[i]));
-    for (let i = 1; i < closedN; i++) for (const sd of [1, -1]) if (a[i] * sd >= 99.999 && !(a[i - 1] * sd >= 99.999))
-      mk.push({ time: tm(i), position: sd > 0 ? 'aboveBar' : 'belowBar', color: sd > 0 ? '#3FBF7F' : '#E8604C', shape: sd > 0 ? 'arrowUp' : 'arrowDown', size: g === 'S' ? 0.9 : 0.6 });
-    s.setMarkers(mk);
+    const a = FX[g][FMODE], s = S['f' + g], [up, dn] = FC[g];   // each group's pair, the member by its side of 0 (as the order flow)
+    s.setData(pts(R.n, i => a[i]).map(p => p.value == null ? p : { ...p, color: p.value >= 0 ? up : dn }));
   }
 }
 let MODE = 'beta', FSCALE = 'share';   // FSCALE: the order flow's scale, "% of own volume" first (owner 02/12/2026)
@@ -537,7 +533,7 @@ function formingStep() {
   const gp = pt(R.gap[i]);
   S.gap.update(gp.value == null ? gp : { ...gp, color: R.gap[i] * sgn(R.mpct[i]) > 0 ? 'rgba(43,182,138,.75)' : R.gap[i] * sgn(R.mpct[i]) < 0 ? 'rgba(240,85,95,.75)' : 'rgba(141,153,171,.5)' });
   S.br.update(pt(R.br[i] * 100)); S.brSide.update(pt(R.brSide[i] * 100));
-  CUR.FX = forceOf(R); for (const g of ['S', 'N', 'L']) S['f' + g].update(pt(CUR.FX[g][FMODE][i]));
+  CUR.FX = forceOf(R); for (const g of ['S', 'N', 'L']) { const p_ = pt(CUR.FX[g][FMODE][i]); S['f' + g].update(p_.value == null ? p_ : { ...p_, color: p_.value >= 0 ? FC[g][0] : FC[g][1] }); }
   if (LF.at) { CUR.flow = lfDoc(); CUR.F = flowCvd(); drawFlow(); }   // the order flow on the same minutes (its own trades move it too: lfSoon)
   tapeDraw();
   if (CUR.hoverQ == null) show(i); else tapeCursor(CUR.hoverQ);
@@ -678,9 +674,8 @@ function show(q) {
     + (q >= F.closed ? ' · this minute still forming' : CUR.flow.cover[q] !== '1' ? ' · <span style="color:var(--warn)">this minute not recorded</span>' : '') : '';
   flowCards(q);
   $('Ggl').innerHTML = `gap <b>${sg(gap, 3)}%</b> ${gap * d > 0 ? '· supporters further along MNQ\'s side' : gap * d < 0 ? '· supporters lagging' : ''}`;
-  if (CUR.FX) { const word = v => v >= 99.999 ? 'ALL BULL' : v <= -99.999 ? 'ALL BEAR' : v >= 90 ? '90+ bull' : v >= 80 ? '80+ bull' : v <= -90 ? '90+ bear' : v <= -80 ? '80+ bear' : '';
-    $('Gfl').innerHTML = (FMODE === 'pu' ? 'push · ' : 'breadth · ') + ['S', 'N', 'L'].map(g => { const a = CUR.FX[g][FMODE], v = a[q], b = q >= 15 ? a[q - 15] : NaN, imp = v === v && b === b ? (Math.abs(v) > Math.abs(b) && v * b >= 0 ? ' ↑' : Math.abs(v) < Math.abs(b) ? ' ↓' : '') : '';
-      return `<span style="color:${GC[g]}">${FNAME[g]} <b>${v === v ? (v > 0 ? '+' : '') + v.toFixed(0) : '–'}</b>${imp}${word(v) ? ` <b style="color:${v > 0 ? '#3FBF7F' : '#E8604C'}">${word(v)}</b>` : ''}</span>`; }).join(' &nbsp; ') + ' <span title="↑ stronger than 15 minutes ago, ↓ weaker">· 15m trend</span>'; }
+  if (CUR.FX) $('Gfl').innerHTML = (FMODE === 'pu' ? 'push · ' : 'breadth · ') + ['S', 'N', 'L'].map(g => { const v = CUR.FX[g][FMODE][q], col = v < 0 ? FC[g][1] : FC[g][0];
+      return `<span style="color:${col}">${FNAME[g]} <b>${v === v ? (v > 0 ? '+' : '') + v.toFixed(0) : '–'}</b></span>`; }).join(' &nbsp; ');
   $('Gbl').innerHTML = `above their open <b>${isNaN(b) ? '–' : Math.round(b * 100) + '%'}</b> · on MNQ's side ${isNaN(bs) ? '–' : Math.round(bs * 100) + '%'}`;
   const live = liveNight(CUR.night) && q === R.n - 1;
   $('status').innerHTML = (PREVIEW ? '<span class="pv">PREVIEW · saved data</span>' : '') +

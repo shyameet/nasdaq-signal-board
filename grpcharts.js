@@ -111,24 +111,29 @@ const DEF = {
     pbr: true, pbrWave: true, pbrLr: 27, pbrE1: 27, pbrE2: 34, pbrTfA: 3, pbrTfB: 9, qWU: '#26C6DA', qWD: '#FF8F00',
     qCL: '#3FBF7F', qCS: '#E8604C', qCW: '#F5A623' },
   // pane 2: RDX MTF EMA Waves v29 (vl3sbB): three timeframes, each up to three EMA pairs (A / B / C), in ticks (a basket: basis points)
-  waves: { tfs: [5, 11, 5], widths: [4, 4, 4], zeroW: 3,
+  waves: { tfs: [5, 11, 5, 9], widths: [4, 4, 4], zeroW: 3, xDots: false, xWaves: false,   // + the 9m row and the cross marks (owner 12/12/2026)
     pairs: [
       [{ on: false, f: 8, s: 21, up: '#4caf50', dn: '#801922' }, { on: true, f: 8, s: 47, up: '#4caf50', dn: '#801922' }, { on: true, f: 21, s: 47, up: '#2962ff', dn: '#9c27b0' }],
       [{ on: false, f: 8, s: 21, up: '#4caf50', dn: '#801922' }, { on: true, f: 8, s: 47, up: '#b8b8b8', dn: '#e65100' }, { on: true, f: 21, s: 47, up: '#5b9cf6', dn: '#ffeb3b' }],
-      [{ on: true, f: 8, s: 21, up: '#4caf50', dn: '#801922' }, { on: false, f: 8, s: 47, up: '#115E59', dn: '#991B1B' }, { on: true, f: 21, s: 47, up: '#00bcd4', dn: '#ff9800', step: true }]],
+      [{ on: true, f: 8, s: 21, up: '#4caf50', dn: '#801922' }, { on: false, f: 8, s: 47, up: '#115E59', dn: '#991B1B' }, { on: true, f: 21, s: 47, up: '#00bcd4', dn: '#ff9800', step: true }],
+      [{ on: false, f: 8, s: 21, up: '#a3e635', dn: '#c084fc' }, { on: true, f: 8, s: 47, up: '#22c55e', dn: '#fb7185' }, { on: true, f: 21, s: 47, up: '#4caf50', dn: '#673ab7' }]],
     zeroOn: false, zUp: '#089981', zDn: '#f23645' },
   // pane 4: RDX PBR Early v3 (hBU7K3), his inputs
   pbr: { preset: 'Early', cTfs: [30, 9, 1], cLr: false, cLn: 27, cE1: 13, cE2: 13, conf: 3, fan: 10,
     tint: true, band: true, marks: true, offMarks: false, cU: '#3FBF7F', cD: '#E8604C',
     tW: 7, tE: 5, tMa: 5, tMb: 7, mZero: 'True zero', mSg: 9,
-    u: ['#089981', '#2962FF', '#FFFFFF'], d: ['#F23645', '#FFEB3B', '#AB47BC'], ns: '#787B86', nc: '#00E5FF', go: '#FF9100', goOn: false, showA: [true, true, true], showNc: true, w: 4, ncW: 2, goW: 4 },   // no Globex line on the PBR pane (owner 12/12/2026)
+    u: ['#089981', '#2962FF', '#FFFFFF'], d: ['#F23645', '#FFEB3B', '#AB47BC'], ns: '#787B86', nc: '#00E5FF', go: '#FF9100', goOn: false, showA: [true, true, true], showNc: true,
+    // more PBR averages (owner 12/12/2026: "i also want other timeframes on the PBR too"): the same EMA 13 / 13 on price, each its own pair, coloured by its side of 0
+    extra: [{ on: false, tf: 2, up: '#a3e635', dn: '#c084fc' }, { on: false, tf: 7, up: '#22c55e', dn: '#fb7185' }, { on: false, tf: 9, up: '#90caf9', dn: '#ffab91' }, { on: false, tf: 15, up: '#C6FF00', dn: '#FF4081' }], w: 4, ncW: 2, goW: 4 },   // no Globex line on the PBR pane (owner 12/12/2026)
   // pane 5: the Force Index (owner 12/12/2026): the group's members' MACD sides, -100 all bear .. +100 all bull
   // (12/12/2026: "plot the force index for leads neuts and mnq / xyz in a single pane / i should be able to select and deselect which ones
   // i want to show in the pane / just one line for each group"): every line = the mean sign of its MACDs x 100; a group = its members' mean
-  force: { on: true, tfs: [1, 5, 7, 9], look: 15, w: 2, zones: true, shade: true, flips: true,
-    show: { S: true, N: true, L: false, MNQ: true, XYZ: true }, col: { S: '#D4A437', N: '#45B0E1', L: '#b39ddb', MNQ: '#FFFFFF', XYZ: '#FF9100' } },
+  // no thresholds: the 0 line only; each line its own colour PAIR, the member shown by its side of 0 (owner 12/12/2026)
+  force: { on: true, tfs: [1, 5, 7, 9], look: 15, w: 2,
+    show: { S: true, N: true, L: false, MNQ: true, XYZ: true },
+    up: { S: '#089981', N: '#2962ff', L: '#b0bec5', MNQ: '#ffffff', XYZ: '#00bcd4' }, dn: { S: '#f23645', N: '#ffeb3b', L: '#ff9800', MNQ: '#ab47bc', XYZ: '#f57f17' } },
 };
-const CFG_KEY = 'nsb.grp.cfg.v2';   // v2 (12/12/2026): the new defaults apply to everyone
+const CFG_KEY = 'nsb.grp.cfg.v3';   // v2 (12/12/2026): the new defaults apply to everyone
 const clone = o => JSON.parse(JSON.stringify(o));
 function merge(base, over) {   // a saved setting replaces its default; keys the page no longer has are dropped
   if (Array.isArray(base) && base.every(x => typeof x !== 'object')) return Array.isArray(over) && over.length && over.every(x => typeof x === typeof base[0]) ? over.slice() : base.slice();   // a list of timeframes: yours as typed
@@ -260,6 +265,7 @@ function compute(S) {
   const AV = tfs.map(tf => priceAvg(t, c, tf, lrU, lrN, eA, eB)), A = AV.map(x => cut(x.v)), Sl = AV.map(x => { const o = new Float64Array(N); for (let j = 0; j < N; j++) o[j] = x.v[j + n1] - x.p[j + n1]; return o; });
   const refA = new Float64Array(N); { let r = cc[0]; for (let j = 0; j < N; j++) { if (j && day[j] !== day[j - 1]) r = cc[j - 1]; refA[j] = r; } }
   const pct = (p, j) => (p / refA[j] - 1) * 100;
+  R.pX = P.extra.map(x => x.on ? Float64Array.from(cut(priceAvg(t, c, x.tf, lrU, lrN, eA, eB).v), (v, j) => pct(v, j)) : null);
   R.pA = A.map(a => Float64Array.from(a, (v, j) => pct(v, j))); R.pNc = Float64Array.from(cc, (v, j) => pct(v, j)); R.pGo = Float64Array.from(R.go, (v, j) => pct(v, j));
   R.stk = new Int8Array(N); R.sk = new Int8Array(N); R.tr = new Int8Array(N); R.fan = new Uint8Array(N); R.aln = new Int8Array(N);
   { let run = 0, lst = 0, tr = 0;
@@ -421,6 +427,29 @@ class Tags {
     });
   }
 }
+// the waves' cross marks drawn over the pane (no effect on its scale): dots at a wave's 0 cross, triangles where the fast wave crosses 21/47
+class WaveMarks {
+  constructor(col) { this.col = col; this.pts = []; this.views = [{ zOrder: () => 'top', renderer: () => ({ draw: t => this.render(t) }) }]; }
+  attached({ requestUpdate }) { this.requestUpdate = requestUpdate; }
+  detached() { this.requestUpdate = null; }
+  paneViews() { return this.views; }
+  updateAllViews() {
+    const c = this.col, out = []; this.pts = out; if (!c.wMarks || !c.R) return;
+    const ts = c.pW.timeScale(), r = ts.getVisibleLogicalRange(); if (!r) return;
+    for (const m of c.wMarks) { if (m.j < r.from - 1 || m.j > r.to + 1) continue; const x = ts.logicalToCoordinate(m.j), y = c.zW.priceToCoordinate(m.v); if (x !== null && y !== null) out.push([x, y, m]); }
+  }
+  render(target) {
+    target.useMediaCoordinateSpace(({ context: g }) => {
+      g.font = '600 9px "IBM Plex Mono", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      for (const [x, y, m] of this.pts) {
+        g.fillStyle = m.color;
+        if (m.k === 'dot') { g.beginPath(); g.arc(x, y, 2.5, 0, Math.PI * 2); g.fill(); continue; }
+        const d = m.k === 'up' ? 1 : -1, yy = y + d * 8; g.beginPath(); g.moveTo(x, yy - d * 5); g.lineTo(x - 4, yy + d * 2); g.lineTo(x + 4, yy + d * 2); g.closePath(); g.fill();
+        g.fillText(m.text, x, yy + d * 9);
+      }
+    });
+  }
+}
 let syncing = false, touched = false;
 const GROUP = { S: 'Leaders', N: 'Neutrals', L: 'Laggards', MNQ: 'MNQ', XYZ: 'XYZ100' };
 const GROUP_TIP = { MNQ: 'Micro Nasdaq-100 (CME)', XYZ: 'XYZ100 (Hyperliquid)', S: 'Leaders (the Groups page\'s supporters): 10-night sync with MNQ 0.84 or more', N: 'Neutrals: sync 0.75 to 0.84', L: 'Laggards: sync under 0.75' };
@@ -453,6 +482,7 @@ class Column {
     // pane 2: waves
     const wf = { type: 'price', precision: 1, minMove: 0.1 };
     this.pW = mk('pw', false, false); this.zW = pl(this.pW, 'rgba(120, 123, 134, 0.6)', CFG.waves.zeroW, { priceFormat: wf });
+    this.wmk = new WaveMarks(this); this.zW.attachPrimitive(this.wmk);
     this.wv = CFG.waves.pairs.map((ps, k) => ps.map((p, q) => pl(this.pW, p.up, CFG.waves.widths[q], { priceFormat: wf, lastValueVisible: p.on, visible: p.on, lineType: p.step ? 1 : 0 })));
     // pane 3: MACD MTF (5m / 7m) with its signal lines and the PBR marks + wave
     this.pB = mk('pb', false, false); this.zB = pl(this.pB, MACD_ZERO, 1, { priceFormat: fmt });
@@ -469,14 +499,11 @@ class Column {
     this.goS = pl(this.pP, P.go, P.goW, { priceFormat: pf, lineType: 0, visible: P.goOn });
     this.aS = [2, 1, 0].map(k => pl(this.pP, P.u[k], P.w, { priceFormat: pf, lastValueVisible: true }));
     this.ncS = pl(this.pP, P.nc, P.ncW, { priceFormat: pf, lastValueVisible: true });
+    this.xS = P.extra.map(x => pl(this.pP, x.up, 2, { priceFormat: pf, lastValueVisible: x.on, visible: x.on }));
     // pane 5: the Force Index
     const FC = CFG.force, ff = { type: 'custom', minMove: 1, formatter: v => (v > 0 ? '+' : '') + v.toFixed(0) }, fix = () => ({ priceRange: { minValue: -100, maxValue: 100 } });
     this.pF = mk('pf', false, true); this.zF = pl(this.pF, 'rgba(232,238,246,.45)', 1, { priceFormat: ff, autoscaleInfoProvider: fix });
-    this.fzone = new Zones(() => this.pF, this.zF); this.zF.attachPrimitive(this.fzone);
-    this.fshade = new Bands(() => this.pF, () => this.n(), j => { const a = this.fBase(); if (!FC.shade || !this.closed(j) || !a) return null; const v = a[j], b = j >= FC.look ? a[j - FC.look] : NaN;
-      return v >= 80 && v > b ? 'rgba(63,191,127,.16)' : v <= -80 && v < b ? 'rgba(232,96,76,.16)' : null; });
-    this.zF.attachPrimitive(this.fshade);
-    this.fS = {}; for (const k of FKEYS) this.fS[k] = pl(this.pF, FC.col[k], FC.w, { priceFormat: ff, lastValueVisible: true, visible: FC.on && FC.show[k], autoscaleInfoProvider: fix });
+    this.fS = {}; for (const k of FKEYS) this.fS[k] = pl(this.pF, FC.up[k], FC.w, { priceFormat: ff, lastValueVisible: true, visible: FC.on && FC.show[k], autoscaleInfoProvider: fix });
     $(`${key}-tf`).addEventListener('pointerdown', e => { const b = e.target.closest('[data-f]'); if (!b) return; e.stopPropagation(); forceToggle(b.dataset.f); });
     for (const id of ['tm', 'ta', 'tw', 'tb', 'tp']) $(`${key}-${id}`).addEventListener('pointerdown', e => { const b = e.target.closest('[data-l]'); if (!b) return; e.stopPropagation(); lineToggle(b.dataset.l); });
     this.panes = [this.pA, this.pW, this.pB, this.pP, this.pF];   // his TV order: TrendTrades' place (MACD 2m / 1m), Waves, MACD 5m / 7m, RDX PBR Early
@@ -524,12 +551,10 @@ class Column {
     B.lines.forEach((x, k) => { v(this.mB[k], x.on); this.sB[k].applyOptions({ visible: x.on && B.sig }); });
     v(this.qW, B.pbr && B.pbrWave);
     W.pairs.forEach((ps, k) => ps.forEach((p, q) => v(this.wv[k][q], p.on)));
-    [2, 1, 0].forEach((k, q) => v(this.aS[q], P.showA[k])); v(this.ncS, P.showNc); this.goS.applyOptions({ visible: P.goOn });
+    [2, 1, 0].forEach((k, q) => v(this.aS[q], P.showA[k])); v(this.ncS, P.showNc); P.extra.forEach((x, k) => v(this.xS[k], x.on)); this.goS.applyOptions({ visible: P.goOn });
     for (const k of FKEYS) v(this.fS[k], FC.on && FC.show[k]);
     if (this.gxl.requestUpdate) this.gxl.requestUpdate();
   }
-  fBaseKey() { return FKEYS.find(k => CFG.force.show[k] && this.R && this.R.force && this.R.force[k]) || null; }   // the shading / arrows follow the first line shown
-  fBase() { const k = this.fBaseKey(); return k ? this.R.force[k] : null; }
   closed(i) { return this.R && i < this.R.N - (this.forming ? 1 : 0); }   // states at a candle's close only
   drawBars() { const R = this.R; if (!R) return []; if (!this._dw || this._dw.n !== R.N || this._dw.c !== R.c[R.N - 1]) this._dw = { n: R.N, c: R.c[R.N - 1], a: Array.from(R.t, (t, j) => ({ time: t, open: R.o[j], close: R.c[j] })) }; return this._dw.a; }
   dayBars() { if (!this.R) return []; if (!this._db || this._db.n !== this.R.N) this._db = { n: this.R.N, a: Array.from(this.R.t, t => ({ time: t })) }; return this._db.a; }
@@ -578,13 +603,17 @@ class Column {
     put(this.goS, line(R.pGo));
     [2, 1, 0].forEach((k, q) => put(this.aS[q], line(R.pA[k], j => R.sk[j] === 1 ? P.u[k] : R.sk[j] === -1 ? P.d[k] : P.ns)));
     put(this.ncS, line(R.pNc));
-    if (R.force) { for (const k of FKEYS) { const a = R.force[k]; if (a) put(this.fS[k], line(a)); else if (full) this.fS[k].setData([]); }
-      if (full || this._fN !== R.N) { this._fN = R.N; const bk = this.fBaseKey(), a = bk && R.force[bk], mk = [];
-        if (a && CFG.force.flips) for (let j = 1; j < R.N; j++) { if (!this.closed(j)) continue; for (const sd of [1, -1]) if (a[j] * sd >= 99.999 && !(a[j - 1] * sd >= 99.999))
-          mk.push({ time: T(j), position: sd > 0 ? 'aboveBar' : 'belowBar', shape: sd > 0 ? 'arrowUp' : 'arrowDown', color: sd > 0 ? '#3FBF7F' : '#E8604C', size: 0.8 }); }
-        for (const k of FKEYS) this.fS[k].setMarkers(k === bk ? mk : []); } }
+    P.extra.forEach((x, k) => { const a = R.pX[k]; if (a) put(this.xS[k], line(a, j => a[j] >= 0 ? x.up : x.dn)); else if (full) this.xS[k].setData([]); });
+    if (R.force) for (const k of FKEYS) { const a = R.force[k], up = CFG.force.up[k], dn = CFG.force.dn[k]; if (a) put(this.fS[k], line(a, j => a[j] >= 0 ? up : dn)); else if (full) this.fS[k].setData([]); }
+    // the waves' cross marks (his Waves script's "Dot every cross", and where the fast wave crosses the slow one on a timeframe)
+    if (full || this._wN !== R.N) { this._wN = R.N; const out = [];
+      W.pairs.forEach((ps, k) => ps.forEach((p, q) => { const a = R.wave[k][q];
+        if (a && W.xDots) for (let j = 1; j < R.N; j++) if (this.closed(j) && a[j] * a[j - 1] < 0) out.push({ j, v: 0, k: 'dot', color: a[j] > 0 ? p.up : p.dn });
+        if (a && W.xWaves && q === 2) { const fast = R.wave[k][1] || R.wave[k][0]; if (fast) for (let j = 1; j < R.N; j++) { if (!this.closed(j)) continue; const d0 = fast[j - 1] - a[j - 1], d1 = fast[j] - a[j];
+          if (d0 * d1 < 0) out.push({ j, v: a[j], k: d1 > 0 ? 'up' : 'dn', color: d1 > 0 ? p.up : p.dn, text: tfName(W.tfs[k]) }); } } }));
+      this.wMarks = out; }
     this.drawnN = R.N; this.drawnT0 = R.t[0];
-    for (const p of [this.bg, this.ribB, this.ribT, this.gxl, this.ptint, this.tags, this.fzone, this.fshade]) if (p.requestUpdate) p.requestUpdate();
+    for (const p of [this.bg, this.ribB, this.ribT, this.gxl, this.ptint, this.tags, this.wmk]) if (p.requestUpdate) p.requestUpdate();
     if (this.level) this.level();
     NsbDraw.redraw();
     if (first || (full && !touched)) requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -618,16 +647,16 @@ class Column {
     tag('ta', macTag(CFG.macdA, 'macdA'));
     tag('tb', macTag(B, 'macdB') + (B.pbr ? chip('macdB.pbrWave', B.pbrWave, 'wave 1m', B.qWU, val(R.qW[j], R.qW[j] >= 0 ? B.qWU : B.qWD, dg)) : ''));
     tag('tw', `<span class="tn">Waves · ${this.unit}</span>` + W.pairs.map((ps, k) => ps.map((p, q) => { const a = R.wave[k][q];
-      return chip(`waves.pairs.${k}.${q}.on`, p.on, `${tfName(W.tfs[k])} ${p.f}/${p.s}`, p.up, a ? val(a[j], a[j] > 0 ? p.up : p.dn, 1) : '…'); }).join('')).join(''));
-    { const FC = CFG.force, F_ = R.force || {}, bk = this.fBaseKey();
-      tag('tf', `<span class="tn">Force</span>` + FKEYS.map(k => { const on = FC.show[k], a = F_[k], v = a ? a[j] : NaN, b = a && j >= FC.look ? a[j - FC.look] : NaN;
+      return chip(`waves.pairs.${k}.${q}.on`, p.on, `${tfName(W.tfs[k])} ${p.f}/${p.s}`, p.up, a ? val(a[j], a[j] > 0 ? p.up : p.dn, 1) : '…'); }).join('')).join('') +
+      chip('waves.xDots', W.xDots, '0-cross dots', '#8d99ab', '') + chip('waves.xWaves', W.xWaves, 'wave crosses', '#8d99ab', ''));
+    { const FC = CFG.force, F_ = R.force || {};
+      tag('tf', `<span class="tn">Force</span>` + FKEYS.map(k => { const on = FC.show[k], a = F_[k], v = a ? a[j] : NaN, col = ok(v) && v < 0 ? FC.dn[k] : FC.up[k];
         if (!on) return `<span class="lc off" data-f="${k}" title="${FNAME_[k]}: click to add">+${FNAME_[k]}</span>`;
-        const tr = ok(v) && ok(b) ? (Math.abs(v) > Math.abs(b) && v * b >= 0 ? '↑' : Math.abs(v) < Math.abs(b) ? '↓' : '') : '';
-        const word = !ok(v) ? '' : v >= 99.999 ? ' ALL BULL' : v <= -99.999 ? ' ALL BEAR' : v >= 80 ? ' 80+' : v <= -80 ? ' 80+' : '';
-        return `<span class="lc" data-f="${k}" title="${FNAME_[k]}: click to hide${k === bk ? ' · its 80+ shading and flip arrows are drawn' : ''}"><i style="color:${FC.col[k]}">${FNAME_[k]}</i> <b class="t-v" style="color:${FC.col[k]}">${ok(v) ? (v > 0 ? '+' : '') + v.toFixed(0) : a ? '–' : '…'}</b>${tr}${word ? `<b style="color:${v > 0 ? '#3FBF7F' : '#E8604C'}">${word}</b>` : ''}</span>`; }).join('')); }
+        return `<span class="lc" data-f="${k}" title="${FNAME_[k]}: click to hide"><i style="color:${col}">${FNAME_[k]}</i> <b class="t-v" style="color:${col}">${ok(v) ? (v > 0 ? '+' : '') + v.toFixed(0) : a ? '–' : '…'}</b></span>`; }).join('')); }
     const nm = P.preset === 'Early' ? ['1m', '3m', '5m'] : P.preset === 'Custom' ? P.cTfs.map(tfName) : ['1m', '2m', '3m'];
     tag('tp', `<span class="tn">RDX PBR Early</span>` + chip('pbr.showNc', P.showNc, '% chg', P.nc, val(R.pNc[j], P.nc, 3)) +
       [0, 1, 2].map(k => chip(`pbr.showA.${k}`, P.showA[k], nm[k], R.sk[j] === 1 ? P.u[k] : R.sk[j] === -1 ? P.d[k] : P.ns, val(R.pA[k][j], R.sk[j] === 1 ? P.u[k] : R.sk[j] === -1 ? P.d[k] : P.ns, 3))).join('') +
+      P.extra.map((x, k) => { const a = R.pX[k]; return chip(`pbr.extra.${k}.on`, x.on, tfName(x.tf), a && a[j] < 0 ? x.dn : x.up, a ? val(a[j], a[j] >= 0 ? x.up : x.dn, 3) : ''); }).join('') +
       chip('pbr.goOn', P.goOn, 'Globex open', P.go, val(R.pGo[j], P.go, 3)) +
       `<span>trend <b style="color:${R.tr[j] > 0 ? P.cU : R.tr[j] < 0 ? P.cD : '#8d99ab'}">${R.tr[j] > 0 ? 'UP' : R.tr[j] < 0 ? 'DOWN' : 'off'}</b></span>` +
       `<span>look <b style="color:${R.aln[j] > 0 ? P.cU : R.aln[j] < 0 ? P.cD : '#8d99ab'}">${R.aln[j] > 0 ? 'LONG' : R.aln[j] < 0 ? 'SHORT' : '–'}</b></span>`);
@@ -801,7 +830,7 @@ Object.assign(Column.prototype, {
     $(`${this.key}-list`).textContent = ms.length ? `${ms.length} · ` + ms.map(x => x.tk).join(' ') : GROUP_TIP[g];
     $(`${this.key}-list`).title = !ms.length ? GROUP_TIP[g] : `${GROUP_TIP[g]}. Equal-weight composite of their Hyperliquid perps from 100 (review of ${G.asof}):\n` + ms.map(x => `${x.tk} ${x.sync.toFixed(3)}`).join(', ');
     $(`${this.key}-note`).textContent = 'Loading…';
-    for (const s of [this.candles, this.ma1, this.ma2, this.mx, this.mid, this.en, ...this.zeros, ...this.mA, ...this.sA, ...this.mB, ...this.sB, this.qW, this.qM, ...this.wv.flat(), this.goS, ...this.aS, this.ncS, ...Object.values(this.fS)]) s.setData([]); for (const x of Object.values(this.fS)) x.setMarkers([]);
+    for (const s of [this.candles, this.ma1, this.ma2, this.mx, this.mid, this.en, ...this.zeros, ...this.mA, ...this.sA, ...this.mB, ...this.sB, this.qW, this.qM, ...this.wv.flat(), this.goS, ...this.aS, this.ncS, ...Object.values(this.fS), ...this.xS]) s.setData([]); this.wMarks = [];
     if (spec.k === 'hl' && !spec.c.length) { $(`${this.key}-note`).textContent = 'No names in this group tonight'; return; }
     try {
       if (spec.k === 'cme') { const d = await cmeLoad('MNQ'); if (v !== this.ver) return; this.data = d; this.fmtSet = true; this.unit = 'ticks'; this.setFormat(2, 4); }
@@ -848,7 +877,8 @@ function settingsForm() {
     [f('magic.up', 'EMA up'), f('magic.upRev', 'up, falling'), f('magic.down', 'down'), f('magic.flat', 'flat')],
     [f('magic.gxOn', 'Globex open line'), f('magic.gxColor', 'colour'), f('magic.gxW', 'width')]]]);
   S.push(['Pane 1 · MACD (TrendTrades\' place)', [[f('macdA.w', 'MACD width'), f('macdA.sig', 'signal lines')], ...lines('macdA.lines', CFG.macdA.lines.length)]]);
-  S.push(['Pane 2 · RDX MTF EMA Waves', [[f('waves.tfs.0', 'TF 1 (min)'), f('waves.tfs.1', 'TF 2'), f('waves.tfs.2', 'TF 3'), f('waves.widths.0', 'width A'), f('waves.widths.1', 'B'), f('waves.widths.2', 'C')],
+  S.push(['Pane 2 · RDX MTF EMA Waves', [[...CFG.waves.tfs.map((x, k) => f(`waves.tfs.${k}`, `TF ${k + 1} (min)`)), f('waves.widths.0', 'width A'), f('waves.widths.1', 'B'), f('waves.widths.2', 'C')],
+    [f('waves.xDots', 'a dot at every 0 cross'), f('waves.xWaves', 'mark where the fast wave crosses 21/47')],
     ...CFG.waves.pairs.flatMap((ps, k) => ps.map((p, q) => [f(`waves.pairs.${k}.${q}.on`, `TF ${k + 1} ${'ABC'[q]}`), f(`waves.pairs.${k}.${q}.f`, 'fast EMA'), f(`waves.pairs.${k}.${q}.s`, 'slow EMA'), f(`waves.pairs.${k}.${q}.up`, 'above'), f(`waves.pairs.${k}.${q}.dn`, 'below')])),
     [f('waves.zeroW', 'zero width'), f('waves.zeroOn', 'colour the zero line by the first two waves'), f('waves.zUp', 'above'), f('waves.zDn', 'below')]]]);
   S.push(['Pane 3 · RDX MACD MTF Cross', [[f('macdB.w', 'MACD width'), f('macdB.sig', 'signal lines'), f('macdB.sigW', 'signal width')], ...lines('macdB.lines', CFG.macdB.lines.length),
@@ -861,9 +891,9 @@ function settingsForm() {
     [f('pbr.u.0', 'Fast stacked long'), f('pbr.d.0', 'short'), f('pbr.u.1', 'Middle long'), f('pbr.d.1', 'short'), f('pbr.u.2', 'Slow long'), f('pbr.d.2', 'short'), f('pbr.ns', 'not stacked')],
     [f('pbr.nc', '% change'), f('pbr.go', 'Globex open'), f('pbr.cU', 'up'), f('pbr.cD', 'down'), f('pbr.w', 'average width'), f('pbr.ncW', '% change width'), f('pbr.goW', 'Globex width')]]]);
   S.push(['Pane 5 · Force Index', [[f('force.on', 'show the pane'), f('force.tfs', 'MACD timeframes (min)', 'list'), f('force.look', 'improving: against N min ago'), f('force.w', 'width')],
-    FKEYS.flatMap(k => [f(`force.show.${k}`, FNAME_[k]), f(`force.col.${k}`, '')]),
-    [f('force.zones', '80 / 90 bands'), f('force.shade', 'shade 80+ and improving (the first line shown)'), f('force.flips', 'complete-flip arrows (the first line shown)')]]]);
-  S[3][1].push([f('pbr.goOn', 'Globex open line (PBR pane)')]);
+    FKEYS.flatMap(k => [f(`force.show.${k}`, FNAME_[k]), f(`force.up.${k}`, 'above 0'), f(`force.dn.${k}`, 'below 0')])]]);
+  S[4][1].push(CFG.pbr.extra.flatMap((x, k) => [f(`pbr.extra.${k}.on`, `Extra ${k + 1}`), f(`pbr.extra.${k}.tf`, 'TF (min)'), f(`pbr.extra.${k}.up`, 'above 0'), f(`pbr.extra.${k}.dn`, 'below 0')]));
+  S[4][1].push([f('pbr.goOn', 'Globex open line (PBR pane)')]);
   return S;
 }
 function settingsOpen() {
