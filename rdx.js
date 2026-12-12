@@ -690,9 +690,9 @@ async function ensureForce() {
 // (+$240 / -$800), entries only 18:00-24:00 ET (owner 12/12/2026), flat 15:35 ET, one trade at a time, the stop first on a bar touching both.
 // The same rule and numbers as Group charts' MNQ chart. Closed minutes only.
 const BIASK = new Set(['S', 'N', 'L']);
-const FLIP = (() => { const d = { on: true, tint: true, marks: true, qty: 6, pv: 2, fee: 1.90, tp: 30, sl: 100, slip: 1, from: 18, to: 24, up: '#089981', dn: '#f23645', alpha: 0.13 };
-  try { const v = JSON.parse(localStorage.getItem('nsb.rdx.flip')); if (v) for (const k of ['on', 'tint', 'marks']) if (typeof v[k] === 'boolean') d[k] = v[k]; } catch (e) {} return d; })();
-const saveFlip = () => { try { localStorage.setItem('nsb.rdx.flip', JSON.stringify({ on: FLIP.on, tint: FLIP.tint, marks: FLIP.marks })); } catch (e) {} };
+const FLIP = (() => { const d = { on: true, tint: true, marks: true, qty: 6, pv: 2, fee: 1.90, tp: 30, sl: 100, slip: 1, split: false, sQ1: 4, sTp1: 25, sQ2: 2, sTp2: 100, sSl: 60, from: 18, to: 24, up: '#089981', dn: '#f23645', alpha: 0.13 };
+  try { const v = JSON.parse(localStorage.getItem('nsb.rdx.flip')); if (v) for (const k of ['on', 'tint', 'marks', 'split']) if (typeof v[k] === 'boolean') d[k] = v[k]; } catch (e) {} return d; })();
+const saveFlip = () => { try { localStorage.setItem('nsb.rdx.flip', JSON.stringify({ on: FLIP.on, tint: FLIP.tint, marks: FLIP.marks, split: FLIP.split })); } catch (e) {} };
 const etMinOf = (() => { const f = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }), memo = new Map();
   return t => { const hk = Math.floor(t / HOUR); let o = memo.get(hk); if (o === undefined) { o = parseInt(f.format(new Date(hk * HOUR)), 10) % 24; memo.set(hk, o); } return o * 60 + Math.floor((t % HOUR) / MIN); }; })();
 const flipWin = em => { const a = FLIP.from * 60, b = FLIP.to * 60; return !(b > a) || (em >= a && em < b); };
@@ -712,6 +712,18 @@ function flipTrades(R, nClosed, trades) {
   const B = { tp: FLIP.tp, sl: FLIP.sl, pv: FLIP.pv * FLIP.qty, fee: FLIP.fee * FLIP.qty, slip: FLIP.slip }, tr = []; let open = null;
   for (let j = 1; j < nClosed; j++) {
     const em = etMinOf(R.t[j]), flatNow = em >= 15 * 60 + 35 && em < 18 * 60, newDay = NsbCme.dayNo(R.t[j]) !== NsbCme.dayNo(R.t[j - 1]);
+    if (open && open.legs) { const d = open.d, st = open.sl, mv = FLIP.pv; let all = null;   // the split bracket (owner 12/12/2026): legs, one stop
+      if (newDay) all = { px: R.c[j - 1], why: '15:35 flat', j: j - 1 };
+      else if (d > 0 ? R.l[j] <= st : R.h[j] >= st) all = { px: st, why: 'stop' };
+      else { for (const L of open.legs) if (L.open && (d > 0 ? R.h[j] >= L.tg : R.l[j] <= L.tg)) { L.open = false; L.xj = j; L.xpx = L.tg; L.why = 'target'; }
+        if (flatNow) all = { px: R.c[j], why: '15:35 flat' }; }
+      if (all) for (const L of open.legs) if (L.open) { L.open = false; L.xj = all.j !== undefined ? all.j : j; L.xpx = all.px; L.why = all.why; }
+      if (open.legs.every(L => !L.open)) {
+        let usd = 0, q = 0; for (const L of open.legs) { usd += (L.xpx - open.px) * d * L.q * mv - FLIP.fee * L.q - (L.why === 'target' ? 1 : 2) * FLIP.slip * tick * L.q * mv; q += L.q; }
+        const last = open.legs.reduce((x, L) => L.xj > x.xj ? L : x, open.legs[0]);
+        open.xj = last.xj; open.xpx = last.xpx; open.usd = usd; open.pts = usd / (q * mv); open.why = open.legs.map(L => L.why === 'target' ? 'TP' + L.n : L.why === 'stop' ? 'stop' : 'flat').filter((v, i, x) => x.indexOf(v) === i).join(' + ');
+        tr.push(open); open = null; }
+      continue; }
     if (open) { const d = open.d, st = open.px - d * B.sl, tg = open.px + d * B.tp; let x = null;
       if (newDay) x = { px: R.c[j - 1], why: '15:35 flat', j: j - 1 };
       else if (d > 0 ? R.l[j] <= st : R.h[j] >= st) x = { px: st, why: 'stop' };
@@ -720,9 +732,11 @@ function flipTrades(R, nClosed, trades) {
       if (x) { open.xj = x.j !== undefined ? x.j : j; open.xpx = x.px; open.why = x.why; open.pts = (x.px - open.px) * d;
         open.usd = open.pts * B.pv - B.fee - (x.why === 'target' ? 1 : 2) * B.slip * tick * B.pv; tr.push(open); open = null; continue; } }
     if (!open && flip[j] && !(em >= 15 * 60 + 30 && em < 18 * 60) && flipWin(em) && !newDay)
-      open = { j, d: bias[j], px: R.c[j], tp: R.c[j] + bias[j] * B.tp, sl: R.c[j] - bias[j] * B.sl };
+      { open = { j, d: bias[j], px: R.c[j], tp: R.c[j] + bias[j] * B.tp, sl: R.c[j] - bias[j] * B.sl };
+        if (FLIP.split) { const px = R.c[j], d = bias[j]; open.sl = px - d * FLIP.sSl; open.tp = px + d * FLIP.sTp1; open.tp2 = px + d * FLIP.sTp2;
+          open.legs = [{ n: 1, q: FLIP.sQ1, tg: open.tp, open: true }, { n: 2, q: FLIP.sQ2, tg: open.tp2, open: true }].filter(L => L.q > 0); } }
   }
-  if (open) { open.pts = (R.c[R.N - 1] - open.px) * open.d; open.usd = null; open.live = true; tr.push(open); }
+  if (open) { open.pts = (R.c[R.N - 1] - open.px) * open.d; open.usd = null; open.live = true; if (open.legs) open.why = open.legs.filter(L => !L.open).map(L => 'TP' + L.n).join(' + '); tr.push(open); }
   R.btr = tr;
 }
 function flipToggle(k) { FLIP[k] = !FLIP[k]; saveFlip(); if (k === 'on') ensureForce(); for (const c of Object.values(cols)) { c.full = true; if (c.spec) c.tick(); } }
@@ -753,7 +767,7 @@ class FlipBoxes {
     const c = this.col, R = c.R, out = [], ar = []; this.boxes = out; this.arrows = ar; if (!R || !R.bflip || !FLIP.on || !FLIP.marks) return;
     const ts = c.main.timeScale(), y = v => c.candles.priceToCoordinate(v), taken = new Set((R.btr || []).map(q => q.j));
     for (const q of R.btr || []) { const a = ts.logicalToCoordinate(c.mL(q.j)), b = ts.logicalToCoordinate(c.mL(q.xj !== undefined ? q.xj : R.N - 1));
-      const ye = y(q.px), yt = y(q.tp), ys = y(q.sl); if (a === null || b === null || ye === null || yt === null || ys === null) continue; out.push([a, Math.max(b, a + 4), ye, yt, ys, q]); }
+      const ye = y(q.px), yt = y(q.tp2 !== undefined ? q.tp2 : q.tp), ys = y(q.sl); if (a === null || b === null || ye === null || yt === null || ys === null) continue; out.push([a, Math.max(b, a + 4), ye, yt, ys, q]); }
     const isM = c.spec && (c.spec.k === 'cme' && c.spec.s === 'MNQ' || c.spec.k === 'hl' && c.spec.c.length === 1 && c.spec.c[0] === 'xyz:XYZ100');
     for (let j = 0; j < R.N; j++) if (R.bflip[j]) { const x = ts.logicalToCoordinate(c.mL(j)); if (x === null) continue; const u = R.bias[j] > 0;
       const yy = y(u ? R.l[j] : R.h[j]); if (yy === null) continue; const em = etMinOf(R.t[j]);
@@ -776,9 +790,14 @@ class FlipBoxes {
           if (yx !== null) { g.strokeStyle = rc; g.lineWidth = 2; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(a, ye); g.lineTo(b, yx); g.stroke(); g.setLineDash([]);
             g.fillStyle = rc; g.beginPath(); g.arc(b, yx, 4.5, 0, Math.PI * 2); g.fill(); g.strokeStyle = '#131722'; g.lineWidth = 1.5; g.stroke(); } }
         const lx = a + 4;
+        if (q.legs) { const L1 = q.legs.find(L => L.n === 1), L2 = q.legs.find(L => L.n === 2), y1 = c.candles.priceToCoordinate(q.tp), Q = q.legs.reduce((x, L) => x + L.q, 0);
+          if (y1 !== null && L1) { g.setLineDash([6, 3]); hline(a, b, y1, '#3FBF7F', 2); g.setLineDash([]); tag(lx, y1 + (q.d > 0 ? -10 : 10), `TP1 ${f(q.tp)}  ${L1.q} MNQ ${money(Math.abs(q.tp - q.px) * L1.q * FLIP.pv)}`, 'rgba(8,153,129,.9)', '#ffffff'); }
+          if (L2) tag(lx, yt + (q.d > 0 ? -10 : 10), `TP2 ${f(q.tp2)}  ${L2.q} MNQ ${money(Math.abs(q.tp2 - q.px) * L2.q * FLIP.pv)}`, 'rgba(8,153,129,.9)', '#ffffff');
+          tag(lx, ys + (q.d > 0 ? 10 : -10), `SL ${f(q.sl)}  ${money(-Math.abs(q.sl - q.px) * Q * FLIP.pv)}`, 'rgba(242,54,69,.9)', '#ffffff'); }
+        else {
         tag(lx, yt + (q.d > 0 ? -10 : 10), `TP ${f(q.tp)}  ${money((q.tp - q.px) * q.d * mult)}`, 'rgba(8,153,129,.9)', '#ffffff');
-        tag(lx, ys + (q.d > 0 ? 10 : -10), `SL ${f(q.sl)}  ${money((q.sl - q.px) * q.d * mult)}`, 'rgba(242,54,69,.9)', '#ffffff');
-        const head = `${q.d > 0 ? 'LONG' : 'SHORT'} @ ${f(q.px)}`, res = !done ? `open ${q.pts >= 0 ? '+' : ''}${q.pts.toFixed(2)} pts` : `${money(q.usd)} ${q.why}`;
+        tag(lx, ys + (q.d > 0 ? 10 : -10), `SL ${f(q.sl)}  ${money((q.sl - q.px) * q.d * mult)}`, 'rgba(242,54,69,.9)', '#ffffff'); }
+        const head = `${q.d > 0 ? 'LONG' : 'SHORT'} @ ${f(q.px)}`, res = !done ? `open ${q.pts >= 0 ? '+' : ''}${q.pts.toFixed(2)} pts${q.why ? ' (' + q.why + ' hit)' : ''}` : `${money(q.usd)} ${q.why}`;
         const yh = q.d > 0 ? Math.min(yt, ys) - 26 : Math.max(yt, ys) + 26;
         const w1 = tag(lx, yh, head, 'rgba(19,23,34,.92)', '#ffffff'); tag(lx + w1 + 4, yh, res, 'rgba(19,23,34,.92)', rc);
       }
@@ -1186,7 +1205,8 @@ MFE average ${f(q.mfe)} (the most it offered) · MAE average ${f(-q.mae)} (the m
         const chip = (k, on, html, title) => `<span class="lc${on ? '' : ' off'}" data-fl="${k}" title="${title}" style="cursor:pointer;margin-left:8px">${html}</span>`;
         return chip('on', FLIP.on, `6 lines <b style="color:${b > 0 ? FLIP.up : b < 0 ? FLIP.dn : '#8d99ab'}">${!FLIP.on ? 'off' : b > 0 ? 'ALL LONG' : b < 0 ? 'ALL SHORT' : 'mixed'}</b>`, 'Leaders, Neutrals, Laggards on PBR % change and Force: click to switch the flip study on / off') +
           (FLIP.on ? chip('tint', FLIP.tint, 'tint', 'the price tint when all six lines are on one side: click to switch') +
-            chip('marks', FLIP.marks, this.spec && (this.spec.k === 'cme' && this.spec.s === 'MNQ' || this.spec.k === 'hl' && this.spec.c.length === 1 && this.spec.c[0] === 'xyz:XYZ100') ? `full-flip trades ${String(FLIP.from).padStart(2, '0')}:00-${String(FLIP.to).padStart(2, '0')}:00 ET (${this.spec.k === 'hl' ? `XYZ100 prices, $ as ${FLIP.qty} MNQ` : `${FLIP.qty} MNQ`}, TP ${FLIP.tp} / SL ${FLIP.sl} pts = +$${FLIP.tp * FLIP.pv * FLIP.qty} / −$${FLIP.sl * FLIP.pv * FLIP.qty}) <b>${done.length} · ${w} won · <span style="color:${net >= 0 ? '#3FBF7F' : '#E8604C'}">${net >= 0 ? '+' : '−'}$${Math.abs(Math.round(net)).toLocaleString('en-US')}</span>${lv ? ` · open ${lv.d > 0 ? 'L' : 'S'} ${lv.pts >= 0 ? '+' : ''}${lv.pts.toFixed(2)} pts` : ''}</b>` : `full flips <b>${R.bflip ? R.bflip.reduce((a, v) => a + v, 0) : 0}</b>`, 'the full-flip marks (trades on the MNQ chart): click to switch') : ''); })() : '');
+            (this.spec && (this.spec.k === 'cme' && this.spec.s === 'MNQ' || this.spec.k === 'hl' && this.spec.c.length === 1 && this.spec.c[0] === 'xyz:XYZ100') ? chip('split', FLIP.split, `split bracket ${FLIP.sQ1}@+${FLIP.sTp1} & ${FLIP.sQ2}@+${FLIP.sTp2}, SL ${FLIP.sSl}`, 'the split bracket instead of 6 MNQ +30 / -100: click to switch') : '') +
+            chip('marks', FLIP.marks, this.spec && (this.spec.k === 'cme' && this.spec.s === 'MNQ' || this.spec.k === 'hl' && this.spec.c.length === 1 && this.spec.c[0] === 'xyz:XYZ100') ? `full-flip trades ${String(FLIP.from).padStart(2, '0')}:00-${String(FLIP.to).padStart(2, '0')}:00 ET (${this.spec.k === 'hl' ? 'XYZ100 prices, $ as MNQ: ' : ''}${FLIP.split ? `${FLIP.sQ1} MNQ +${FLIP.sTp1} & ${FLIP.sQ2} MNQ +${FLIP.sTp2}, SL ${FLIP.sSl} pts = +$${FLIP.sTp1 * FLIP.sQ1 * FLIP.pv} / +$${FLIP.sTp2 * FLIP.sQ2 * FLIP.pv} / −$${FLIP.sSl * (FLIP.sQ1 + FLIP.sQ2) * FLIP.pv}` : `${FLIP.qty} MNQ, TP ${FLIP.tp} / SL ${FLIP.sl} pts = +$${FLIP.tp * FLIP.pv * FLIP.qty} / −$${FLIP.sl * FLIP.pv * FLIP.qty}`}) <b>${done.length} · ${w} won · <span style="color:${net >= 0 ? '#3FBF7F' : '#E8604C'}">${net >= 0 ? '+' : '−'}$${Math.abs(Math.round(net)).toLocaleString('en-US')}</span>${lv ? ` · open ${lv.d > 0 ? 'L' : 'S'} ${lv.pts >= 0 ? '+' : ''}${lv.pts.toFixed(2)} pts` : ''}</b>` : `full flips <b>${R.bflip ? R.bflip.reduce((a, v) => a + v, 0) : 0}</b>`, 'the full-flip marks (trades on the MNQ chart): click to switch') : ''); })() : '');
     const tag = (id, html) => { const e = $(`${this.key}-${id}`); if (e) e.innerHTML = html; };
     const v = (arr, d, up, dn) => `<b class="t-v" style="color:${arr[j] >= 0 ? up : dn}">${fx(arr[j], d)}</b>`;   // (the board's Labels button hides the values, Pane labels the whole label)
     const dg = this.mdig;
