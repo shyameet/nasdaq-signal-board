@@ -122,6 +122,8 @@ const DEF = {
     tint: true, band: true, marks: true, offMarks: false, cU: '#3FBF7F', cD: '#E8604C',
     tW: 7, tE: 5, tMa: 5, tMb: 7, mZero: 'True zero', mSg: 9,
     u: ['#089981', '#2962FF', '#FFFFFF'], d: ['#F23645', '#FFEB3B', '#AB47BC'], ns: '#787B86', nc: '#00E5FF', go: '#FF9100', w: 4, ncW: 2, goW: 4 },
+  // pane 5: the Force Index (owner 12/12/2026): the group's members' MACD sides, -100 all bear .. +100 all bull
+  force: { on: true, tfs: [1, 5, 7, 9], push: true, look: 15, brC: '#D4A437', puC: '#45B0E1', w: 2, zones: true, shade: true, flips: true },
 };
 const CFG_KEY = 'nsb.grp.cfg.v1';
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -279,10 +281,36 @@ function compute(S) {
         : v8[i] < v21[i] && Math.max(v8[i], v21[i]) < go && q1 < q2 && q2 < 0 && ma < 0 && mb < 0 && R.sk[j] === -1 ? -1 : 0;
     }
   }
+  // the Force Index: each member's side = the mean sign of its MACDs on the Force timeframes; breadth = the members' mean (equal
+  // weight), push = weighted by Nasdaq-100 weight x beta to MNQ (names outside the Nasdaq-100 count 0)
+  if (S.mem && S.mem.length && CFG.force.on) {
+    const br = new Float64Array(N).fill(0), pu = new Float64Array(N).fill(0), cnt = new Float64Array(N), W = S.mem.reduce((a, m) => a + m.w, 0);
+    for (const m of S.mem) {
+      const sd = new Float64Array(N), sg = CFG.force.tfs.map(tf => macdLive(t, m.c, tf).m);
+      for (let j = 0; j < N; j++) { const i = j + n1; if (!(m.c[i] > 0)) continue; let v = 0; for (const a of sg) v += a[i] > 0 ? 1 : a[i] < 0 ? -1 : 0; v /= sg.length; br[j] += v; pu[j] += v * m.w; cnt[j]++; }
+    }
+    R.fBr = Float64Array.from(br, (v, j) => cnt[j] ? v / cnt[j] * 100 : NaN); R.fPu = Float64Array.from(pu, (v, j) => cnt[j] && W > 0 ? v / W * 100 : NaN);
+  }
   return R;
 }
 
 const cols = {};
+// the Force pane's bands: 80-90 and 90-100 each side, faint
+class Zones {
+  constructor(chart, series) { this.chart = chart; this.series = series; this.views = [{ zOrder: () => 'bottom', renderer: () => ({ draw: t => this.render(t) }) }]; }
+  attached({ requestUpdate }) { this.requestUpdate = requestUpdate; }
+  detached() { this.requestUpdate = null; }
+  paneViews() { return this.views; }
+  updateAllViews() {}
+  render(target) {
+    if (!CFG.force.zones) return;
+    target.useMediaCoordinateSpace(({ context: g, mediaSize: m }) => {
+      const y = v => this.series.priceToCoordinate(v);
+      for (const [a, b, c] of [[80, 90, 'rgba(63,191,127,.08)'], [90, 100, 'rgba(63,191,127,.16)'], [-90, -80, 'rgba(232,96,76,.08)'], [-100, -90, 'rgba(232,96,76,.16)']]) {
+        const ya = y(a), yb = y(b); if (ya === null || yb === null) continue; g.fillStyle = c; g.fillRect(0, Math.min(ya, yb), m.width, Math.abs(yb - ya)); }
+    });
+  }
+}
 // thin squares along the top or the bottom edge of the price pane, one row per state (his ribbons and PBR Early's trend band)
 class Edge {
   constructor(chart, count, rows, top) { this.chart = chart; this.count = count; this.rows = rows; this.top = top; this.runs = [];
@@ -358,8 +386,8 @@ class Tags {
   }
 }
 let syncing = false, touched = false;
-const GROUP = { S: 'Leaders', N: 'Neutrals', L: 'Laggards' };
-const GROUP_TIP = { S: 'Leaders (the Groups page\'s supporters): 10-night sync with MNQ 0.84 or more', N: 'Neutrals: sync 0.75 to 0.84', L: 'Laggards: sync under 0.75' };
+const GROUP = { S: 'Leaders', N: 'Neutrals', L: 'Laggards', MNQ: 'MNQ', XYZ: 'XYZ100' };
+const GROUP_TIP = { MNQ: 'Micro Nasdaq-100 (CME)', XYZ: 'XYZ100 (Hyperliquid)', S: 'Leaders (the Groups page\'s supporters): 10-night sync with MNQ 0.84 or more', N: 'Neutrals: sync 0.75 to 0.84', L: 'Laggards: sync under 0.75' };
 class Column {
   constructor(key) {
     this.key = key; this.dig = 2; this.mdig = 4; this.R = null; this.drawnN = 0; this.drawnT0 = 0; this.forming = false; this.hover = null;
@@ -405,9 +433,18 @@ class Column {
     this.goS = pl(this.pP, P.go, P.goW, { priceFormat: pf, lineType: 0 });
     this.aS = [2, 1, 0].map(k => pl(this.pP, P.u[k], P.w, { priceFormat: pf, lastValueVisible: true }));
     this.ncS = pl(this.pP, P.nc, P.ncW, { priceFormat: pf, lastValueVisible: true });
-    this.panes = [this.pA, this.pW, this.pB, this.pP];   // his TV order: TrendTrades' place (MACD 2m / 1m), Waves, MACD 5m / 7m, RDX PBR Early
+    // pane 5: the Force Index
+    const FC = CFG.force, ff = { type: 'custom', minMove: 1, formatter: v => (v > 0 ? '+' : '') + v.toFixed(0) }, fix = () => ({ priceRange: { minValue: -100, maxValue: 100 } });
+    this.pF = mk('pf', false, true); this.zF = pl(this.pF, 'rgba(232,238,246,.45)', 1, { priceFormat: ff, autoscaleInfoProvider: fix });
+    this.fzone = new Zones(() => this.pF, this.zF); this.zF.attachPrimitive(this.fzone);
+    this.fshade = new Bands(() => this.pF, () => this.n(), j => { if (!FC.shade || !this.closed(j) || !this.R.fBr) return null; const a = this.R.fBr, v = a[j], b = j >= FC.look ? a[j - FC.look] : NaN;
+      return v >= 80 && v > b ? 'rgba(63,191,127,.16)' : v <= -80 && v < b ? 'rgba(232,96,76,.16)' : null; });
+    this.zF.attachPrimitive(this.fshade);
+    this.puS = pl(this.pF, FC.puC, 1, { priceFormat: ff, lastValueVisible: FC.push, visible: FC.on && FC.push, autoscaleInfoProvider: fix });
+    this.brS = pl(this.pF, FC.brC, FC.w, { priceFormat: ff, lastValueVisible: true, visible: FC.on, autoscaleInfoProvider: fix });
+    this.panes = [this.pA, this.pW, this.pB, this.pP, this.pF];   // his TV order: TrendTrades' place (MACD 2m / 1m), Waves, MACD 5m / 7m, RDX PBR Early
     this.drawing = NsbDraw.add({ id: () => 'grp:' + (this.spec ? this.spec.g : this.key), chart: this.main, series: this.candles, el: $(`${key}-main`), bars: () => this.drawBars(), tf: () => 1, fmt: v => v.toFixed(this.dig), days: 'cme' });
-    for (const [p, z] of [[this.pA, this.zA], [this.pW, this.zW], [this.pB, this.zB], [this.pP, this.zP]]) this.drawing.pane(p, z);
+    for (const [p, z] of [[this.pA, this.zA], [this.pW, this.zW], [this.pB, this.zB], [this.pP, this.zP], [this.pF, this.zF]]) this.drawing.pane(p, z);
     this.scaleW = 70;
     const level = () => setTimeout(() => {
       const w = Math.max(70, ...[this.main, ...this.panes].map(ch => ch.priceScale('right').width()));
@@ -415,7 +452,7 @@ class Column {
     }, 60);
     this.level = level;
     for (const ch of [this.main, ...this.panes]) ch.timeScale().subscribeVisibleLogicalRangeChange(level);
-    this.zeros = [this.zA, this.zB, this.zW, this.zP];
+    this.zeros = [this.zA, this.zB, this.zW, this.zP, this.zF];
     this.main.timeScale().subscribeVisibleLogicalRangeChange(r => {
       if (!r) return;
       for (const p of this.panes) p.timeScale().setVisibleLogicalRange(r);
@@ -424,7 +461,7 @@ class Column {
     for (const ev of ['pointerdown', 'pointerenter', 'wheel', 'touchstart']) el.addEventListener(ev, () => { for (const c of Object.values(cols)) c.driver = c === this; }, { capture: true, passive: true });
     for (const ev of ['pointerdown', 'wheel', 'touchstart']) $(`${key}-main`).addEventListener(ev, () => { touched = true; }, { capture: true, passive: true });
     const all = [{ chart: this.main, series: this.candles, v: j => this.R.c[j] }, { chart: this.pA, series: this.zA, v: () => 0 }, { chart: this.pB, series: this.zB, v: () => 0 },
-                 { chart: this.pW, series: this.zW, v: () => 0 }, { chart: this.pP, series: this.zP, v: () => 0 }];
+                 { chart: this.pW, series: this.zW, v: () => 0 }, { chart: this.pP, series: this.zP, v: () => 0 }, { chart: this.pF, series: this.zF, v: () => 0 }];
     for (const self of all) self.chart.subscribeCrosshairMove(p => {
       if (!p.sourceEvent) return;
       const j = p.time === undefined ? null : this.idx(p.time);
@@ -490,6 +527,11 @@ class Column {
     put(this.goS, line(R.pGo));
     [2, 1, 0].forEach((k, q) => put(this.aS[q], line(R.pA[k], j => R.sk[j] === 1 ? P.u[k] : R.sk[j] === -1 ? P.d[k] : P.ns)));
     put(this.ncS, line(R.pNc));
+    if (R.fBr) { put(this.brS, line(R.fBr)); put(this.puS, line(R.fPu));
+      if (full || this._fN !== R.N) { this._fN = R.N; const mk = [], a = R.fBr;
+        if (CFG.force.flips) for (let j = 1; j < R.N; j++) { if (!this.closed(j)) continue; for (const sd of [1, -1]) if (a[j] * sd >= 99.999 && !(a[j - 1] * sd >= 99.999))
+          mk.push({ time: T(j), position: sd > 0 ? 'aboveBar' : 'belowBar', shape: sd > 0 ? 'arrowUp' : 'arrowDown', color: sd > 0 ? '#3FBF7F' : '#E8604C', size: 0.8 }); }
+        this.brS.setMarkers(mk); } }
     // PBR Early's trend-on / trend-off marks on the price chart (closed candles only)
     if (full || this._mkN !== R.N) { this._mkN = R.N; const mk = [];
       for (let j = 1; j < R.N; j++) { if (!this.closed(j)) continue; const a = R.tr[j], b = R.tr[j - 1];
@@ -498,7 +540,7 @@ class Column {
         if (P.offMarks && a === 0 && b !== 0) mk.push({ time: T(j), position: 'aboveBar', shape: 'circle', color: '#8d99ab', size: 0.5 }); }
       this.candles.setMarkers(mk); }
     this.drawnN = R.N; this.drawnT0 = R.t[0];
-    for (const p of [this.bg, this.ribB, this.ribT, this.gxl, this.ptint, this.tags]) if (p.requestUpdate) p.requestUpdate();
+    for (const p of [this.bg, this.ribB, this.ribT, this.gxl, this.ptint, this.tags, this.fzone, this.fshade]) if (p.requestUpdate) p.requestUpdate();
     if (this.level) this.level();
     NsbDraw.redraw();
     if (first || (full && !touched)) requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -529,6 +571,12 @@ class Column {
     tag('tb', macTag(B) + (B.pbr && B.pbrWave ? `<span><i style="color:${B.qWU}">wave 1m</i> ${val(R.qW[j], R.qW[j] >= 0 ? B.qWU : B.qWD, dg)}</span>` : ''));
     tag('tw', `<span class="tn">Waves · ${this.unit}</span>` + W.pairs.map((ps, k) => ps.map((p, q) => { const a = R.wave[k][q]; if (!a) return '';
       return `<span><i style="color:${p.up}">${tfName(W.tfs[k])} ${p.f}/${p.s}</i> ${val(a[j], a[j] > 0 ? p.up : p.dn, 1)}</span>`; }).join('')).join(''));
+    if (!R.fBr) tag('tf', `<span class="tn">Force</span><span>for the groups (Leaders / Neutrals / Laggards): their members' MACD sides</span>`);
+    if (R.fBr) { const FC = CFG.force, v = R.fBr[j], u = R.fPu[j], b = j >= FC.look ? R.fBr[j - FC.look] : NaN, word = v >= 99.999 ? 'ALL BULL' : v <= -99.999 ? 'ALL BEAR' : v >= 90 ? '90+ bull' : v >= 80 ? '80+ bull' : v <= -90 ? '90+ bear' : v <= -80 ? '80+ bear' : '';
+      const tr = v === v && b === b ? (Math.abs(v) > Math.abs(b) && v * b >= 0 ? '↑ stronger' : Math.abs(v) < Math.abs(b) ? '↓ weaker' : '') : '';
+      tag('tf', `<span class="tn">Force · ${GROUP[this.spec.g]}</span><span>breadth <b class="t-v" style="color:${FC.brC}">${ok(v) ? (v > 0 ? '+' : '') + v.toFixed(0) : '–'}</b></span>` +
+        (FC.push ? `<span>push <b class="t-v" style="color:${FC.puC}">${ok(u) ? (u > 0 ? '+' : '') + u.toFixed(0) : '–'}</b></span>` : '') +
+        (word ? `<span><b style="color:${v > 0 ? '#3FBF7F' : '#E8604C'}">${word}</b></span>` : '') + (tr ? `<span title="against ${FC.look} minutes ago">${tr}</span>` : '')); }
     const nm = P.preset === 'Early' ? ['1m', '3m', '5m'] : P.preset === 'Custom' ? P.cTfs.map(tfName) : ['1m', '2m', '3m'];
     tag('tp', `<span class="tn">RDX PBR Early</span><span>% chg ${val(R.pNc[j], P.nc, 3)}</span>` +
       [0, 1, 2].map(k => `<span>${nm[k]} ${val(R.pA[k][j], R.sk[j] === 1 ? P.u[k] : R.sk[j] === -1 ? P.d[k] : P.ns, 3)}</span>`).join('') +
@@ -538,6 +586,49 @@ class Column {
 }
 const TIER_NAME = { 3: 'Strong bull', 2: 'Bull', 1: 'Weak bull', 0: 'Mixed', '-1': 'Weak bear', '-2': 'Bear', '-3': 'Strong bear' };
 
+// ---- MNQ: the board's saved CME days + the VPS live stream (as the RDX tab) ----
+const CME = { MNQ: 0.25, MES: 0.25, MYM: 1, M2K: 0.1, MGC: 0.1, SIL: 0.005, MCL: 0.01, NG: 0.001 };
+const CME_NAME = { MNQ: 'Micro Nasdaq-100', MES: 'Micro S&P 500', MYM: 'Micro Dow', M2K: 'Micro Russell 2000', MGC: 'Micro gold', SIL: 'Micro silver', MCL: 'Micro crude', NG: 'Natural gas' };
+const decOf = step => Math.max(0, Math.ceil(-Math.log10(step) - 1e-9));
+const F = { idx: null, days: [], files: new Map(), swing: new Map() };   // the saved futures days (all CME symbols in one file per UTC day)
+async function futIndex() {
+  try { const j = await (await fetch('data/futures/1m/index.json', { cache: 'no-cache' })).json(); F.days = (j.dates || []).map(String).sort(); } catch (e) { /* the last list stands */ }
+}
+async function futDay(k) {
+  if (!F.files.has(k)) F.files.set(k, fetch(`data/futures/1m/${k}.json`, { cache: 'no-cache' }).then(r => r.json()).catch(() => { F.files.delete(k); return {}; }));
+  return F.files.get(k);
+}
+async function swingOf(sym) {
+  if (!F.swing.has(sym)) F.swing.set(sym, fetch(`data/swing/${sym}.json`, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null));
+  return F.swing.get(sym);
+}
+async function cmeLoad(sym) {
+  if (!F.days.length) await futIndex();
+  const sw = await swingOf(sym);
+  const days = F.days.slice(sw && sw['60'] ? -6 : -14);   // (6 saved days: the prior 5 trading days in full - owner 05/12/2026)   // no hourly file: more saved days, so the 1D EMA 8 has its days
+  const files = await Promise.all(days.map(futDay));
+  return { sw, rows: files.flatMap(j => (j[sym] || []).map(([t, o, h, l, c, v]) => ({ t: t * 1000, o, h, l, c, v }))) };
+}
+function cmeSeries(sym, d) {
+  const by = new Map();
+  for (const b of d.rows) by.set(b.t, b);
+  for (const b of NsbLive.bars(sym)) by.set(b.t, b);
+  const mins = [...by.values()].sort((a, b) => a.t - b.t);
+  if (!mins.length) return null;
+  const W0 = mins[0].t, hrs = [];
+  if (d.sw && d.sw['60']) {
+    const rows = d.sw['60'].map(([t, o, h, l, c]) => ({ t: t * 1000, o, h, l, c }));
+    // the hourly series is back-adjusted: put it on the minutes' contract (the median gap over the hours inside both)
+    const at = new Map(mins.map(b => [b.t, b])), gaps = [];
+    for (const r of rows) if (r.t >= W0) { const m = at.get(r.t + 59 * MIN); if (m) gaps.push(m.c - r.c); }
+    gaps.sort((a, b) => a - b); const off = gaps.length ? gaps[gaps.length >> 1] : 0;
+    for (const r of rows) if (r.t < W0 && r.t >= W0 - PREFIX_H * HOUR) hrs.push({ t: r.t, o: r.o + off, h: r.h + off, l: r.l + off, c: r.c + off });
+  }
+  const all = hrs.concat(mins), n = all.length;
+  const S = { t: new Float64Array(n), o: new Float64Array(n), h: new Float64Array(n), l: new Float64Array(n), c: new Float64Array(n), n1: hrs.length, tick: CME[sym], sym };
+  all.forEach((b, i) => { S.t[i] = b.t; S.o[i] = b.o; S.h[i] = b.h; S.l[i] = b.l; S.c[i] = b.c; });
+  return S;
+}
 const H = { all: [], dflt: [], data: new Map(), ws: null, wsLast: 0, subs: '' };
 const NONSTOCK = new Set(['XYZ100', 'SP500', 'GOLD', 'SILVER', 'COPPER', 'NATGAS', 'PLATINUM', 'PALLADIUM', 'CL', 'BRENTOIL', 'HO', 'JPY', 'EUR', 'GBP', 'KR200',
   'JP225', 'NIFTY', 'EWY', 'EWJ', 'EWZ', 'EWT', 'XLE', 'SMH', 'URNM', 'XBI', 'TLT', 'SOXL', 'SOXS', 'TQQQ', 'MAGS', 'KORU', 'DRAM', 'MUU', 'SNXX', 'PURRDAT', 'BOT', 'STRC']);
@@ -644,25 +735,26 @@ async function loadGroups() {
   const j = await (await fetch('data/convergence/groups.json', { cache: 'no-cache' })).json();
   G.names = (j.names || []).filter(x => x.coin && GROUP[x.group]); G.asof = j.asof || '';
 }
-const members = g => G.names.filter(x => x.group === g).sort((a, b) => b.sync - a.sync);
+const members = g => g === 'MNQ' || g === 'XYZ' ? [] : G.names.filter(x => x.group === g).sort((a, b) => b.sync - a.sync);
 
 // ---- a slot: its group, loaded and drawn (throttled to ~3 a second, board rule 02/12/2026) --------------------------------------
 const calm = (fn, ms) => { let due = 0, timer = 0; return () => { if (timer) return; const w = Math.max(0, due - Date.now()); timer = setTimeout(() => { timer = 0; due = Date.now() + ms; fn(); }, w); }; };
 const SLOT_KEY = k => `nsb.grp.slot.${k}`;
 Object.assign(Column.prototype, {
   async setGroup(g, save = true) {
-    const ms = members(g), spec = { k: 'hl', g, c: ms.map(x => x.coin) };
+    const ms = members(g), spec = g === 'MNQ' ? { k: 'cme', s: 'MNQ', g, c: [], m: [] } : g === 'XYZ' ? { k: 'hl', g, c: ['xyz:XYZ100'], m: [] } : { k: 'hl', g, c: ms.map(x => x.coin), m: ms };
     this.spec = spec; this.R = null; this.drawnN = 0; this.minute = 0; this.ver = (this.ver || 0) + 1; this.fmtSet = false; this.unit = 'bp';
     const v = this.ver;
     if (save) try { localStorage.setItem(SLOT_KEY(this.key), g); } catch (e) {}
     for (const b of $(`${this.key}-grp`).querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.g === g));
-    $(`${this.key}-list`).textContent = `${ms.length} · ` + ms.map(x => x.tk).join(' ');
-    $(`${this.key}-list`).title = `${GROUP_TIP[g]}. Equal-weight composite of their Hyperliquid perps from 100 (review of ${G.asof}):\n` + ms.map(x => `${x.tk} ${x.sync.toFixed(3)}`).join(', ');
+    $(`${this.key}-list`).textContent = ms.length ? `${ms.length} · ` + ms.map(x => x.tk).join(' ') : GROUP_TIP[g];
+    $(`${this.key}-list`).title = !ms.length ? GROUP_TIP[g] : `${GROUP_TIP[g]}. Equal-weight composite of their Hyperliquid perps from 100 (review of ${G.asof}):\n` + ms.map(x => `${x.tk} ${x.sync.toFixed(3)}`).join(', ');
     $(`${this.key}-note`).textContent = 'Loading…';
-    for (const s of [this.candles, this.ma1, this.ma2, this.mx, this.mid, this.en, ...this.zeros, ...this.mA, ...this.sA, ...this.mB, ...this.sB, this.qW, this.qM, ...this.wv.flat(), this.goS, ...this.aS, this.ncS]) s.setData([]);
-    if (!spec.c.length) { $(`${this.key}-note`).textContent = 'No names in this group tonight'; return; }
+    for (const s of [this.candles, this.ma1, this.ma2, this.mx, this.mid, this.en, ...this.zeros, ...this.mA, ...this.sA, ...this.mB, ...this.sB, this.qW, this.qM, ...this.wv.flat(), this.goS, ...this.aS, this.ncS, this.brS, this.puS]) s.setData([]); this.brS.setMarkers([]);
+    if (spec.k === 'hl' && !spec.c.length) { $(`${this.key}-note`).textContent = 'No names in this group tonight'; return; }
     try {
-      for (let i = 0; i < spec.c.length; i += 6) await Promise.all(spec.c.slice(i, i + 6).map(c => hlFetch(c).catch(() => null)));
+      if (spec.k === 'cme') { const d = await cmeLoad('MNQ'); if (v !== this.ver) return; this.data = d; this.fmtSet = true; this.unit = 'ticks'; this.setFormat(2, 4); }
+      else for (let i = 0; i < spec.c.length; i += 6) await Promise.all(spec.c.slice(i, i + 6).map(c => hlFetch(c).catch(() => null)));
       if (v !== this.ver) return;
       hlStream();
     } catch (e) { $(`${this.key}-note`).textContent = 'Could not load: ' + e.message; return; }
@@ -671,7 +763,12 @@ Object.assign(Column.prototype, {
   },
   build() {
     const s = this.spec; if (!s) return null;
+    if (s.k === 'cme') return this.data ? cmeSeries('MNQ', this.data) : null;
     const S = hlSeries(s.c);
+    if (S) S.mem = (s.m || []).map(x => { const d = H.data.get(x.coin); if (!d || !d.mins) return null;
+      const hm = new Map(d.hours.map(b => [b.t, b.c])), c = new Float64Array(S.t.length); let prev = NaN;
+      for (let i = 0; i < S.t.length; i++) { const v = i < S.n1 ? hm.get(S.t[i]) : (d.mins.get(S.t[i]) || {}).c; if (v > 0) prev = v; c[i] = prev; }
+      return { c, w: (x.w > 0 ? x.w : 0) * (x.beta > 0 ? x.beta : 0) }; }).filter(Boolean);
     if (S && !this.fmtSet) { this.fmtSet = true; this.setFormat(2, 4); }
     return S;
   },
@@ -682,7 +779,7 @@ Column.prototype.tick = function () {
     const S = this.build(); if (!S || S.t.length <= S.n1) return;
     const R = compute(S), lastT = R.t[R.N - 1];
     if (lastT !== this.minute) { this.full = true; this.minute = lastT; }   // a new minute: everything again (the closed states too)
-    const forming = lastT + MIN > Date.now();
+    const cur = this.spec.k === 'cme' ? NsbLive.cur('MNQ') : null, forming = this.spec.k === 'cme' ? !!cur && cur.t === lastT : lastT + MIN > Date.now();
     if (this.first) { this.first = false; this.R = null; }
     this.draw(R, forming);
   }, 330));
@@ -715,6 +812,8 @@ function settingsForm() {
     [f('pbr.tint', 'tint (long / short look)'), f('pbr.tW', 'wave TF'), f('pbr.tE', 'EMA 8/21 TF'), f('pbr.tMa', 'MACD TFs'), f('pbr.tMb', ''), f('pbr.mZero', 'MACD 0', 'sel', ['True zero', 'Signal line']), f('pbr.mSg', 'signal length')],
     [f('pbr.u.0', 'Fast stacked long'), f('pbr.d.0', 'short'), f('pbr.u.1', 'Middle long'), f('pbr.d.1', 'short'), f('pbr.u.2', 'Slow long'), f('pbr.d.2', 'short'), f('pbr.ns', 'not stacked')],
     [f('pbr.nc', '% change'), f('pbr.go', 'Globex open'), f('pbr.cU', 'up'), f('pbr.cD', 'down'), f('pbr.w', 'average width'), f('pbr.ncW', '% change width'), f('pbr.goW', 'Globex width')]]]);
+  S.push(['Pane 5 · Force Index', [[f('force.on', 'show'), f('force.tfs', 'MACD timeframes (min)', 'list'), f('force.push', 'push line'), f('force.look', 'improving: against N min ago'), f('force.w', 'width')],
+    [f('force.zones', '80 / 90 bands'), f('force.shade', 'shade 80+ and improving'), f('force.flips', 'complete-flip arrows'), f('force.brC', 'breadth'), f('force.puC', 'push')]]]);
   return S;
 }
 function settingsOpen() {
@@ -775,7 +874,9 @@ async function start() {
   }
   NsbStatus.add('Hyperliquid', () => { const open = H.ws && H.ws.readyState === WebSocket.OPEN;
     return { state: open ? (Date.now() - H.wsLast < 2 * MIN ? 'live' : 'quiet') : 'reconnecting', last: H.wsLast, price: H.wsLast }; });
-  await loadGroups();
+  NsbLive.start('VPS live stream (CME)', () => Object.values(cols).some(c => c.spec && c.spec.k === 'cme') ? ['MNQ'] : [], () => ({ want: ['MNQ'] }));
+  NsbLive.on((kind, sym) => { for (const c of Object.values(cols)) if (c.spec && c.spec.k === 'cme' && (!sym || sym === 'MNQ')) c.tick(); });
+  await Promise.all([loadGroups(), futIndex(), NsbLive.ready(2500)]);
   const saved = (k, d) => { try { const g = localStorage.getItem(SLOT_KEY(k)); if (GROUP[g]) return g; } catch (e) {} return d; };
   await Promise.all([cols.c1.setGroup(saved('c1', 'S'), false), cols.c2.setGroup(saved('c2', 'N'), false)]);
   $('loading').hidden = true;

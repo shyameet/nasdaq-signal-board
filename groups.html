@@ -82,7 +82,7 @@
   .log { font: 12px var(--font-num); color: var(--muted); }
   /* chart + reading */
   .row2 { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); gap: 8px; }
-  .cbox { display: grid; grid-template-rows: auto 300px auto 230px auto auto 110px auto 120px; }   /* lines, order flow + its cards, gap, breadth */
+  .cbox { display: grid; grid-template-rows: auto 300px auto 230px auto auto 110px auto 120px auto 190px; }   /* + the Force (owner 12/12/2026) */   /* lines, order flow + its cards, gap, breadth */
   /* the order flow's flip cards (owner 02/12/2026: cards, not a table): each group's side now, its last flip, the $ behind it */
   .fcards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 8px; border-top: 1px solid var(--line); }
   .fcard { padding: 7px 10px; border: 1.5px solid var(--line-strong); border-radius: 8px; background: var(--tile); font: 12px var(--font-num); color: var(--muted); min-width: 0; }
@@ -189,6 +189,9 @@
       <div class="chart" id="Gg"><div class="legend" id="Ggl"></div></div>
       <div class="ph sub"><b>Breadth</b> supporters above their own open (solid) · on MNQ's side (dotted) · events at 80% / 20%</div>
       <div class="chart" id="Gb"><div class="legend" id="Gbl"></div></div>
+      <div class="ph sub" title="Force Index (owner 12/12/2026): each member's side = the mean sign of its 1m / 5m / 7m / 9m MACD(12, 26), the four the nightly sync uses. Breadth = the group's average side x 100 (equal weight). Push = weighted by Nasdaq-100 weight x beta to MNQ: how hard the group pulls the index (names outside the Nasdaq-100 count 0)."><b>Force</b> each group's members' 1/5/7/9m MACD sides · −100 all bear, +100 all bull · ▲▼ a complete flip · bands 80 / 90
+        <span class="seg small" role="group" aria-label="Force"><button type="button" id="fBr" aria-pressed="true" title="Equal weight: the share of the group's names (and their MACDs) on each side">breadth</button><button type="button" id="fPu" aria-pressed="false" title="Weighted by Nasdaq-100 weight x beta: how hard the group pulls MNQ">push</button></span></div>
+      <div class="chart" id="Gf"><div class="legend" id="Gfl"></div></div>
     </section>
     <section class="panel reading" aria-label="Does it add anything?">
       <div class="ph"><b>Does it add anything?</b> MNQ's move after each event, in points in the event's direction</div>
@@ -242,7 +245,7 @@ function mk(el, timeVisible) {
     handleScale: { axisPressedMouseMove: { price: false } } });
 }
 const pct = { type: 'custom', minMove: 0.001, formatter: v => v.toFixed(2) + '%' };
-const Gl = mk($('Gl')), Gc = mk($('Gc')), Gg = mk($('Gg')), Gb = mk($('Gb'), true);
+const Gl = mk($('Gl')), Gc = mk($('Gc')), Gg = mk($('Gg')), Gb = mk($('Gb'), true), Gf = mk($('Gf'), true);
 // the order flow's minutes the recorder missed: grey bands the pane's full height, behind its lines (made first: drawn first)
 const flowGaps = Gc.addHistogramSeries({ priceScaleId: 'gaps', priceLineVisible: false, lastValueVisible: false, base: 0 });
 Gc.priceScale('gaps').applyOptions({ scaleMargins: { top: 0, bottom: 0 }, visible: false });
@@ -269,6 +272,40 @@ Gb.priceScale('right').applyOptions({ autoScale: false, scaleMargins: { top: 0.0
 S.br.applyOptions({ autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) });
 S.brSide.applyOptions({ autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) });
 Gb.priceScale('right').applyOptions({ autoScale: true });
+// the Force (owner 12/12/2026: "an oscillator which will tell us how much each group is pushing the index in a particular direction ...
+// visualise the moments when there are complete flips into bull bear territory... or 90% or 80% and improving bull bear scenarios")
+const fFmt = { type: 'custom', minMove: 1, formatter: v => (v > 0 ? '+' : '') + v.toFixed(0) };
+S.fS = lineOf(Gf, { color: GC.S, priceFormat: fFmt }); S.fN = lineOf(Gf, { color: GC.N, lineWidth: 1, priceFormat: fFmt }); S.fL = lineOf(Gf, { color: GC.L, lineWidth: 1, lineStyle: 2, priceFormat: fFmt });
+for (const s of [S.fS, S.fN, S.fL]) s.applyOptions({ autoscaleInfoProvider: () => ({ priceRange: { minValue: -100, maxValue: 100 } }) });
+for (const [v, a, st] of [[0, .45, 0], [80, .35, 2], [-80, .35, 2], [90, .55, 2], [-90, .55, 2], [100, .3, 0], [-100, .3, 0]])
+  S.fS.createPriceLine({ price: v, color: v > 0 ? `rgba(63,191,127,${a})` : v < 0 ? `rgba(232,96,76,${a})` : 'rgba(232,238,246,.45)', lineWidth: 1, lineStyle: st, axisLabelVisible: false });
+let FMODE = 'br';
+$('fBr').onclick = () => setF('br'); $('fPu').onclick = () => setF('pu');
+function setF(m) { FMODE = m; $('fBr').setAttribute('aria-pressed', String(m === 'br')); $('fPu').setAttribute('aria-pressed', String(m === 'pu')); if (CUR && CUR.R) { CUR.FX = forceOf(CUR.R); drawForce(); show(CUR.hoverQ != null ? CUR.hoverQ : CUR.R.n - 1); } }
+function forceOf(R) {   // each group: breadth and push, -100 .. +100, a value a minute
+  const out = {}, W = {}; for (const x of G.names) W[x.tk] = (x.w > 0 ? x.w : 0) * (x.beta > 0 ? x.beta : 0);
+  for (const g of ['S', 'N', 'L']) {
+    const list = CUR.groups[g].filter(tk => R.names[tk]), br = new Float64Array(R.n).fill(NaN), pu = new Float64Array(R.n).fill(NaN);
+    const wsum = list.reduce((a, tk) => a + W[tk], 0);
+    for (let i = 0; i < R.n; i++) {
+      let s = 0, c = 0, p = 0;
+      for (const tk of list) { const x = R.names[tk]; let v = 0, k = 0; for (const tf of [1, 5, 7, 9]) { const z = x.sig[tf][i]; if (z) { v += z; } k++; } if (!(x.pct[i] === x.pct[i])) continue; v /= k; s += v; c++; p += v * W[tk]; }
+      if (c) br[i] = s / c * 100; if (c && wsum > 0) pu[i] = p / wsum * 100;
+    }
+    out[g] = { br, pu };
+  }
+  return out;
+}
+function drawForce() {
+  const R = CUR.R, FX = CUR.FX, closedN = R.n - (liveNight(CUR.night) ? 1 : 0);
+  for (const g of ['S', 'N', 'L']) {
+    const a = FX[g][FMODE], s = S['f' + g], mk = [];
+    s.setData(pts(R.n, i => a[i]));
+    for (let i = 1; i < closedN; i++) for (const sd of [1, -1]) if (a[i] * sd >= 99.999 && !(a[i - 1] * sd >= 99.999))
+      mk.push({ time: tm(i), position: sd > 0 ? 'aboveBar' : 'belowBar', color: sd > 0 ? '#3FBF7F' : '#E8604C', shape: sd > 0 ? 'arrowUp' : 'arrowDown', size: g === 'S' ? 0.9 : 0.6 });
+    s.setMarkers(mk);
+  }
+}
 let MODE = 'beta', FSCALE = 'share';   // FSCALE: the order flow's scale, "% of own volume" first (owner 02/12/2026)
 const FBTN = [['fShare', 'share'], ['fVol', 'vol'], ['fUsd', 'usd']];
 for (const [id, v] of FBTN) $(id).onclick = () => { FSCALE = v; for (const [j, w] of FBTN) $(j).setAttribute('aria-pressed', String(w === v)); if (CUR && CUR.R) { CUR.F = flowCvd(); drawFlow(); show(CUR.hoverQ != null ? CUR.hoverQ : CUR.R.n - 1); } };
@@ -500,6 +537,7 @@ function formingStep() {
   const gp = pt(R.gap[i]);
   S.gap.update(gp.value == null ? gp : { ...gp, color: R.gap[i] * sgn(R.mpct[i]) > 0 ? 'rgba(43,182,138,.75)' : R.gap[i] * sgn(R.mpct[i]) < 0 ? 'rgba(240,85,95,.75)' : 'rgba(141,153,171,.5)' });
   S.br.update(pt(R.br[i] * 100)); S.brSide.update(pt(R.brSide[i] * 100));
+  CUR.FX = forceOf(R); for (const g of ['S', 'N', 'L']) S['f' + g].update(pt(CUR.FX[g][FMODE][i]));
   if (LF.at) { CUR.flow = lfDoc(); CUR.F = flowCvd(); drawFlow(); }   // the order flow on the same minutes (its own trades move it too: lfSoon)
   tapeDraw();
   if (CUR.hoverQ == null) show(i); else tapeCursor(CUR.hoverQ);
@@ -564,6 +602,7 @@ function draw(keepView) {
   S.gap.setData(pts(n, i => R.gap[i]).map((p, i) => p.value == null ? p : { ...p, color: R.gap[i] * sgn(R.mpct[i]) > 0 ? 'rgba(43,182,138,.75)' : R.gap[i] * sgn(R.mpct[i]) < 0 ? 'rgba(240,85,95,.75)' : 'rgba(141,153,171,.5)' }));
   S.br.setData(pts(n, i => R.br[i] * 100)); S.brSide.setData(pts(n, i => R.brSide[i] * 100));
   drawFlow();
+  CUR.FX = forceOf(R); drawForce();
   const noLab = document.body.classList.contains('no-labels');
   S.mnq.setMarkers(R.events.map(e => e.kind.startsWith('gap')
     ? { time: tm(e.i), position: e.d > 0 ? 'belowBar' : 'aboveBar', color: '#5b8cff', shape: e.d > 0 ? 'arrowUp' : 'arrowDown', size: 0.9 }
@@ -639,6 +678,9 @@ function show(q) {
     + (q >= F.closed ? ' · this minute still forming' : CUR.flow.cover[q] !== '1' ? ' · <span style="color:var(--warn)">this minute not recorded</span>' : '') : '';
   flowCards(q);
   $('Ggl').innerHTML = `gap <b>${sg(gap, 3)}%</b> ${gap * d > 0 ? '· supporters further along MNQ\'s side' : gap * d < 0 ? '· supporters lagging' : ''}`;
+  if (CUR.FX) { const word = v => v >= 99.999 ? 'ALL BULL' : v <= -99.999 ? 'ALL BEAR' : v >= 90 ? '90+ bull' : v >= 80 ? '80+ bull' : v <= -90 ? '90+ bear' : v <= -80 ? '80+ bear' : '';
+    $('Gfl').innerHTML = (FMODE === 'pu' ? 'push · ' : 'breadth · ') + ['S', 'N', 'L'].map(g => { const a = CUR.FX[g][FMODE], v = a[q], b = q >= 15 ? a[q - 15] : NaN, imp = v === v && b === b ? (Math.abs(v) > Math.abs(b) && v * b >= 0 ? ' ↑' : Math.abs(v) < Math.abs(b) ? ' ↓' : '') : '';
+      return `<span style="color:${GC[g]}">${FNAME[g]} <b>${v === v ? (v > 0 ? '+' : '') + v.toFixed(0) : '–'}</b>${imp}${word(v) ? ` <b style="color:${v > 0 ? '#3FBF7F' : '#E8604C'}">${word(v)}</b>` : ''}</span>`; }).join(' &nbsp; ') + ' <span title="↑ stronger than 15 minutes ago, ↓ weaker">· 15m trend</span>'; }
   $('Gbl').innerHTML = `above their open <b>${isNaN(b) ? '–' : Math.round(b * 100) + '%'}</b> · on MNQ's side ${isNaN(bs) ? '–' : Math.round(bs * 100) + '%'}`;
   const live = liveNight(CUR.night) && q === R.n - 1;
   $('status').innerHTML = (PREVIEW ? '<span class="pv">PREVIEW · saved data</span>' : '') +
@@ -691,7 +733,7 @@ window.addEventListener('resize', () => { if (CUR && CUR.R) { tapeDraw(); tapeCu
 
 // the three charts move together and share one crosshair; the cards, the tape and the legends follow it
 const flowAt = i => { const v = CUR.F && i < CUR.F.n ? CUR.F.S.line[i] : NaN; return v === v ? v : 0; };
-const CH = [{ c: Gl, s: () => S.mnq, v: i => CUR.R.mpct[i] }, { c: Gc, s: () => S.cS, v: flowAt }, { c: Gg, s: () => S.gap, v: i => CUR.R.gap[i] }, { c: Gb, s: () => S.br, v: i => CUR.R.br[i] * 100 }];
+const CH = [{ c: Gl, s: () => S.mnq, v: i => CUR.R.mpct[i] }, { c: Gc, s: () => S.cS, v: flowAt }, { c: Gg, s: () => S.gap, v: i => CUR.R.gap[i] }, { c: Gb, s: () => S.br, v: i => CUR.R.br[i] * 100 }, { c: Gf, s: () => S.fS, v: i => CUR.FX ? CUR.FX.S[FMODE][i] : 0 }];
 let lock = false, lockX = false, raf = 0;
 function fitAll() { lock = true; for (const y of CH) y.c.timeScale().fitContent(); lock = false; }
 function rangeAll(r) { lock = true; for (const y of CH) y.c.timeScale().setVisibleLogicalRange(r); lock = false; }
@@ -711,7 +753,7 @@ const DRAW_BARS = { L: [] };
 if (window.NsbDraw) {
   NsbDraw.setup({ key: 'nsb.draw.groups', when: ms => new Date(ms).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) });
   const dl = NsbDraw.add({ days: 'cme', id: 'groups', chart: Gl, series: S.mnq, el: $('Gl'), bars: () => DRAW_BARS.L, tf: () => 1, fmt: v => v.toFixed(2) + '%' });
-  dl.pane(Gc, S.cS); dl.pane(Gg, S.gap); dl.pane(Gb, S.br);
+  dl.pane(Gc, S.cS); dl.pane(Gg, S.gap); dl.pane(Gb, S.br); dl.pane(Gf, S.fS);
 }
 const placeLabels = () => { const d = document.querySelector('.topbar .devtab'); if (d) for (const b of document.querySelectorAll('.topbar .lb-btn')) d.before(b); };
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', placeLabels); else placeLabels();
@@ -719,10 +761,10 @@ let labelsWere = null;
 new MutationObserver(() => { const now = document.body.classList.contains('no-labels'); if (now !== labelsWere) { labelsWere = now; if (CUR && CUR.R) draw(true); } })
   .observe(document.body, { attributes: true, attributeFilter: ['class'] });
 let valsBtns = [];
-const VALS = [S.mnq, S.S, S.N, S.L, S.cS, S.cN, S.cL, S.gap, S.br];
+const VALS = [S.mnq, S.S, S.N, S.L, S.cS, S.cN, S.cL, S.gap, S.br, S.fS, S.fN, S.fL];
 if (window.NsbMacd) {
   NsbMacd.autoButton($('Gl'), () => { for (const y of CH) y.c.priceScale('right').applyOptions({ autoScale: true }); fitAll(); });
-  valsBtns = ['Gc', 'Gg', 'Gb'].map(id => { const b = document.createElement('button'); b.type = 'button'; b.className = 'nsb-vals'; b.textContent = 'L';
+  valsBtns = ['Gc', 'Gg', 'Gb', 'Gf'].map(id => { const b = document.createElement('button'); b.type = 'button'; b.className = 'nsb-vals'; b.textContent = 'L';
     b.addEventListener('dblclick', e => e.stopPropagation()); b.addEventListener('click', e => { e.stopPropagation(); NsbMacd.toggle('vals'); }); $(id).appendChild(b); return b; });
   NsbMacd.onToggle(k => { if (k === 'vals') applyVals(); });
 }

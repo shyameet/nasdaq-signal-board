@@ -21,7 +21,7 @@
 <script src="macd.js?v=34"></script>
 <script src="engine.js?v=19"></script>
 <script src="draw.js?v=14"></script>
-<script src="grpcharts.js?v=1"></script>
+<script src="grpcharts.js?v=3"></script>
 <script src="live.js?v=5"></script>
 <style>
   .iq-lock { height: 26px; width: auto; display: block; flex: none; }
@@ -159,7 +159,7 @@
   .chip { padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 10.5px; background: var(--tile); color: var(--muted); }
   .chip.u { background: rgba(0, 230, 118, .14); color: #00e676; } .chip.u1 { background: rgba(129, 212, 250, .12); color: #81d4fa; }
   .chip.d { background: rgba(255, 23, 68, .14); color: #ff5a78; } .chip.d1 { background: rgba(255, 204, 128, .12); color: #ffcc80; }
-  .stack { flex: 1; min-height: 0; display: grid; grid-template-rows: 3602fr 909fr 835fr 767fr 1000fr;   /* his TV panes' heights: price, MACD 2m 1m, RDX PBR, MACD 9m 5m 3m, Waves */ }
+  .stack { flex: 1; min-height: 0; display: grid; grid-template-rows: 3602fr 909fr 835fr 767fr 1000fr 900fr;   /* his TV panes' heights: price, MACD 2m 1m, RDX PBR, MACD 9m 5m 3m, Waves */ }
   .pane { position: relative; min-height: 0; min-width: 0; overflow: hidden; border-top: 2px solid var(--line-strong); }
   /* (owner 05/12/2026: "the price scales keep disappearing ... if i zoom in or out on chrome"): a chart's box was held at its content's
      width, so a narrower column pushed the price scale out of sight; every box may shrink now and the chart resizes to it */
@@ -284,7 +284,7 @@
 </header>
 <main class="board" id="board">
   <section class="col" id="c1">
-    <div class="chead" id="c1-head"><span class="gseg" id="c1-grp" role="group" aria-label="Group"><button type="button" data-g="S" aria-pressed="true" title="Leaders: the Groups page's supporters (10-night sync with MNQ 0.84 or more)">Leaders</button><button type="button" data-g="N" aria-pressed="false" title="Neutrals: sync 0.75 to 0.84">Neutrals</button><button type="button" data-g="L" aria-pressed="false" title="Laggards: sync under 0.75">Laggards</button></span><span class="bl" id="c1-list"></span><span class="note" id="c1-note"></span><span class="spacer"></span><button type="button" class="maxb" id="c1-max" aria-pressed="false" title="This chart alone, full width">⤢</button></div>
+    <div class="chead" id="c1-head"><span class="gseg" id="c1-grp" role="group" aria-label="Group"><button type="button" data-g="S" aria-pressed="true" title="Leaders: the Groups page's supporters (10-night sync with MNQ 0.84 or more)">Leaders</button><button type="button" data-g="N" aria-pressed="false" title="Neutrals: sync 0.75 to 0.84">Neutrals</button><button type="button" data-g="L" aria-pressed="false" title="Laggards: sync under 0.75">Laggards</button><button type="button" data-g="MNQ" aria-pressed="false" title="Micro Nasdaq-100 (CME, the VPS live stream)">MNQ</button><button type="button" data-g="XYZ" aria-pressed="false" title="XYZ100 on Hyperliquid">XYZ100</button></span><span class="bl" id="c1-list"></span><span class="note" id="c1-note"></span><span class="spacer"></span><button type="button" class="maxb" id="c1-max" aria-pressed="false" title="This chart alone, full width">⤢</button></div>
     <div class="strip" id="c1-strip"><span class="sl" id="c1-sl"></span></div>
     <div class="stack">
       <div class="pane main" id="c1-main"><div class="tag" id="c1-tm"></div></div>
@@ -292,11 +292,12 @@
       <div class="pane" id="c1-pw"><div class="tag mix" id="c1-tw"></div></div>
       <div class="pane" id="c1-pb"><div class="tag mix" id="c1-tb"></div></div>
       <div class="pane" id="c1-pp"><div class="tag mix" id="c1-tp"></div></div>
+      <div class="pane" id="c1-pf"><div class="tag mix" id="c1-tf"></div></div>
     </div>
   </section>
   <div class="split" id="split" title="Drag to resize the charts · double-click: 50/50"></div>
   <section class="col" id="c2">
-    <div class="chead" id="c2-head"><span class="gseg" id="c2-grp" role="group" aria-label="Group"><button type="button" data-g="S" aria-pressed="false" title="Leaders: the Groups page's supporters (10-night sync with MNQ 0.84 or more)">Leaders</button><button type="button" data-g="N" aria-pressed="true" title="Neutrals: sync 0.75 to 0.84">Neutrals</button><button type="button" data-g="L" aria-pressed="false" title="Laggards: sync under 0.75">Laggards</button></span><span class="bl" id="c2-list"></span><span class="note" id="c2-note"></span><span class="spacer"></span><button type="button" class="maxb" id="c2-max" aria-pressed="false" title="This chart alone, full width">⤢</button></div>
+    <div class="chead" id="c2-head"><span class="gseg" id="c2-grp" role="group" aria-label="Group"><button type="button" data-g="S" aria-pressed="false" title="Leaders: the Groups page's supporters (10-night sync with MNQ 0.84 or more)">Leaders</button><button type="button" data-g="N" aria-pressed="true" title="Neutrals: sync 0.75 to 0.84">Neutrals</button><button type="button" data-g="L" aria-pressed="false" title="Laggards: sync under 0.75">Laggards</button><button type="button" data-g="MNQ" aria-pressed="false" title="Micro Nasdaq-100 (CME, the VPS live stream)">MNQ</button><button type="button" data-g="XYZ" aria-pressed="false" title="XYZ100 on Hyperliquid">XYZ100</button></span><span class="bl" id="c2-list"></span><span class="note" id="c2-note"></span><span class="spacer"></span><button type="button" class="maxb" id="c2-max" aria-pressed="false" title="This chart alone, full width">⤢</button></div>
     <div class="strip" id="c2-strip"><span class="sl" id="c2-sl"></span></div>
     <div class="stack">
       <div class="pane main" id="c2-main"><div class="tag" id="c2-tm"></div></div>
@@ -304,6 +305,7 @@
       <div class="pane" id="c2-pw"><div class="tag mix" id="c2-tw"></div></div>
       <div class="pane" id="c2-pb"><div class="tag mix" id="c2-tb"></div></div>
       <div class="pane" id="c2-pp"><div class="tag mix" id="c2-tp"></div></div>
+      <div class="pane" id="c2-pf"><div class="tag mix" id="c2-tf"></div></div>
     </div>
   </section>
 </main>
