@@ -633,7 +633,7 @@ class Column {
     if (mode === 'Renko') return { p: { m: 'renkoTicks', x: 'renkoXyz', g: 'renkoBp' }[k], u: k === 'g' ? 'bp' : 'ticks' };
     return { p: { m: 'mnqTicks', x: 'xyzTicks', g: 'bp' }[k], u: k === 'g' ? 'bp' : 'ticks' };
   }
-  sizeBox() { const m = this.bmode || 'Time', el = $(`${this.key}-bs`); if (!el) return; el.hidden = m === 'Time'; if (m === 'Time') return;
+  sizeBox() { const m = this.bmode || 'Time', el = $(`${this.key}-bs`); if (!el) return; el.hidden = m === 'Time' || !this.spec; if (m === 'Time' || !this.spec) return;   // (no group yet at start: setGroup calls it again)
     const { p, u } = this.sizeKey(m), inp = $(`${this.key}-bsv`); if (document.activeElement !== inp) inp.value = CFG.bars[p]; $(`${this.key}-bsu`).textContent = u;
     el.title = `${m} size for ${GROUP[this.spec.g]}: ${CFG.bars[p]} ${u}${u === 'ticks' ? ` (${CFG.bars.tick} each)` : ''} - type a new number`; }
   barSize(mode) { const B = CFG.bars, { p, u } = this.sizeKey(mode); if (u === 'ticks') return B[p] * B.tick; if (u === 'bp') return (this.R ? this.R.c[this.R.N - 1] : 100) * B[p] / 10000; return B[p]; }
