@@ -129,7 +129,7 @@ const DEF = {
   // (12/12/2026: "plot the force index for leads neuts and mnq / xyz in a single pane / i should be able to select and deselect which ones
   // i want to show in the pane / just one line for each group"): every line = the mean sign of its MACDs x 100; a group = its members' mean
   // no thresholds: the 0 line only; each line its own colour PAIR, the member shown by its side of 0 (owner 12/12/2026)
-  force: { on: true, tfs: [1, 5, 7, 9], look: 15, w: 2,
+  force: { on: true, tfs: [1, 5, 7, 9], look: 15, w: 3, w3: false,   // width 3 (owner 12/12/2026: "increase the weight of the force line by 1")
     show: { S: true, N: true, L: false, MNQ: true, XYZ: true },
     up: { S: '#089981', N: '#2962ff', L: '#b0bec5', MNQ: '#ffffff', XYZ: '#00bcd4' }, dn: { S: '#f23645', N: '#ffeb3b', L: '#ff9800', MNQ: '#ab47bc', XYZ: '#f57f17' } },
 };
@@ -143,6 +143,7 @@ function merge(base, over) {   // a saved setting replaces its default; keys the
 }
 let CFG = (() => { try { return merge(DEF, JSON.parse(localStorage.getItem(CFG_KEY)) || {}); } catch (e) { return clone(DEF); } })();
 const saveCfg = () => { try { localStorage.setItem(CFG_KEY, JSON.stringify(CFG)); } catch (e) {} };
+if (!CFG.force.w3) { if (CFG.force.w === 2) CFG.force.w = 3; CFG.force.w3 = true; saveCfg(); }   // a page saved at the old width 2 moves to 3 once
 const tfName = m => m >= 1440 ? `${m / 1440}D` : m >= 60 ? `${m / 60}h` : `${m}m`;
 const MACD_ZERO = '#787b86';
 const fade = (hex, a) => { const h = hex.replace('#', ''), n = parseInt(h.length === 3 ? h.split('').map(x => x + x).join('') : h.slice(0, 6), 16);
