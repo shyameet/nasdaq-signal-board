@@ -319,24 +319,34 @@ function forceToggle(k) {
 // one line's side a minute (-1 .. +1) from closes on the grid t
 function sideOf(t, c) { const sg = CFG.force.tfs.map(tf => macdLive(t, c, tf).m), n = t.length, o = new Float64Array(n);
   for (let i = 0; i < n; i++) { if (!(c[i] > 0)) { o[i] = NaN; continue; } let v = 0; for (const a of sg) v += a[i] > 0 ? 1 : a[i] < 0 ? -1 : 0; o[i] = v / sg.length; } return o; }
+// the newest minute's side from any price: the last closed bar's EMA 12 / 26 on each timeframe, stepped with that price (as macdLive)
+function tailOf(t, c) { const n = t.length, e = CFG.force.tfs.map(tf => { const { k, cl } = barCloses(t, c, tf), f = ema(cl, 12), s = ema(cl, 26), b = k[n - 1]; return b > 0 ? [f[b - 1], s[b - 1]] : [NaN, NaN]; });
+  return p => { if (!(p > 0)) return NaN; let v = 0; for (const [f, s] of e) { const m = (2 / 13 * p + 11 / 13 * f) - (2 / 27 * p + 25 / 27 * s); v += m > 0 ? 1 : m < 0 ? -1 : 0; } return v / e.length; }; }
+const hlLast = (coin, tl, prev) => { const d = H.data.get(coin), b = d && d.mins && d.mins.get(tl); return b ? b.c : prev; };
 function onGrid(t, n1, coin) {   // a Hyperliquid market's closes on the grid (hours for the prefix, minutes after), carried forward
   const d = H.data.get(coin); if (!d || !d.mins) return null;
   const hm = new Map(d.hours.map(b => [b.t, b.c])), c = new Float64Array(t.length); let prev = NaN;
   for (let i = 0; i < t.length; i++) { const v = i < n1 ? hm.get(t[i]) : (d.mins.get(t[i]) || {}).c; if (v > 0) prev = v; c[i] = prev; } return c; }
-function forceLines(S, own) {   // own: 'MNQ' / 'XYZ' when the chart is that market (its own closes)
-  const t = S.t, n1 = S.n1, N = t.length - n1, out = {}, sh = CFG.force.show;
+function forceLines(S, own) {   // own: 'MNQ' / 'XYZ' when the chart is that market (its own closes). Returns the lines + a step for the newest price
+  const t = S.t, n1 = S.n1, N = t.length - n1, out = {}, sh = CFG.force.show, tl = t[t.length - 1], tails = {};
   for (const k of FKEYS) {
     if (!CFG.force.on || !sh[k]) continue;
     let sd = null;
-    if (k === own) sd = sideOf(t, S.c);
-    else if (k === 'XYZ') { const c = onGrid(t, n1, 'xyz:XYZ100'); if (c) sd = sideOf(t, c); }
+    if (k === own) { sd = sideOf(t, S.c); const f = tailOf(t, S.c); tails[k] = S2 => f(S2.c[S2.c.length - 1]); }
+    else if (k === 'XYZ') { const c = onGrid(t, n1, 'xyz:XYZ100'); if (c) { sd = sideOf(t, c); const f = tailOf(t, c), p0 = c[c.length - 1]; tails[k] = () => f(hlLast('xyz:XYZ100', tl, p0)); } }
     else if (k === 'MNQ') { const M = FD.mnq && cmeSeries('MNQ', FD.mnq); if (M) { const c = new Float64Array(t.length); let q = 0, prev = NaN;
-        for (let i = 0; i < t.length; i++) { while (q < M.t.length && M.t[q] <= t[i]) { prev = M.c[q]; q++; } c[i] = prev; } sd = sideOf(t, c); } }
-    else { const ms = members(k).map(x => onGrid(t, n1, x.coin)).filter(Boolean); if (ms.length) { const sum = new Float64Array(t.length), cnt = new Float64Array(t.length);
-        for (const c of ms) { const a = sideOf(t, c); for (let i = 0; i < t.length; i++) if (a[i] === a[i]) { sum[i] += a[i]; cnt[i]++; } }
-        sd = Float64Array.from(sum, (v, i) => cnt[i] ? v / cnt[i] : NaN); } }
+        for (let i = 0; i < t.length; i++) { while (q < M.t.length && M.t[q] <= t[i]) { prev = M.c[q]; q++; } c[i] = prev; } sd = sideOf(t, c);
+        const f = tailOf(t, c), p0 = c[c.length - 1]; tails[k] = () => { const cur = NsbLive.cur('MNQ'); return f(cur && cur.t === tl ? cur.c : p0); }; } }
+    else { const ms = members(k).map(x => ({ coin: x.coin, c: onGrid(t, n1, x.coin) })).filter(x => x.c); if (ms.length) { const sum = new Float64Array(t.length), cnt = new Float64Array(t.length);
+        for (const m of ms) { const a = sideOf(t, m.c); for (let i = 0; i < t.length; i++) if (a[i] === a[i]) { sum[i] += a[i]; cnt[i]++; } }
+        sd = Float64Array.from(sum, (v, i) => cnt[i] ? v / cnt[i] : NaN);
+        const fs = ms.map(m => ({ coin: m.coin, f: tailOf(t, m.c), p0: m.c[m.c.length - 1] }));
+        tails[k] = () => { let v = 0, n = 0; for (const m of fs) { const x = m.f(hlLast(m.coin, tl, m.p0)); if (x === x) { v += x; n++; } } return n ? v / n : NaN; }; } }
     if (sd) out[k] = Float64Array.from(sd.subarray(n1), v => v * 100);
   }
+  // every price (owner 12/12/2026: "make force update with every price"): only the newest minute moves inside a minute, so it is stepped
+  // from the newest prices; the whole history is redone at each new minute
+  out.step = S2 => { for (const k in tails) if (out[k]) { const v = tails[k](S2); if (v === v) out[k][out[k].length - 1] = v * 100; } };
   return out;
 }
 // the Force pane's bands: 80-90 and 90-100 each side, faint
@@ -856,7 +866,8 @@ Column.prototype.tick = function () {
   if (!ticks.has(this)) ticks.set(this, calm(() => {
     const S = this.build(); if (!S || S.t.length <= S.n1) return;
     const R = compute(S), lastT = R.t[R.N - 1];
-    if (!this._fc || this._fc.t !== lastT || this._fc.n !== R.N || Date.now() - this._fc.at > 5000) this._fc = { t: lastT, n: R.N, at: Date.now(), f: forceLines(S, this.spec.g === 'MNQ' || this.spec.g === 'XYZ' ? this.spec.g : null) };
+    if (!this._fc || this._fc.t !== lastT || this._fc.n !== R.N) this._fc = { t: lastT, n: R.N, f: forceLines(S, this.spec.g === 'MNQ' || this.spec.g === 'XYZ' ? this.spec.g : null) };
+    else this._fc.f.step(S);   // the newest minute with the newest prices
     R.force = this._fc.f;
     if (lastT !== this.minute) { this.full = true; this.minute = lastT; }   // a new minute: everything again (the closed states too)
     const cur = this.spec.k === 'cme' ? NsbLive.cur('MNQ') : null, forming = this.spec.k === 'cme' ? !!cur && cur.t === lastT : lastT + MIN > Date.now();
