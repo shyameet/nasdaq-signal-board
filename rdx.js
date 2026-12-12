@@ -641,13 +641,13 @@ function cmeRefIdx(t, n1) {
     o[j] = r; }
   return o;
 }
-function pcLines(S, own, R) {
+function pcLines(S, own, R, need) {
   const t = S.t, n1 = S.n1, N = t.length - n1, out = {}, day = Int32Array.from(t.subarray(n1), x => NsbCme.dayNo(x));
   // the reference = each line's value at the CME close (the last minute before 17:00 ET) of the prior session, on every chart alike
   const ri = cmeRefIdx(t, n1);
   const pctOf = lv => { const o = new Float64Array(N).fill(NaN); for (let j = 0; j < N; j++) { const r = ri[j], ref = r >= 0 ? lv[r] : NaN; o[j] = ok(ref) && ref > 0 ? (lv[n1 + j] / ref - 1) * 100 : NaN; } return o; };
   for (const k of FKEYS) {
-    if (!PCFG.pc[k]) continue;
+    if (!PCFG.pc[k] && !(need && need.has(k))) continue;
     if (k === own) { out[k] = pctOf(S.c); continue; }
     if (k === 'XYZ') { const c = onGrid(t, n1, 'xyz:XYZ100'); if (c) out[k] = pctOf(c); }
     else if (k === 'MNQ') { const M = FD.mnq && cmeSeries('MNQ', FD.mnq); if (M) { const c = new Float64Array(t.length); let q = 0, prev = NaN;
@@ -672,7 +672,7 @@ const G = { names: [] };
 const members = g => G.names.filter(x => x.group === g && x.coin);
 const FD = { mnq: null, mnqP: null };
 const hasForce = () => !!document.getElementById('c1-pf');
-const forceCoins = () => { if (!hasForce()) return []; const sh = k => FCFG.show[k] || PCFG.pc[k];
+const forceCoins = () => { if (!hasForce()) return []; const sh = k => FCFG.show[k] || PCFG.pc[k] || (FLIP.on && BIASK.has(k));
   return [...['S', 'N', 'L'].filter(sh).flatMap(g => members(g).map(x => x.coin)), ...(sh('XYZ') ? ['xyz:XYZ100'] : [])]; };
 async function ensureForce() {
   if (!hasForce()) return;
@@ -683,6 +683,114 @@ async function ensureForce() {
   if (FD.mnqP) await FD.mnqP;
   hlStream(); for (const c of Object.values(cols)) { c._fc = null; if (c.spec) c.tick(); }
 }
+// THE FULL FLIP (owner 12/12/2026: "add the same flip markings to the rdx page ... u can actually tint the price pane when all 6 lines across
+// pbr and force are fully flipped on one side"): the six lines = Leaders, Neutrals, Laggards on the PBR % change AND on Force. All six above
+// 0 = the price pane tinted green, all six below = red (every chart). A full flip = a sync in which every one of the six has been on the other
+// side of 0 since the last synced minute; on the MNQ chart a full flip is a trade: in at that minute's close, 4 MNQ, +30 / -100 pts
+// (+$240 / -$800), entries only 18:00-24:00 ET (owner 12/12/2026), flat 15:35 ET, one trade at a time, the stop first on a bar touching both.
+// The same rule and numbers as Group charts' MNQ chart. Closed minutes only.
+const BIASK = new Set(['S', 'N', 'L']);
+const FLIP = (() => { const d = { on: true, tint: true, marks: true, qty: 4, pv: 2, fee: 1.90, tp: 30, sl: 100, slip: 1, from: 18, to: 24, up: '#089981', dn: '#f23645', alpha: 0.13 };
+  try { const v = JSON.parse(localStorage.getItem('nsb.rdx.flip')); if (v) for (const k of ['on', 'tint', 'marks']) if (typeof v[k] === 'boolean') d[k] = v[k]; } catch (e) {} return d; })();
+const saveFlip = () => { try { localStorage.setItem('nsb.rdx.flip', JSON.stringify({ on: FLIP.on, tint: FLIP.tint, marks: FLIP.marks })); } catch (e) {} };
+const etMinOf = (() => { const f = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }), memo = new Map();
+  return t => { const hk = Math.floor(t / HOUR); let o = memo.get(hk); if (o === undefined) { o = parseInt(f.format(new Date(hk * HOUR)), 10) % 24; memo.set(hk, o); } return o * 60 + Math.floor((t % HOUR) / MIN); }; })();
+const flipWin = em => { const a = FLIP.from * 60, b = FLIP.to * 60; return !(b > a) || (em >= a && em < b); };
+function flipTrades(R, nClosed, trades) {
+  const N = R.N, bias = new Int8Array(N), P = R.pcl || {}, F = R.force || {}, tick = 0.25;
+  for (let j = 0; j < nClosed; j++) { let up = true, dn = true;
+    for (const k of BIASK) { const a = P[k] ? P[k][j] : NaN, f = F[k] ? F[k][j] : NaN; if (!(a > 0 && f > 0)) up = false; if (!(a < 0 && f < 0)) dn = false; }
+    bias[j] = up ? 1 : dn ? -1 : 0; }
+  const flip = new Uint8Array(N), lines = [];
+  for (const k of BIASK) { if (P[k]) lines.push(P[k]); if (F[k]) lines.push(F[k]); }
+  { const neg = lines.map(() => false), pos = lines.map(() => false);
+    for (let j = 0; j < nClosed; j++) {
+      lines.forEach((a, i) => { if (a[j] < 0) neg[i] = true; else if (a[j] > 0) pos[i] = true; });
+      if (bias[j] && (j === 0 || bias[j] !== bias[j - 1]) && lines.length === 6 && (bias[j] > 0 ? neg : pos).every(Boolean)) flip[j] = 1;
+      if (bias[j]) lines.forEach((a, i) => { neg[i] = a[j] < 0; pos[i] = a[j] > 0; }); } }
+  R.bias = bias; R.bflip = flip; R.btr = null; if (!trades) return;
+  const B = { tp: FLIP.tp, sl: FLIP.sl, pv: FLIP.pv * FLIP.qty, fee: FLIP.fee * FLIP.qty, slip: FLIP.slip }, tr = []; let open = null;
+  for (let j = 1; j < nClosed; j++) {
+    const em = etMinOf(R.t[j]), flatNow = em >= 15 * 60 + 35 && em < 18 * 60, newDay = NsbCme.dayNo(R.t[j]) !== NsbCme.dayNo(R.t[j - 1]);
+    if (open) { const d = open.d, st = open.px - d * B.sl, tg = open.px + d * B.tp; let x = null;
+      if (newDay) x = { px: R.c[j - 1], why: '15:35 flat', j: j - 1 };
+      else if (d > 0 ? R.l[j] <= st : R.h[j] >= st) x = { px: st, why: 'stop' };
+      else if (d > 0 ? R.h[j] >= tg : R.l[j] <= tg) x = { px: tg, why: 'target' };
+      else if (flatNow) x = { px: R.c[j], why: '15:35 flat' };
+      if (x) { open.xj = x.j !== undefined ? x.j : j; open.xpx = x.px; open.why = x.why; open.pts = (x.px - open.px) * d;
+        open.usd = open.pts * B.pv - B.fee - (x.why === 'target' ? 1 : 2) * B.slip * tick * B.pv; tr.push(open); open = null; continue; } }
+    if (!open && flip[j] && !(em >= 15 * 60 + 30 && em < 18 * 60) && flipWin(em) && !newDay)
+      open = { j, d: bias[j], px: R.c[j], tp: R.c[j] + bias[j] * B.tp, sl: R.c[j] - bias[j] * B.sl };
+  }
+  if (open) { open.pts = (R.c[R.N - 1] - open.px) * open.d; open.usd = null; open.live = true; tr.push(open); }
+  R.btr = tr;
+}
+function flipToggle(k) { FLIP[k] = !FLIP[k]; saveFlip(); if (k === 'on') ensureForce(); for (const c of Object.values(cols)) { c.full = true; if (c.spec) c.tick(); } }
+const hexA = (h, a) => { const n = parseInt(h.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
+// the price tint: a band behind each price-pane bar whose closing minute has all six lines on one side (stronger at a full flip)
+class FlipTint {
+  constructor(col) { this.col = col; this.runs = []; this.views = [{ zOrder: () => 'bottom', renderer: () => ({ draw: t => this.render(t) }) }]; }
+  attached({ requestUpdate }) { this.requestUpdate = requestUpdate; }
+  detached() { this.requestUpdate = null; }
+  paneViews() { return this.views; }
+  updateAllViews() {
+    const c = this.col, R = c.R, out = []; this.runs = out; if (!R || !R.bias || !FLIP.on || !FLIP.tint) return;
+    const ts = c.main.timeScale(), r = ts.getVisibleLogicalRange(); if (!r) return;
+    const x0 = ts.logicalToCoordinate(0), x1 = ts.logicalToCoordinate(1); if (x0 === null || x1 === null) return;
+    const step = x1 - x0, lo = Math.max(0, Math.floor(r.from) - 1), hi = Math.min(c.nM() - 1, Math.ceil(r.to) + 1);
+    for (let b = lo; b <= hi; b++) { const j = c.mj(b); if (j === undefined || !c.closed(j) || !R.bias[j]) continue;
+      out.push([x0 + (b - 0.5) * step, step, hexA(R.bias[j] > 0 ? FLIP.up : FLIP.dn, R.bflip[j] ? Math.min(0.9, FLIP.alpha * 4) : FLIP.alpha)]); }
+  }
+  render(target) { target.useMediaCoordinateSpace(({ context: g, mediaSize: m }) => { for (const [x, w, col] of this.runs) { g.fillStyle = col; g.fillRect(x, 0, Math.max(1, w + 0.5), m.height); } }); }
+}
+// the trades (MNQ chart) and the flip arrows (every chart): entry / target / stop lines with prices, the box, the path to the exit, the result
+class FlipBoxes {
+  constructor(col) { this.col = col; this.boxes = []; this.arrows = []; this.views = [{ zOrder: () => 'top', renderer: () => ({ draw: t => this.render(t) }) }]; }
+  attached({ requestUpdate }) { this.requestUpdate = requestUpdate; }
+  detached() { this.requestUpdate = null; }
+  paneViews() { return this.views; }
+  updateAllViews() {
+    const c = this.col, R = c.R, out = [], ar = []; this.boxes = out; this.arrows = ar; if (!R || !R.bflip || !FLIP.on || !FLIP.marks) return;
+    const ts = c.main.timeScale(), y = v => c.candles.priceToCoordinate(v), taken = new Set((R.btr || []).map(q => q.j));
+    for (const q of R.btr || []) { const a = ts.logicalToCoordinate(c.mL(q.j)), b = ts.logicalToCoordinate(c.mL(q.xj !== undefined ? q.xj : R.N - 1));
+      const ye = y(q.px), yt = y(q.tp), ys = y(q.sl); if (a === null || b === null || ye === null || yt === null || ys === null) continue; out.push([a, Math.max(b, a + 4), ye, yt, ys, q]); }
+    const isM = c.spec && c.spec.k === 'cme' && c.spec.s === 'MNQ';
+    for (let j = 0; j < R.N; j++) if (R.bflip[j]) { const x = ts.logicalToCoordinate(c.mL(j)); if (x === null) continue; const u = R.bias[j] > 0;
+      const yy = y(u ? R.l[j] : R.h[j]); if (yy === null) continue; const em = etMinOf(R.t[j]);
+      const txt = taken.has(j) ? (u ? 'FLIP L' : 'FLIP S') : !isM ? 'FLIP' : em >= 930 && em < 1080 ? 'flip (no entries 15:30-18:00)' : !flipWin(em) ? `flip (outside ${String(FLIP.from).padStart(2, '0')}:00-${String(FLIP.to).padStart(2, '0')}:00)` : 'flip (in a trade)';
+      ar.push([x, yy, u, taken.has(j) || !isM ? (u ? FLIP.up : FLIP.dn) : '#8d99ab', txt]); }
+  }
+  render(target) {
+    target.useMediaCoordinateSpace(({ context: g }) => {
+      const c = this.col, dig = c.dig, f = v => v.toFixed(dig), money = v => (v >= 0 ? '+' : '−') + '$' + Math.abs(Math.round(v)).toLocaleString('en-US'), mult = FLIP.pv * FLIP.qty;
+      const tag = (x, y, text, bg, fg) => { g.font = '600 11px "IBM Plex Mono", monospace'; const w = g.measureText(text).width + 8; g.fillStyle = bg; g.fillRect(x, y - 8, w, 16); g.fillStyle = fg; g.textBaseline = 'middle'; g.fillText(text, x + 4, y); return w; };
+      const hline = (a, b, y, col, w) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(a, y); g.lineTo(b, y); g.stroke(); };
+      for (const [a, b, ye, yt, ys, q] of this.boxes) {
+        const done = q.usd !== null, win = done && q.usd > 0, rc = !done ? '#d1d4dc' : win ? '#3FBF7F' : '#E8604C';
+        g.fillStyle = 'rgba(8,153,129,.28)'; g.fillRect(a, Math.min(ye, yt), b - a, Math.abs(yt - ye));
+        g.fillStyle = 'rgba(242,54,69,.24)'; g.fillRect(a, Math.min(ye, ys), b - a, Math.abs(ys - ye));
+        g.strokeStyle = 'rgba(209,212,220,.55)'; g.lineWidth = 1; g.strokeRect(a, Math.min(yt, ys), b - a, Math.abs(ys - yt));
+        hline(a, b, yt, '#089981', 2); hline(a, b, ys, '#f23645', 2); hline(a, b, ye, '#ffffff', 2);
+        g.strokeStyle = '#ffffff'; g.lineWidth = 2; g.beginPath(); g.moveTo(a, Math.min(yt, ys)); g.lineTo(a, Math.max(yt, ys)); g.stroke();
+        if (q.xpx !== undefined) { const yx = c.candles.priceToCoordinate(q.xpx);
+          if (yx !== null) { g.strokeStyle = rc; g.lineWidth = 2; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(a, ye); g.lineTo(b, yx); g.stroke(); g.setLineDash([]);
+            g.fillStyle = rc; g.beginPath(); g.arc(b, yx, 4.5, 0, Math.PI * 2); g.fill(); g.strokeStyle = '#131722'; g.lineWidth = 1.5; g.stroke(); } }
+        const lx = a + 4;
+        tag(lx, yt + (q.d > 0 ? -10 : 10), `TP ${f(q.tp)}  ${money((q.tp - q.px) * q.d * mult)}`, 'rgba(8,153,129,.9)', '#ffffff');
+        tag(lx, ys + (q.d > 0 ? 10 : -10), `SL ${f(q.sl)}  ${money((q.sl - q.px) * q.d * mult)}`, 'rgba(242,54,69,.9)', '#ffffff');
+        const head = `${q.d > 0 ? 'LONG' : 'SHORT'} @ ${f(q.px)}`, res = !done ? `open ${q.pts >= 0 ? '+' : ''}${q.pts.toFixed(2)} pts` : `${money(q.usd)} ${q.why}`;
+        const yh = q.d > 0 ? Math.min(yt, ys) - 26 : Math.max(yt, ys) + 26;
+        const w1 = tag(lx, yh, head, 'rgba(19,23,34,.92)', '#ffffff'); tag(lx + w1 + 4, yh, res, 'rgba(19,23,34,.92)', rc);
+      }
+      for (const [x, y, u, col, txt] of this.arrows) {
+        const y0 = u ? y + 8 : y - 8, s = 7; g.fillStyle = col; g.beginPath();
+        if (u) { g.moveTo(x, y0); g.lineTo(x - s, y0 + s * 1.6); g.lineTo(x + s, y0 + s * 1.6); } else { g.moveTo(x, y0); g.lineTo(x - s, y0 - s * 1.6); g.lineTo(x + s, y0 - s * 1.6); }
+        g.closePath(); g.fill();
+        g.font = '600 11px "IBM Plex Mono", monospace'; g.textAlign = 'center'; g.textBaseline = u ? 'top' : 'bottom'; g.fillText(txt, x, u ? y0 + s * 1.6 + 3 : y0 - s * 1.6 - 3); g.textAlign = 'left';
+      }
+    });
+  }
+}
 function forceToggle(k) { FCFG.show[k] = !FCFG.show[k]; saveF(); for (const c of Object.values(cols)) { if (c.fS) c.fS[k].applyOptions({ visible: FCFG.show[k], lastValueVisible: FCFG.show[k] }); c._fc = null; c.full = true; } ensureForce(); }
 function sideOf(t, c) { const sg = FCFG.tfs.map(tf => macdLive(t, c, tf).m), n = t.length, o = new Float64Array(n);
   for (let i = 0; i < n; i++) { if (!(c[i] > 0)) { o[i] = NaN; continue; } let v = 0; for (const a of sg) v += a[i] > 0 ? 1 : a[i] < 0 ? -1 : 0; o[i] = v / sg.length; } return o; }
@@ -692,10 +800,10 @@ const hlLast = (coin, tl, prev) => { const d = H.data.get(coin), b = d && d.mins
 function onGrid(t, n1, coin) { const d = H.data.get(coin); if (!d || !d.mins) return null;
   const hm = new Map(d.hours.map(b => [b.t, b.c])), c = new Float64Array(t.length); let prev = NaN;
   for (let i = 0; i < t.length; i++) { const v = i < n1 ? hm.get(t[i]) : (d.mins.get(t[i]) || {}).c; if (v > 0) prev = v; c[i] = prev; } return c; }
-function forceLines(S, own) {
+function forceLines(S, own, need) {
   const t = S.t, n1 = S.n1, out = {}, tl = t[t.length - 1], tails = {};
   for (const k of FKEYS) {
-    if (!FCFG.show[k]) continue;
+    if (!FCFG.show[k] && !(need && need.has(k))) continue;
     let sd = null;
     if (k === own) { sd = sideOf(t, S.c); const f = tailOf(t, S.c); tails[k] = S2 => f(S2.c[S2.c.length - 1]); }
     else if (k === 'XYZ') { const c = onGrid(t, n1, 'xyz:XYZ100'); if (c) { sd = sideOf(t, c); const f = tailOf(t, c), p0 = c[c.length - 1]; tails[k] = () => f(hlLast('xyz:XYZ100', tl, p0)); } }
@@ -791,6 +899,8 @@ class Column {
     this.stars = new Stars(this); this.candles.attachPrimitive(this.stars);
     this.ctxt = new CtxTrades(this); this.candles.attachPrimitive(this.ctxt);
     this.gxl = new OpenLines(this); this.candles.attachPrimitive(this.gxl);
+    this.ftint = new FlipTint(this); this.candles.attachPrimitive(this.ftint);   // the six-line price tint (owner 12/12/2026)
+    this.fbox = new FlipBoxes(this); this.candles.attachPrimitive(this.fbox);    // the full-flip trades + arrows (owner 12/12/2026)
     // (the idea trade's entry lines, exit diamonds and results came off: owner 05/12/2026, "remove the exit info from the charts and all exit data")
     this.born = Date.now();
     this.blink = document.createElement('div'); this.blink.className = 'blink'; this.blink.hidden = true; $(`${key}-main`).appendChild(this.blink);
@@ -981,6 +1091,7 @@ class Column {
     this.drawnN = R.N; this.drawnT0 = R.t[0];
     if (this.stars.requestUpdate) this.stars.requestUpdate();
     if (this.gxl.requestUpdate) this.gxl.requestUpdate();
+    for (const p of [this.ftint, this.fbox]) if (p && p.requestUpdate) p.requestUpdate();
     if (this.level) this.level();
     NsbDraw.redraw();
     this.placeBlink();
@@ -1066,7 +1177,12 @@ MFE average ${f(q.mfe)} (the most it offered) · MAE average ${f(-q.mae)} (the m
       `<span class="px num">${px}</span><span class="num ${chg >= 0 ? 'up' : 'down'}">${fx(chg, 2)}%</span>` +
       `<span class="sep"></span>` +   // (the ALL LONG / NO TREND chip came off: owner 05/12/2026)
       // (MAX / MID, S1 / S2, the signal count and the PBR status came off: owner 05/12/2026)
-      `<span class="grpx" title="Waves: EMA 21 − EMA 47 above / below 0"><b>W</b>${WAVES.map(w => `<span class="tfx"><small>${w.tf}</small>${dot(Math.sign(R.wave[w.tf][j]) || 0)}</span>`).join('')}</span>`;
+      `<span class="grpx" title="Waves: EMA 21 − EMA 47 above / below 0"><b>W</b>${WAVES.map(w => `<span class="tfx"><small>${w.tf}</small>${dot(Math.sign(R.wave[w.tf][j]) || 0)}</span>`).join('')}</span>` +
+      (this.fS ? (() => { const b = R.bias ? R.bias[Math.min(j, R.N - 1)] : 0, done = (R.btr || []).filter(q => q.usd !== null), w = done.filter(q => q.usd > 0).length, net = done.reduce((a, q) => a + q.usd, 0), lv = (R.btr || []).find(q => q.live);
+        const chip = (k, on, html, title) => `<span class="lc${on ? '' : ' off'}" data-fl="${k}" title="${title}" style="cursor:pointer;margin-left:8px">${html}</span>`;
+        return chip('on', FLIP.on, `6 lines <b style="color:${b > 0 ? FLIP.up : b < 0 ? FLIP.dn : '#8d99ab'}">${!FLIP.on ? 'off' : b > 0 ? 'ALL LONG' : b < 0 ? 'ALL SHORT' : 'mixed'}</b>`, 'Leaders, Neutrals, Laggards on PBR % change and Force: click to switch the flip study on / off') +
+          (FLIP.on ? chip('tint', FLIP.tint, 'tint', 'the price tint when all six lines are on one side: click to switch') +
+            chip('marks', FLIP.marks, this.spec && this.spec.k === 'cme' && this.spec.s === 'MNQ' ? `full-flip trades ${String(FLIP.from).padStart(2, '0')}:00-${String(FLIP.to).padStart(2, '0')}:00 ET (${FLIP.qty} MNQ, TP ${FLIP.tp} / SL ${FLIP.sl} pts = +$${FLIP.tp * FLIP.pv * FLIP.qty} / −$${FLIP.sl * FLIP.pv * FLIP.qty}) <b>${done.length} · ${w} won · <span style="color:${net >= 0 ? '#3FBF7F' : '#E8604C'}">${net >= 0 ? '+' : '−'}$${Math.abs(Math.round(net)).toLocaleString('en-US')}</span>${lv ? ` · open ${lv.d > 0 ? 'L' : 'S'} ${lv.pts >= 0 ? '+' : ''}${lv.pts.toFixed(2)} pts` : ''}</b>` : `full flips <b>${R.bflip ? R.bflip.reduce((a, v) => a + v, 0) : 0}</b>`, 'the full-flip marks (trades on the MNQ chart): click to switch') : ''); })() : '');
     const tag = (id, html) => { const e = $(`${this.key}-${id}`); if (e) e.innerHTML = html; };
     const v = (arr, d, up, dn) => `<b class="t-v" style="color:${arr[j] >= 0 ? up : dn}">${fx(arr[j], d)}</b>`;   // (the board's Labels button hides the values, Pane labels the whole label)
     const dg = this.mdig;
@@ -1291,10 +1407,11 @@ Column.prototype.tick = function () {
     if (lastT !== this.minute) { this.full = true; this.minute = lastT; }   // a new minute: everything again (the closed states too)
     let forming;
     if (this.spec.k === 'cme') { const cur = NsbLive.cur(this.spec.s); forming = !!cur && cur.t === lastT; } else forming = lastT + MIN > Date.now();
-    if (this.fS) { if (!this._fc || this._fc.t !== lastT || this._fc.n !== R.N) this._fc = { t: lastT, n: R.N, f: forceLines(S, this.spec.k === 'cme' && this.spec.s === 'MNQ' ? 'MNQ' : this.spec.k === 'hl' && this.spec.c.length === 1 && this.spec.c[0] === 'xyz:XYZ100' ? 'XYZ' : null) };
+    if (this.fS) { if (!this._fc || this._fc.t !== lastT || this._fc.n !== R.N) this._fc = { t: lastT, n: R.N, f: forceLines(S, this.spec.k === 'cme' && this.spec.s === 'MNQ' ? 'MNQ' : this.spec.k === 'hl' && this.spec.c.length === 1 && this.spec.c[0] === 'xyz:XYZ100' ? 'XYZ' : null, FLIP.on ? BIASK : null) };
       else this._fc.f.step(S); R.force = this._fc.f;
       { const ri = cmeRefIdx(S.t, S.n1); R.refP = Float64Array.from(ri, r => r >= 0 ? S.c[r] : NaN); }   // the prior CME close, as the % lines
-      R.pcl = pcLines(S, this.spec.k === 'cme' && this.spec.s === 'MNQ' ? 'MNQ' : this.spec.k === 'hl' && this.spec.c.length === 1 && this.spec.c[0] === 'xyz:XYZ100' ? 'XYZ' : null, R); }
+      R.pcl = pcLines(S, this.spec.k === 'cme' && this.spec.s === 'MNQ' ? 'MNQ' : this.spec.k === 'hl' && this.spec.c.length === 1 && this.spec.c[0] === 'xyz:XYZ100' ? 'XYZ' : null, R, FLIP.on ? BIASK : null);
+      if (FLIP.on) flipTrades(R, R.N - (forming ? 1 : 0), this.spec.k === 'cme' && this.spec.s === 'MNQ'); else { R.bias = null; R.bflip = null; R.btr = null; } }
     if (this.first) { this.first = false; this.R = null; }
     this.draw(R, forming);
   }, 330));
@@ -1498,6 +1615,7 @@ async function start() {
   NsbDraw.setup({ key: 'nsb.rdx.draw', extra: true, when: ms => { const z = zp(ms); return `${z.wd} ${z.d} ${MON[z.mo]} ${z.hh}:${z.mm}`; } });
   cols.c1 = new Column('c1'); cols.c2 = new Column('c2');
   $('shotAll').addEventListener('click', shotBoth);
+  document.addEventListener('pointerdown', e => { const b = e.target.closest && e.target.closest('[data-fl]'); if (!b) return; e.stopPropagation(); flipToggle(b.dataset.fl); }, { capture: true });
 
   // the divider (owner 05/12/2026: "a proper chart separater and also the ability to increase the size of one chart and ... back to
   // 50/50"): drag between 15% and 85%, double-click or 50/50 to split evenly; kept in this browser

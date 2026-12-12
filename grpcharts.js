@@ -124,7 +124,8 @@ const DEF = {
     zeroOn: false, zUp: '#089981', zDn: '#f23645' },
   // pane 4: RDX PBR Early v3 (hBU7K3), his inputs
   pbr: { preset: 'Early', cTfs: [30, 9, 1], cLr: false, cLn: 27, cE1: 13, cE2: 13, conf: 3, fan: 10,
-    tint: true, band: false, marks: false, offMarks: false, cU: '#3FBF7F', cD: '#E8604C',   // no band / arrows on the price pane (owner 12/12/2026)
+    tint: false, band: false, marks: false, offMarks: false, cU: '#3FBF7F', cD: '#E8604C',   // PBR pane tint off (owner 12/12/2026: "remove the tints in the pbr pane")
+      // no band / arrows on the price pane (owner 12/12/2026)
     tW: 7, tE: 5, tMa: 5, tMb: 7, mZero: 'True zero', mSg: 9,
     u: ['#089981', '#2962FF', '#FFFFFF'], d: ['#F23645', '#FFEB3B', '#AB47BC'], ns: '#787B86', nc: '#00E5FF', go: '#FF9100', goOn: false, showA: [true, true, true], showNc: true,
     // % change lines of MNQ / the groups / XYZ100 on this chart's minutes (owner 12/12/2026: "on the pbr..just the %change line for mnq / leads
@@ -136,11 +137,11 @@ const DEF = {
   // (12/12/2026: "plot the force index for leads neuts and mnq / xyz in a single pane / i should be able to select and deselect which ones
   // i want to show in the pane / just one line for each group"): every line = the mean sign of its MACDs x 100; a group = its members' mean
   // no thresholds: the 0 line only; each line its own colour PAIR, the member shown by its side of 0 (owner 12/12/2026)
-  clean1: false, clean2: false, clean3: false, clean4: false, clean5: false,
+  clean1: false, clean2: false, clean3: false, clean4: false, clean5: false, clean6: false,
   // the MNQ trend + entries (owner 12/12/2026): "if both pbr and force and their 3 groups are above 0 - then its a long bias / trade is the
   // 1m macd 0 cross / mirror for short ... mark these trend price pane tints and the 1m macd entries and a stop of 50pts and tp of 15pts on
   // 1 mini". On the MNQ chart only; states and entries at candle closes; flat 15:35 ET, no entries 15:30-18:00 ET
-  bias: { tint: false,   // the sync tint: off (owner 12/12/2026: only the full-flip markings)
+  bias: { tint: true,   // the price tint when all six lines are on one side (owner 12/12/2026: "tint the price pane when all 6 lines across pbr and force are fully flipped on one side"), on every chart
     full: true,   // owner 12/12/2026: "isolate full flips rather than one or two lines flipping and syncing" - a new trend only when
     // all six lines sync on the OPPOSITE side to the last sync (every line has crossed 0); a re-sync the same way is the same trend
     plan: 'B',   // B (owner 12/12/2026): "when both force and pbr become in sync and then one enters into a trade using 2 micros - tp of
@@ -168,6 +169,7 @@ const saveCfg = () => { try { localStorage.setItem(CFG_KEY, JSON.stringify(CFG))
 // once (12/12/2026): the PBR pane shows just the % change lines
 if (!CFG.clean2) { CFG.pbr.showA = [false, false, false]; CFG.pbr.showNc = false; CFG.pbr.extra.forEach(x => { x.on = false; }); CFG.clean2 = true; saveCfg(); }
 if (!CFG.clean4) { Object.assign(CFG.bias, { bQty: 4, bTp: 240, bSl: 800 }); CFG.clean4 = true; saveCfg(); }
+if (!CFG.clean6) { CFG.pbr.tint = false; CFG.bias.tint = true; CFG.clean6 = true; saveCfg(); }
 if (!CFG.clean5) { Object.assign(CFG.bias, { winFrom: 18, winTo: 24 }); CFG.clean5 = true; saveCfg(); }
 function biasWin(em) { const a = +CFG.bias.winFrom * 60, b = +CFG.bias.winTo * 60; if (!(b > a)) return true; return em >= a && em < b; }
 if (!CFG.clean3) { CFG.bias.plan = 'B'; CFG.bias.full = true; CFG.bias.tint = false; CFG.bias.on = true; CFG.bias.marks = true; CFG.clean3 = true; saveCfg(); }
@@ -430,7 +432,7 @@ const etMinOf = (() => { const f = new Intl.DateTimeFormat('en-US', { timeZone: 
   return t => { const hk = Math.floor(t / HOUR); let o = memo.get(hk); if (o === undefined) { o = parseInt(f.format(new Date(hk * HOUR)), 10) % 24; memo.set(hk, o); } return o * 60 + Math.floor((t % HOUR) / MIN); }; })();
 // the bias (all three groups' PBR % change AND Force above 0 = long, all below = short) and the 1m MACD 0-cross trades with a fixed
 // bracket; nClosed = the minutes that have closed (the forming one gets no state, no entry)
-function biasTrades(R, nClosed) {
+function biasTrades(R, nClosed, trades = true) {
   const B0 = CFG.bias, N = R.N, bias = new Int8Array(N), P = R.pcl || {}, F = R.force || {}, m = R.macd[1], tick = 0.25, isB = B0.plan === 'B';
   const B = isB ? { tp: B0.bTp / (B0.bPv * B0.bQty), sl: B0.bSl / (B0.bPv * B0.bQty), pv: B0.bPv * B0.bQty, fee: B0.bFee * B0.bQty, slip: B0.slip, per: 0 } : B0;
   for (let j = 0; j < nClosed; j++) { let up = true, dn = true;
@@ -449,6 +451,7 @@ function biasTrades(R, nClosed) {
       if (bias[j]) lines.forEach((a, i) => { neg[i] = a[j] < 0; pos[i] = a[j] > 0; });   // a synced minute: start counting again
       trend[j] = last; } }
   const tr = []; let open = null, cnt = 0;
+  if (!trades) { R.bias = bias; R.btr = null; R.bflip = flip; R.btrend = trend; return; }
   for (let j = 1; j < nClosed; j++) {
     const em = etMinOf(R.t[j]), flatNow = em >= 15 * 60 + 35 && em < 18 * 60, newDay = NsbCme.dayNo(R.t[j]) !== NsbCme.dayNo(R.t[j - 1]);
     if (B0.full ? flip[j] || newDay : newDay || bias[j] !== bias[j - 1]) cnt = 0;   // a new trend (a full flip, or a new tint run if full flips are off; a new CME day)
@@ -1113,11 +1116,11 @@ Column.prototype.tick = function () {
   if (!ticks.has(this)) ticks.set(this, calm(() => {
     const S = this.build(); if (!S || S.t.length <= S.n1) return;
     const R = compute(S), lastT = R.t[R.N - 1];
-    if (!this._fc || this._fc.t !== lastT || this._fc.n !== R.N) this._fc = { t: lastT, n: R.N, f: forceLines(S, this.spec.g === 'MNQ' || this.spec.g === 'XYZ' ? this.spec.g : null, this.spec.g === 'MNQ' && CFG.bias.on ? BIASK : null) };
+    if (!this._fc || this._fc.t !== lastT || this._fc.n !== R.N) this._fc = { t: lastT, n: R.N, f: forceLines(S, this.spec.g === 'MNQ' || this.spec.g === 'XYZ' ? this.spec.g : null, CFG.bias.on ? BIASK : null) };
     else this._fc.f.step(S);   // the newest minute with the newest prices
     R.force = this._fc.f;
-    R.pcl = pcLines(S, this.spec.g === 'MNQ' || this.spec.g === 'XYZ' ? this.spec.g : null, R, this.spec.g === 'MNQ' && CFG.bias.on ? BIASK : null);
-    if (this.spec.g === 'MNQ' && CFG.bias.on) { const cur = NsbLive.cur('MNQ'); biasTrades(R, R.N - (cur && cur.t === lastT ? 1 : 0)); } else { R.bias = null; R.btr = null; }
+    R.pcl = pcLines(S, this.spec.g === 'MNQ' || this.spec.g === 'XYZ' ? this.spec.g : null, R, CFG.bias.on ? BIASK : null);
+    if (CFG.bias.on) { if (this.spec.g === 'MNQ') { const cur = NsbLive.cur('MNQ'); biasTrades(R, R.N - (cur && cur.t === lastT ? 1 : 0)); } else biasTrades(R, R.N - (lastT + MIN > Date.now() ? 1 : 0), false); } else { R.bias = null; R.btr = null; }
     { const ri = cmeRefIdx(S.t, S.n1); R.refP = Float64Array.from(ri, r => r >= 0 ? S.c[r] : NaN); }   // the prior CME close, as the % lines
     if (lastT !== this.minute) { this.full = true; this.minute = lastT; }   // a new minute: everything again (the closed states too)
     const cur = this.spec.k === 'cme' ? NsbLive.cur('MNQ') : null, forming = this.spec.k === 'cme' ? !!cur && cur.t === lastT : lastT + MIN > Date.now();
