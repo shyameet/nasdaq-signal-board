@@ -690,7 +690,7 @@ async function ensureForce() {
 // (+$240 / -$800), entries only 18:00-24:00 ET (owner 12/12/2026), flat 15:35 ET, one trade at a time, the stop first on a bar touching both.
 // The same rule and numbers as Group charts' MNQ chart. Closed minutes only.
 const BIASK = new Set(['S', 'N', 'L']);
-const FLIP = (() => { const d = { on: true, tint: true, marks: true, qty: 4, pv: 2, fee: 1.90, tp: 30, sl: 100, slip: 1, from: 18, to: 24, up: '#089981', dn: '#f23645', alpha: 0.13 };
+const FLIP = (() => { const d = { on: true, tint: true, marks: true, qty: 6, pv: 2, fee: 1.90, tp: 30, sl: 100, slip: 1, from: 18, to: 24, up: '#089981', dn: '#f23645', alpha: 0.13 };
   try { const v = JSON.parse(localStorage.getItem('nsb.rdx.flip')); if (v) for (const k of ['on', 'tint', 'marks']) if (typeof v[k] === 'boolean') d[k] = v[k]; } catch (e) {} return d; })();
 const saveFlip = () => { try { localStorage.setItem('nsb.rdx.flip', JSON.stringify({ on: FLIP.on, tint: FLIP.tint, marks: FLIP.marks })); } catch (e) {} };
 const etMinOf = (() => { const f = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }), memo = new Map();

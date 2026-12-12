@@ -137,7 +137,7 @@ const DEF = {
   // (12/12/2026: "plot the force index for leads neuts and mnq / xyz in a single pane / i should be able to select and deselect which ones
   // i want to show in the pane / just one line for each group"): every line = the mean sign of its MACDs x 100; a group = its members' mean
   // no thresholds: the 0 line only; each line its own colour PAIR, the member shown by its side of 0 (owner 12/12/2026)
-  clean1: false, clean2: false, clean3: false, clean4: false, clean5: false, clean6: false,
+  clean1: false, clean2: false, clean3: false, clean4: false, clean5: false, clean6: false, clean7: false,
   // the MNQ trend + entries (owner 12/12/2026): "if both pbr and force and their 3 groups are above 0 - then its a long bias / trade is the
   // 1m macd 0 cross / mirror for short ... mark these trend price pane tints and the 1m macd entries and a stop of 50pts and tp of 15pts on
   // 1 mini". On the MNQ chart only; states and entries at candle closes; flat 15:35 ET, no entries 15:30-18:00 ET
@@ -146,7 +146,7 @@ const DEF = {
     // all six lines sync on the OPPOSITE side to the last sync (every line has crossed 0); a re-sync the same way is the same trend
     plan: 'B',   // B (owner 12/12/2026): "when both force and pbr become in sync and then one enters into a trade using 2 micros - tp of
     // 200 and sl of 600" = in at the close of the minute the tint starts, 2 MNQ, +$200 / -$600 on the position (50 / 150 pts)
-    bQty: 4, bPv: 2, bFee: 1.90, bTp: 240, bSl: 800,   // owner 12/12/2026: "make it 4 micros and points target of 30 pts and sl of 100 pts" ($240 / $800)
+    bQty: 6, bPv: 2, bFee: 1.90, bTp: 360, bSl: 1200,   // owner 12/12/2026: "change charts to 6 micros" (30 / 100 pts = $360 / $1,200);   // owner 12/12/2026: "make it 4 micros and points target of 30 pts and sl of 100 pts" ($240 / $800)
     winFrom: 18, winTo: 24,   // owner 12/12/2026: "have the flip on the mnq charts from 1800 to 2400 only" - entries only from winFrom to winTo ET (hours; 0 / 24 = all day)
     per: 2, on: true, marks: true,   // per: only the first N trades of each new trend (owner 12/12/2026: "only focus on the first two trades"; 0 = every one)
     up: '#089981', dn: '#f23645', alpha: 0.13, tp: 15, sl: 50, pv: 20, fee: 5, slip: 1 },
@@ -170,6 +170,7 @@ const saveCfg = () => { try { localStorage.setItem(CFG_KEY, JSON.stringify(CFG))
 if (!CFG.clean2) { CFG.pbr.showA = [false, false, false]; CFG.pbr.showNc = false; CFG.pbr.extra.forEach(x => { x.on = false; }); CFG.clean2 = true; saveCfg(); }
 if (!CFG.clean4) { Object.assign(CFG.bias, { bQty: 4, bTp: 240, bSl: 800 }); CFG.clean4 = true; saveCfg(); }
 if (!CFG.clean6) { CFG.pbr.tint = false; CFG.bias.tint = true; CFG.clean6 = true; saveCfg(); }
+if (!CFG.clean7) { Object.assign(CFG.bias, { bQty: 6, bTp: 360, bSl: 1200 }); CFG.clean7 = true; saveCfg(); }
 if (!CFG.clean5) { Object.assign(CFG.bias, { winFrom: 18, winTo: 24 }); CFG.clean5 = true; saveCfg(); }
 function biasWin(em) { const a = +CFG.bias.winFrom * 60, b = +CFG.bias.winTo * 60; if (!(b > a)) return true; return em >= a && em < b; }
 if (!CFG.clean3) { CFG.bias.plan = 'B'; CFG.bias.full = true; CFG.bias.tint = false; CFG.bias.on = true; CFG.bias.marks = true; CFG.clean3 = true; saveCfg(); }
