@@ -140,7 +140,9 @@ const DEF = {
   // the MNQ trend + entries (owner 12/12/2026): "if both pbr and force and their 3 groups are above 0 - then its a long bias / trade is the
   // 1m macd 0 cross / mirror for short ... mark these trend price pane tints and the 1m macd entries and a stop of 50pts and tp of 15pts on
   // 1 mini". On the MNQ chart only; states and entries at candle closes; flat 15:35 ET, no entries 15:30-18:00 ET
-  bias: { per: 2, on: true, marks: true,   // per: only the first N trades of each new trend (owner 12/12/2026: "only focus on the first two trades"; 0 = every one)
+  bias: { plan: 'B',   // B (owner 12/12/2026): "when both force and pbr become in sync and then one enters into a trade using 2 micros - tp of
+    // 200 and sl of 600" = in at the close of the minute the tint starts, 2 MNQ, +$200 / -$600 on the position (50 / 150 pts)
+    bQty: 2, bPv: 2, bFee: 1.90, bTp: 200, bSl: 600, per: 2, on: true, marks: true,   // per: only the first N trades of each new trend (owner 12/12/2026: "only focus on the first two trades"; 0 = every one)
     up: '#089981', dn: '#f23645', alpha: 0.13, tp: 15, sl: 50, pv: 20, fee: 5, slip: 1 },
   force: { on: true, tfs: [1, 5, 7, 9], look: 15, w: 3, w3: false,   // width 3 (owner 12/12/2026: "increase the weight of the force line by 1")
     show: { S: true, N: true, L: false, MNQ: true, XYZ: true },
@@ -420,7 +422,8 @@ const etMinOf = (() => { const f = new Intl.DateTimeFormat('en-US', { timeZone: 
 // the bias (all three groups' PBR % change AND Force above 0 = long, all below = short) and the 1m MACD 0-cross trades with a fixed
 // bracket; nClosed = the minutes that have closed (the forming one gets no state, no entry)
 function biasTrades(R, nClosed) {
-  const B = CFG.bias, N = R.N, bias = new Int8Array(N), P = R.pcl || {}, F = R.force || {}, m = R.macd[1], tick = 0.25;
+  const B0 = CFG.bias, N = R.N, bias = new Int8Array(N), P = R.pcl || {}, F = R.force || {}, m = R.macd[1], tick = 0.25, isB = B0.plan === 'B';
+  const B = isB ? { tp: B0.bTp / (B0.bPv * B0.bQty), sl: B0.bSl / (B0.bPv * B0.bQty), pv: B0.bPv * B0.bQty, fee: B0.bFee * B0.bQty, slip: B0.slip, per: 0 } : B0;
   for (let j = 0; j < nClosed; j++) { let up = true, dn = true;
     for (const k of BIASK) { const a = P[k] ? P[k][j] : NaN, f = F[k] ? F[k][j] : NaN; if (!(a > 0 && f > 0)) up = false; if (!(a < 0 && f < 0)) dn = false; }
     bias[j] = up ? 1 : dn ? -1 : 0; }
@@ -436,7 +439,7 @@ function biasTrades(R, nClosed) {
       else if (flatNow) x = { px: R.c[j], why: '15:35 flat' };
       if (x) { open.xj = x.j !== undefined ? x.j : j; open.xpx = x.px; open.why = x.why; open.pts = (x.px - open.px) * d;
         open.usd = open.pts * B.pv - B.fee - (x.why === 'target' ? 1 : 2) * B.slip * tick * B.pv; tr.push(open); open = null; continue; } }
-    if (!open && bias[j] && (!B.per || cnt < B.per) && !(em >= 15 * 60 + 30 && em < 18 * 60) && !newDay && m[j - 1] * bias[j] <= 0 && m[j] * bias[j] > 0)
+    if (!open && bias[j] && (!B.per || cnt < B.per) && !(em >= 15 * 60 + 30 && em < 18 * 60) && !newDay && (isB ? bias[j] !== bias[j - 1] : m[j - 1] * bias[j] <= 0 && m[j] * bias[j] > 0))
       { open = { j, d: bias[j], px: R.c[j], k: ++cnt }; }
   }
   if (open) { open.pts = (R.c[R.N - 1] - open.px) * open.d; open.usd = null; open.live = true; tr.push(open); }
@@ -639,7 +642,7 @@ class Column {
     this.pF = mk('pf', false, true); this.zF = pl(this.pF, 'rgba(232,238,246,.45)', 1, { priceFormat: ff, autoscaleInfoProvider: fix });
     this.fS = {}; for (const k of FKEYS) this.fS[k] = pl(this.pF, FC.up[k], FC.w, { priceFormat: ff, lastValueVisible: true, visible: FC.on && FC.show[k], autoscaleInfoProvider: fix });
     $(`${key}-tf`).addEventListener('pointerdown', e => { const b = e.target.closest('[data-f]'); if (!b) return; e.stopPropagation(); forceToggle(b.dataset.f); });
-    for (const id of ['tm', 'ta', 'tw', 'tb', 'tp']) $(`${key}-${id}`).addEventListener('pointerdown', e => { const b = e.target.closest('[data-l]'); if (!b) return; e.stopPropagation(); lineToggle(b.dataset.l); });
+    for (const id of ['tm', 'ta', 'tw', 'tb', 'tp']) $(`${key}-${id}`).addEventListener('pointerdown', e => { const pl = e.target.closest('[data-plan]'); if (pl) { e.stopPropagation(); CFG.bias.plan = CFG.bias.plan === 'B' ? 'A' : 'B'; saveCfg(); for (const c of Object.values(cols)) { c.full = true; if (c.spec) c.tick(); } return; } const b = e.target.closest('[data-l]'); if (!b) return; e.stopPropagation(); lineToggle(b.dataset.l); });
     this.panes = [this.pA, this.pW, this.pB, this.pP, this.pF];   // his TV order: TrendTrades' place (MACD 2m / 1m), Waves, MACD 5m / 7m, RDX PBR Early
     this.drawing = NsbDraw.add({ id: () => 'grp:' + (this.spec ? this.spec.g : this.key), chart: this.main, series: this.candles, el: $(`${key}-main`), bars: () => this.drawBars(), tf: () => 1, fmt: v => v.toFixed(this.dig), days: 'cme' });
     for (const [p, z] of [[this.pA, this.zA], [this.pW, this.zW], [this.pB, this.zB], [this.pP, this.zP], [this.pF, this.zF]]) this.drawing.pane(p, z);
@@ -828,7 +831,7 @@ class Column {
       chip('magic.gxOn', M.gxOn, 'Globex open', M.gxColor, px(R.gx[j])) + chip('magic.pcOn', M.pcOn, 'Prior close', M.pcColor, px(R.refP[j])) +
       (R.bias ? (() => { const Bb = CFG.bias, v = R.bias[Math.min(j, R.N - 1)], done = R.btr.filter(q => q.usd !== null), net = done.reduce((a, q) => a + q.usd, 0), w = done.filter(q => q.usd > 0).length, lv = R.btr.find(q => q.live), cl = v > 0 ? Bb.up : v < 0 ? Bb.dn : '#787b86';
         return chip('bias.on', Bb.on, 'Bias', cl, `<b style="color:${cl}">${v > 0 ? 'LONG' : v < 0 ? 'SHORT' : '–'}</b>`) +
-          chip('bias.marks', Bb.marks, `1m MACD trades${Bb.per ? `, first ${Bb.per} a trend` : ''} (TP ${Bb.tp} / SL ${Bb.sl} pts, 1 NQ)`, '#d1d4dc', `<b class="t-v">${done.length} · ${w} won · <span style="color:${net >= 0 ? '#3FBF7F' : '#E8604C'}">${net >= 0 ? '+' : '−'}$${Math.abs(Math.round(net)).toLocaleString('en-US')}</span>${lv ? ` · open ${lv.d > 0 ? 'L' : 'S'} ${lv.pts >= 0 ? '+' : ''}${lv.pts.toFixed(2)} pts` : ''}</b>`); })() : '') +
+          `<span class="lc" data-plan="1" title="Switch plan: A = 1m MACD 0 cross, 1 NQ, TP 15 / SL 50 pts; B = in when Force and PBR come into sync, 2 MNQ, +$200 / -$600">Plan <b>${Bb.plan}</b></span>` + chip('bias.marks', Bb.marks, Bb.plan === 'B' ? `in at sync (${Bb.bQty} MNQ, +$${Bb.bTp} / −$${Bb.bSl})` : `1m MACD trades${Bb.per ? `, first ${Bb.per} a trend` : ''} (TP ${Bb.tp} / SL ${Bb.sl} pts, 1 NQ)`, '#d1d4dc', `<b class="t-v">${done.length} · ${w} won · <span style="color:${net >= 0 ? '#3FBF7F' : '#E8604C'}">${net >= 0 ? '+' : '−'}$${Math.abs(Math.round(net)).toLocaleString('en-US')}</span>${lv ? ` · open ${lv.d > 0 ? 'L' : 'S'} ${lv.pts >= 0 ? '+' : ''}${lv.pts.toFixed(2)} pts` : ''}</b>`); })() : '') +
       (B.states ? `<span>Set 1 <b style="color:${R.set1[j] ? B.tier[R.set1[j]] : '#787b86'}">${TIER_NAME[R.set1[j]]}</b></span><span>Set 2 <b style="color:${R.set2[j] ? B.tier[R.set2[j]] : '#787b86'}">${TIER_NAME[R.set2[j]]}</b></span>` : ''));
     const macTag = (Q, base) => `<span class="tn">MACD</span>` + Q.lines.map((x, k) => { const m = R.macd[x.tf][j]; return chip(`${base}.lines.${k}.on`, x.on, tfName(x.tf), x.up, val(m, m >= 0 ? x.up : x.dn, dg)); }).join('') +
       chip(`${base}.sig`, Q.sig, 'signals', '#8d99ab', '');
@@ -1071,7 +1074,8 @@ function settingsForm() {
     [f('bars.renkoTicks', 'Renko: MNQ ticks'), f('bars.renkoXyz', 'XYZ100 ticks'), f('bars.renkoBp', 'groups (bp)')],
     [f('bars.tkMNQ', 'Tick bars: MNQ contracts a bar'), f('bars.tkXYZ', 'XYZ100 trades'), f('bars.tkGrp', 'groups (members\' trades together)')]]]);
   S.push(['MNQ bias + 1m MACD trades (MNQ chart)', [[f('bias.on', 'tint the bias'), f('bias.marks', 'mark the trades'), f('bias.up', 'long colour'), f('bias.dn', 'short colour'), f('bias.alpha', 'tint strength')],
-    [f('bias.per', 'trades a trend (0 = all)'), f('bias.tp', 'target (pts)'), f('bias.sl', 'stop (pts)'), f('bias.pv', '$ a point (NQ 20)'), f('bias.fee', 'fee a round trip ($)'), f('bias.slip', 'slippage a market fill (ticks)')]]]);
+    [f('bias.plan', 'plan (A / B)'), f('bias.per', 'A: trades a trend (0 = all)'), f('bias.tp', 'target (pts)'), f('bias.sl', 'stop (pts)'), f('bias.pv', '$ a point (NQ 20)'), f('bias.fee', 'fee a round trip ($)'), f('bias.slip', 'slippage a market fill (ticks)')],
+    [f('bias.bQty', 'B: micros'), f('bias.bPv', 'B: $ a point a micro'), f('bias.bFee', 'B: fee a micro ($)'), f('bias.bTp', 'B: target ($)'), f('bias.bSl', 'B: stop ($)')]]]);
   S.push(['Price · RDX Magic MA', [[f('magic.tf', 'EMA timeframe (min)'), f('magic.l1', 'EMA 1'), f('magic.l2', 'EMA 2'), f('magic.l5', 'colour against EMA'), f('magic.w', 'width')],
     [f('magic.len', 'Max / Mid / Entry: EMA length'), f('magic.max', 'Max TFs (min)', 'list'), f('magic.mid', 'Mid TFs', 'list'), f('magic.entry', 'Entry TFs', 'list')],
     [f('magic.showMax', 'Max line'), f('magic.showMid', 'Mid line'), f('magic.showEntry', 'Entry line'), f('magic.aw', 'their width')],
