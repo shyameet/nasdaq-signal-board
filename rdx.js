@@ -754,10 +754,10 @@ class FlipBoxes {
     const ts = c.main.timeScale(), y = v => c.candles.priceToCoordinate(v), taken = new Set((R.btr || []).map(q => q.j));
     for (const q of R.btr || []) { const a = ts.logicalToCoordinate(c.mL(q.j)), b = ts.logicalToCoordinate(c.mL(q.xj !== undefined ? q.xj : R.N - 1));
       const ye = y(q.px), yt = y(q.tp), ys = y(q.sl); if (a === null || b === null || ye === null || yt === null || ys === null) continue; out.push([a, Math.max(b, a + 4), ye, yt, ys, q]); }
-    const isM = c.spec && c.spec.k === 'cme' && c.spec.s === 'MNQ';
+    const isM = c.spec && (c.spec.k === 'cme' && c.spec.s === 'MNQ' || c.spec.k === 'hl' && c.spec.c.length === 1 && c.spec.c[0] === 'xyz:XYZ100');
     for (let j = 0; j < R.N; j++) if (R.bflip[j]) { const x = ts.logicalToCoordinate(c.mL(j)); if (x === null) continue; const u = R.bias[j] > 0;
       const yy = y(u ? R.l[j] : R.h[j]); if (yy === null) continue; const em = etMinOf(R.t[j]);
-      const txt = taken.has(j) ? (u ? 'FLIP L' : 'FLIP S') : !isM ? 'FLIP' : em >= 930 && em < 1080 ? 'flip (no entries 15:30-18:00)' : !flipWin(em) ? `flip (outside ${String(FLIP.from).padStart(2, '0')}:00-${String(FLIP.to).padStart(2, '0')}:00)` : 'flip (in a trade)';
+      const txt = taken.has(j) ? (u ? 'FLIP L' : 'FLIP S') : !isM ? 'FLIP' : em >= 930 && em < 1080 ? 'flip (no entries 15:30-18:00)' : !flipWin(em) ? `flip (outside ${String(FLIP.from).padStart(2, '0')}:00-${String(FLIP.to).padStart(2, '0')}:00)` : j > 0 && NsbCme.dayNo(R.t[j]) !== NsbCme.dayNo(R.t[j - 1]) ? 'flip (first minute of the CME day)' : 'flip (in a trade)';
       ar.push([x, yy, u, taken.has(j) || !isM ? (u ? FLIP.up : FLIP.dn) : '#8d99ab', txt]); }
   }
   render(target) {
@@ -1186,7 +1186,7 @@ MFE average ${f(q.mfe)} (the most it offered) · MAE average ${f(-q.mae)} (the m
         const chip = (k, on, html, title) => `<span class="lc${on ? '' : ' off'}" data-fl="${k}" title="${title}" style="cursor:pointer;margin-left:8px">${html}</span>`;
         return chip('on', FLIP.on, `6 lines <b style="color:${b > 0 ? FLIP.up : b < 0 ? FLIP.dn : '#8d99ab'}">${!FLIP.on ? 'off' : b > 0 ? 'ALL LONG' : b < 0 ? 'ALL SHORT' : 'mixed'}</b>`, 'Leaders, Neutrals, Laggards on PBR % change and Force: click to switch the flip study on / off') +
           (FLIP.on ? chip('tint', FLIP.tint, 'tint', 'the price tint when all six lines are on one side: click to switch') +
-            chip('marks', FLIP.marks, this.spec && this.spec.k === 'cme' && this.spec.s === 'MNQ' ? `full-flip trades ${String(FLIP.from).padStart(2, '0')}:00-${String(FLIP.to).padStart(2, '0')}:00 ET (${FLIP.qty} MNQ, TP ${FLIP.tp} / SL ${FLIP.sl} pts = +$${FLIP.tp * FLIP.pv * FLIP.qty} / −$${FLIP.sl * FLIP.pv * FLIP.qty}) <b>${done.length} · ${w} won · <span style="color:${net >= 0 ? '#3FBF7F' : '#E8604C'}">${net >= 0 ? '+' : '−'}$${Math.abs(Math.round(net)).toLocaleString('en-US')}</span>${lv ? ` · open ${lv.d > 0 ? 'L' : 'S'} ${lv.pts >= 0 ? '+' : ''}${lv.pts.toFixed(2)} pts` : ''}</b>` : `full flips <b>${R.bflip ? R.bflip.reduce((a, v) => a + v, 0) : 0}</b>`, 'the full-flip marks (trades on the MNQ chart): click to switch') : ''); })() : '');
+            chip('marks', FLIP.marks, this.spec && (this.spec.k === 'cme' && this.spec.s === 'MNQ' || this.spec.k === 'hl' && this.spec.c.length === 1 && this.spec.c[0] === 'xyz:XYZ100') ? `full-flip trades ${String(FLIP.from).padStart(2, '0')}:00-${String(FLIP.to).padStart(2, '0')}:00 ET (${this.spec.k === 'hl' ? `XYZ100 prices, $ as ${FLIP.qty} MNQ` : `${FLIP.qty} MNQ`}, TP ${FLIP.tp} / SL ${FLIP.sl} pts = +$${FLIP.tp * FLIP.pv * FLIP.qty} / −$${FLIP.sl * FLIP.pv * FLIP.qty}) <b>${done.length} · ${w} won · <span style="color:${net >= 0 ? '#3FBF7F' : '#E8604C'}">${net >= 0 ? '+' : '−'}$${Math.abs(Math.round(net)).toLocaleString('en-US')}</span>${lv ? ` · open ${lv.d > 0 ? 'L' : 'S'} ${lv.pts >= 0 ? '+' : ''}${lv.pts.toFixed(2)} pts` : ''}</b>` : `full flips <b>${R.bflip ? R.bflip.reduce((a, v) => a + v, 0) : 0}</b>`, 'the full-flip marks (trades on the MNQ chart): click to switch') : ''); })() : '');
     const tag = (id, html) => { const e = $(`${this.key}-${id}`); if (e) e.innerHTML = html; };
     const v = (arr, d, up, dn) => `<b class="t-v" style="color:${arr[j] >= 0 ? up : dn}">${fx(arr[j], d)}</b>`;   // (the board's Labels button hides the values, Pane labels the whole label)
     const dg = this.mdig;
@@ -1415,7 +1415,7 @@ Column.prototype.tick = function () {
       else this._fc.f.step(S); R.force = this._fc.f;
       { const ri = cmeRefIdx(S.t, S.n1); R.refP = Float64Array.from(ri, r => r >= 0 ? S.c[r] : NaN); }   // the prior CME close, as the % lines
       R.pcl = pcLines(S, this.spec.k === 'cme' && this.spec.s === 'MNQ' ? 'MNQ' : this.spec.k === 'hl' && this.spec.c.length === 1 && this.spec.c[0] === 'xyz:XYZ100' ? 'XYZ' : null, R, FLIP.on ? BIASK : null);
-      if (FLIP.on) flipTrades(R, R.N - (forming ? 1 : 0), this.spec.k === 'cme' && this.spec.s === 'MNQ'); else { R.bias = null; R.bflip = null; R.btr = null; } }
+      if (FLIP.on) flipTrades(R, R.N - (forming ? 1 : 0), (this.spec.k === 'cme' && this.spec.s === 'MNQ' || this.spec.k === 'hl' && this.spec.c.length === 1 && this.spec.c[0] === 'xyz:XYZ100')); else { R.bias = null; R.bflip = null; R.btr = null; } }
     if (this.first) { this.first = false; this.R = null; }
     this.draw(R, forming);
   }, 330));
