@@ -418,11 +418,11 @@ class Stars {
   paneViews() { return this.views; }
   updateAllViews() {
     const c = this.col, R = c.R, out = []; this.calls = []; if (!R) { this.pts = out; return; }
-    const ts = c.main.timeScale(), r = ts.getVisibleLogicalRange(); if (!r) { this.pts = out; return; }
+    const ts = c.main.timeScale(), r = c.mRange(ts.getVisibleLogicalRange()); if (!r) { this.pts = out; return; }
     const taken = R.ctx ? new Set(R.ctx.trades.map(x => x.i0)) : null;   // MNQ: only the context trades' stars (owner 05/12/2026)
     for (let j = Math.max(0, Math.floor(r.from)); j <= Math.min(R.N - 1, Math.ceil(r.to)); j++) {
       if (!c.closed(j) || !((R.star[j] && (!taken || taken.has(j))) || R.rev[j])) continue;
-      const x = ts.logicalToCoordinate(j); if (x === null) continue;
+      const x = ts.logicalToCoordinate(c.mL(j)); if (x === null) continue;
       const lo = c.candles.priceToCoordinate(R.l[j]), hi = c.candles.priceToCoordinate(R.h[j]); if (lo === null || hi === null) continue;
       let below = lo + 10, above = hi - 10;   // marks stack away from the candle: below it for the up side, above for the down side
       const put = (up, glyph, color, size) => { const y = up ? below + size / 2 : above - size / 2; if (up) below += size + 2; else above -= size + 2; out.push([x, y, glyph, color, size]); };
@@ -433,7 +433,7 @@ class Stars {
           // the callouts"): to the next star or 45 candles on, whichever is sooner
           const q = R.rankStats[Math.min(4, rk)];
           if (q && q.n >= 3) { let e = j + 1; while (e < R.N - 1 && e < j + 45 && !R.star[e]) e++;
-            const x2 = ts.logicalToCoordinate(e), sd = R.star[j], p0 = R.c[j];
+            const x2 = ts.logicalToCoordinate(c.mL(e)), sd = R.star[j], p0 = R.c[j];
             const ye = c.candles.priceToCoordinate(p0), yt = c.candles.priceToCoordinate(p0 + sd * q.tgt), ys = c.candles.priceToCoordinate(p0 - sd * q.stop);
             const y80 = c.candles.priceToCoordinate(p0 + sd * (q.tp80 || 0));
             if (x2 !== null && ye !== null && yt !== null && ys !== null) this.calls.push({ x, x2, ye, yt, ys, y80, rk, q }); } } }
@@ -487,11 +487,11 @@ class OpenLines {
     const c = this.col, R = c.R, out = []; this.segs = out; if (!R) return;
     const ts = c.main.timeScale(), r = ts.getVisibleLogicalRange(); if (!r) return;
     const x0 = ts.logicalToCoordinate(0), x1 = ts.logicalToCoordinate(1); if (x0 === null || x1 === null) return;
-    const step = x1 - x0, lo = Math.max(0, Math.floor(r.from) - 1), hi = Math.min(R.N - 1, Math.ceil(r.to) + 1);
+    const step = x1 - x0, lo = Math.max(0, Math.floor(r.from) - 1), hi = Math.min(c.nM() - 1, Math.ceil(r.to) + 1), gx = b => R.gx[c.mj(b)];
     let i = lo;
     while (i <= hi) {
-      let j = i; const v = R.gx[i];
-      while (j + 1 <= hi && R.gx[j + 1] === v) j++;
+      let j = i; const v = gx(i);
+      while (j + 1 <= hi && gx(j + 1) === v) j++;
       if (ok(v)) { const y = c.candles.priceToCoordinate(v); if (y !== null) out.push([x0 + (i - 0.5) * step, x0 + (j + 0.5) * step, y]); }
       i = j + 1;
     }
@@ -531,12 +531,12 @@ class CtxTrades {
   paneViews() { return this.views; }
   updateAllViews() {
     const c = this.col, R = c.R, out = []; this.items = out; if (!R || !R.ctx) return;
-    const ts = c.main.timeScale(), r = ts.getVisibleLogicalRange(); if (!r) return;
+    const ts = c.main.timeScale(), r = c.mRange(ts.getVisibleLogicalRange()); if (!r) return;
     for (const T of R.ctx.trades) {
       if (!c.closed(T.i0)) continue;
       const done = T.i1 !== null && c.closed(T.i1), i1 = done ? T.i1 : R.N - 1;
       if (i1 < r.from - 2 || T.i0 > r.to + 2) continue;
-      const x0 = ts.logicalToCoordinate(T.i0), x1 = ts.logicalToCoordinate(i1), y = c.candles.priceToCoordinate(T.p0), ys = c.candles.priceToCoordinate(T.stop);
+      const x0 = ts.logicalToCoordinate(c.mL(T.i0)), x1 = ts.logicalToCoordinate(c.mL(i1)), y = c.candles.priceToCoordinate(T.p0), ys = c.candles.priceToCoordinate(T.stop);
       if (x0 === null || x1 === null || y === null || ys === null) continue;
       const px = done ? T.p1 : R.c[R.N - 1], pts = (px - T.p0) * T.side;
       const yh = T.heat ? c.candles.priceToCoordinate(T.p0 - T.side * T.heat) : null, yr = T.run ? c.candles.priceToCoordinate(T.p0 + T.side * T.run) : null;
@@ -575,12 +575,12 @@ class TradeLines {
   paneViews() { return this.views; }
   updateAllViews() {
     const c = this.col, R = c.R, out = []; this.items = out; if (!R || !R.trades) return;
-    const ts = c.main.timeScale(), r = ts.getVisibleLogicalRange(); if (!r) return;
+    const ts = c.main.timeScale(), r = c.mRange(ts.getVisibleLogicalRange()); if (!r) return;
     for (const t of R.trades) {
       if (!c.closed(t.i0)) continue;   // the star itself only at its close
       const done = t.i1 !== null && c.closed(t.i1), i1 = done ? t.i1 : R.N - 1;
       if (i1 < r.from - 2 || t.i0 > r.to + 2) continue;
-      const x0 = ts.logicalToCoordinate(t.i0), x1 = ts.logicalToCoordinate(i1), y = c.candles.priceToCoordinate(t.p0);
+      const x0 = ts.logicalToCoordinate(c.mL(t.i0)), x1 = ts.logicalToCoordinate(c.mL(i1)), y = c.candles.priceToCoordinate(t.p0);
       if (x0 === null || x1 === null || y === null) continue;
       const px = done ? t.p1 : R.c[R.N - 1], pts = (px - t.p0) * t.side, pct = pts / t.p0 * 100, mins = Math.round((R.t[i1] - R.t[t.i0]) / MIN);
       out.push({ x0, x1, y, ye: c.candles.priceToCoordinate(px), side: t.side, done, pts, pct, mins });
@@ -621,6 +621,92 @@ function brkPredict(M, x) {
 // comes from the account's drawdown room vs the book's per-micro drawdown.
 const LP = { perMicro: { worst: 248, dd: 3770, avg: 8.85, win: 0.31, trades: 1274 } };   // 2026, one micro, after fees + 1 tick each side
 const cols = {};
+// ---- the Force Index and the candle types (owner 12/12/2026: "add the force index pane to the rdx page too along with the chart candle
+// options"), as on Group charts: lines for Leaders / Neutrals / Laggards (the Groups page's members, their 1/5/7/9m MACD sides) and MNQ /
+// XYZ100 (their own), -100 .. +100, each its own colour pair by its side of 0, the 0 line white width 2; switch each in the pane's label.
+const FKEYS = ['S', 'N', 'L', 'MNQ', 'XYZ'], FNAME_ = { S: 'Leaders', N: 'Neutrals', L: 'Laggards', MNQ: 'MNQ', XYZ: 'XYZ100' };
+const FCFG = (() => { const d = { tfs: [1, 5, 7, 9], w: 3, show: { S: true, N: true, L: false, MNQ: true, XYZ: true },
+    up: { S: '#089981', N: '#2962ff', L: '#b0bec5', MNQ: '#ffffff', XYZ: '#00bcd4' }, dn: { S: '#f23645', N: '#ffeb3b', L: '#ff9800', MNQ: '#ab47bc', XYZ: '#f57f17' } };
+  try { const v = JSON.parse(localStorage.getItem('nsb.rdx.force')); if (v && v.show) Object.assign(d.show, v.show); } catch (e) {} return d; })();
+const saveF = () => { try { localStorage.setItem('nsb.rdx.force', JSON.stringify({ show: FCFG.show })); } catch (e) {} };
+const BCFG = (() => { const d = { cmeTicks: 30, hlBp: 10, bsBp: 10, rCmeTicks: 30, rHlBp: 10, rBsBp: 10, tkCme: 2500, tkHl: 30, tkBs: 50 };
+  try { Object.assign(d, JSON.parse(localStorage.getItem('nsb.rdx.barsz')) || {}); } catch (e) {} return d; })();
+const saveB = () => { try { localStorage.setItem('nsb.rdx.barsz', JSON.stringify(BCFG)); } catch (e) {} };
+const G = { names: [] };
+const members = g => G.names.filter(x => x.group === g && x.coin);
+const FD = { mnq: null, mnqP: null };
+const hasForce = () => !!document.getElementById('c1-pf');
+const forceCoins = () => !hasForce() ? [] : [...['S', 'N', 'L'].filter(g => FCFG.show[g]).flatMap(g => members(g).map(x => x.coin)), ...(FCFG.show.XYZ ? ['xyz:XYZ100'] : [])];
+async function ensureForce() {
+  if (!hasForce()) return;
+  if (!G.names.length) { try { G.names = ((await (await fetch('data/convergence/groups.json', { cache: 'no-cache' })).json()).names || []); } catch (e) { return; } }
+  if (FCFG.show.MNQ && !FD.mnqP) FD.mnqP = cmeLoad('MNQ').then(d => { FD.mnq = d; }).catch(() => { FD.mnqP = null; });
+  const cs = forceCoins().filter(c => !H.data.has(c));
+  for (let i = 0; i < cs.length; i += 6) await Promise.all(cs.slice(i, i + 6).map(c => hlFetch(c).catch(() => null)));
+  if (FD.mnqP) await FD.mnqP;
+  hlStream(); for (const c of Object.values(cols)) { c._fc = null; if (c.spec) c.tick(); }
+}
+function forceToggle(k) { FCFG.show[k] = !FCFG.show[k]; saveF(); for (const c of Object.values(cols)) { if (c.fS) c.fS[k].applyOptions({ visible: FCFG.show[k], lastValueVisible: FCFG.show[k] }); c._fc = null; c.full = true; } ensureForce(); }
+function sideOf(t, c) { const sg = FCFG.tfs.map(tf => macdLive(t, c, tf).m), n = t.length, o = new Float64Array(n);
+  for (let i = 0; i < n; i++) { if (!(c[i] > 0)) { o[i] = NaN; continue; } let v = 0; for (const a of sg) v += a[i] > 0 ? 1 : a[i] < 0 ? -1 : 0; o[i] = v / sg.length; } return o; }
+function tailOf(t, c) { const n = t.length, e = FCFG.tfs.map(tf => { const { k, cl } = barCloses(t, c, tf), f = ema(cl, 12), s = ema(cl, 26), b = k[n - 1]; return b > 0 ? [f[b - 1], s[b - 1]] : [NaN, NaN]; });
+  return p => { if (!(p > 0)) return NaN; let v = 0; for (const [f, s] of e) { const m = (2 / 13 * p + 11 / 13 * f) - (2 / 27 * p + 25 / 27 * s); v += m > 0 ? 1 : m < 0 ? -1 : 0; } return v / e.length; }; }
+const hlLast = (coin, tl, prev) => { const d = H.data.get(coin), b = d && d.mins && d.mins.get(tl); return b ? b.c : prev; };
+function onGrid(t, n1, coin) { const d = H.data.get(coin); if (!d || !d.mins) return null;
+  const hm = new Map(d.hours.map(b => [b.t, b.c])), c = new Float64Array(t.length); let prev = NaN;
+  for (let i = 0; i < t.length; i++) { const v = i < n1 ? hm.get(t[i]) : (d.mins.get(t[i]) || {}).c; if (v > 0) prev = v; c[i] = prev; } return c; }
+function forceLines(S, own) {
+  const t = S.t, n1 = S.n1, out = {}, tl = t[t.length - 1], tails = {};
+  for (const k of FKEYS) {
+    if (!FCFG.show[k]) continue;
+    let sd = null;
+    if (k === own) { sd = sideOf(t, S.c); const f = tailOf(t, S.c); tails[k] = S2 => f(S2.c[S2.c.length - 1]); }
+    else if (k === 'XYZ') { const c = onGrid(t, n1, 'xyz:XYZ100'); if (c) { sd = sideOf(t, c); const f = tailOf(t, c), p0 = c[c.length - 1]; tails[k] = () => f(hlLast('xyz:XYZ100', tl, p0)); } }
+    else if (k === 'MNQ') { const M = FD.mnq && cmeSeries('MNQ', FD.mnq); if (M) { const c = new Float64Array(t.length); let q = 0, prev = NaN;
+        for (let i = 0; i < t.length; i++) { while (q < M.t.length && M.t[q] <= t[i]) { prev = M.c[q]; q++; } c[i] = prev; } sd = sideOf(t, c);
+        const f = tailOf(t, c), p0 = c[c.length - 1]; tails[k] = () => { const cur = NsbLive.cur('MNQ'); return f(cur && cur.t === tl ? cur.c : p0); }; } }
+    else { const ms = members(k).map(x => ({ coin: x.coin, c: onGrid(t, n1, x.coin) })).filter(x => x.c); if (ms.length) { const sum = new Float64Array(t.length), cnt = new Float64Array(t.length);
+        for (const m of ms) { const a = sideOf(t, m.c); for (let i = 0; i < t.length; i++) if (a[i] === a[i]) { sum[i] += a[i]; cnt[i]++; } }
+        sd = Float64Array.from(sum, (v, i) => cnt[i] ? v / cnt[i] : NaN);
+        const fs = ms.map(m => ({ coin: m.coin, f: tailOf(t, m.c), p0: m.c[m.c.length - 1] }));
+        tails[k] = () => { let v = 0, n = 0; for (const m of fs) { const x = m.f(hlLast(m.coin, tl, m.p0)); if (x === x) { v += x; n++; } } return n ? v / n : NaN; }; } }
+    if (sd) out[k] = Float64Array.from(sd.subarray(n1), v => v * 100);
+  }
+  out.step = S2 => { for (const k in tails) if (out[k]) { const v = tails[k](S2); if (v === v) out[k][out[k].length - 1] = v * 100; } };
+  return out;
+}
+// range / Renko / tick bars from 1-minute candles (an approximation of tick-built bars); j = the minute each bar closed in
+function buildBars(R, mode, size, cnt) {
+  const out = [], N = R.N; if (!N || !(size > 0)) return out;
+  if (mode === 'Tick') {
+    let b = null, c0 = 0;
+    const add = (p, j) => { if (!b) b = { o: p, h: p, l: p, c: p, j }; if (p > b.h) b.h = p; if (p < b.l) b.l = p; b.c = p; b.j = j; };
+    for (let j = 0; j < N; j++) { const up = R.c[j] >= R.o[j], pts = [R.o[j], up ? R.l[j] : R.h[j], up ? R.h[j] : R.l[j], R.c[j]], n = cnt && cnt[j] > 0 ? cnt[j] : 0;
+      add(pts[0], j);
+      for (let q = 1; q < 4; q++) { const a = pts[q - 1], z = pts[q]; let w = n / 3, done = 0, guard = 0;
+        while (c0 + w >= size && guard++ < 2000) { const need = size - c0; done += need; const p = a + (z - a) * Math.min(1, done / (n / 3 || 1)); add(p, j); out.push(b); b = null; add(p, j); w -= need; c0 = 0; }
+        add(z, j); c0 += w; } }
+    if (b) out.push(b);
+  } else if (mode === 'Range') {
+    let b = { o: R.o[0], h: R.o[0], l: R.o[0], c: R.o[0], j: 0 };
+    const go = (p, j) => { let guard = 0;
+      while (guard++ < 500) {
+        if (p > b.h) { if (p - b.l >= size) { const top = b.l + size; b.h = top; b.c = top; b.j = j; out.push(b); b = { o: top, h: top, l: top, c: top, j }; continue; } b.h = p; }
+        if (p < b.l) { if (b.h - p >= size) { const bot = b.h - size; b.l = bot; b.c = bot; b.j = j; out.push(b); b = { o: bot, h: bot, l: bot, c: bot, j }; continue; } b.l = p; }
+        b.c = p; b.j = j; break; } };
+    for (let j = 0; j < N; j++) { const up = R.c[j] >= R.o[j]; go(R.o[j], j); go(up ? R.l[j] : R.h[j], j); go(up ? R.h[j] : R.l[j], j); go(R.c[j], j); }
+    out.push(b);
+  } else {
+    let top = R.c[0], bot = R.c[0];
+    for (let j = 0; j < N; j++) { const up = R.c[j] >= R.o[j];
+      for (const p of [R.o[j], up ? R.l[j] : R.h[j], up ? R.h[j] : R.l[j], R.c[j]]) {
+        let guard = 0; while (p >= top + size && guard++ < 500) { out.push({ o: top, h: top + size, l: top, c: top + size, j }); bot = top; top += size; }
+        guard = 0; while (p <= bot - size && guard++ < 500) { out.push({ o: bot, h: bot, l: bot - size, c: bot - size, j }); top = bot; bot -= size; } } }
+    const lp = R.c[N - 1], lb = out.length ? out[out.length - 1].c : R.c[0]; out.push({ o: lb, h: Math.max(lb, lp), l: Math.min(lb, lp), c: lp, j: N - 1 });
+  }
+  let last = -Infinity; for (const x of out) { x.tm = Math.max(sec(R.t[x.j]), last + 1); last = x.tm; }
+  return out;
+}
 window.NsbRdx = { cols };   // read-only handle for checks (lab parity)
 // THE SUNDAY OPEN FORECAST (owner 05/12/2026: "we can now see weekends and how / where mnq is likely to open given where xyz100 will be right
 // before the sunday evening open"). While CME is shut (Fri 17:00 - Sun 18:00 ET), XYZ100 (Hyperliquid's Nasdaq-100 perp) keeps trading; its
@@ -695,11 +781,18 @@ class Column {
     this.ncS = pl(this.pP, PBR.nc[3], 2, { priceFormat: pf, lastValueVisible: true });
     this.slS = PBR.slots.map(s => pl(this.pP, s.up, s.w, { priceFormat: pf, lastValueVisible: true }));
     this.panes = [this.pA, this.pP, this.pB, this.pW];   // his TV order: MACD 2m 1m, RDX PBR, MACD 9m 5m 3m, Waves
+    if ($(`${key}-pf`)) {   // the Force pane (RDX tab only, not the Live Plan page)
+      const ff = { type: 'custom', minMove: 1, formatter: v => (v > 0 ? '+' : '') + v.toFixed(0) }, fix = () => ({ priceRange: { minValue: -100, maxValue: 100 } });
+      this.pF = mk('pf', false, false); this.zF = pl(this.pF, '#FFFFFF', 2, { priceFormat: ff, autoscaleInfoProvider: fix });
+      this.fS = {}; for (const k of FKEYS) this.fS[k] = pl(this.pF, FCFG.up[k], FCFG.w, { priceFormat: ff, lastValueVisible: FCFG.show[k], visible: FCFG.show[k], autoscaleInfoProvider: fix });
+      $(`${key}-tf`).addEventListener('pointerdown', e => { const b = e.target.closest('[data-f]'); if (!b) return; e.stopPropagation(); forceToggle(b.dataset.f); });
+      this.panes.push(this.pF);
+    }
     // drawing tools (owner 05/12/2026: "add basic drawing tools and notes text box to annotate the charts"): the board's rail
     // (draw.js) with a trend line, rectangle and note added; drawings belong to the symbol the chart shows
     this.drawing = NsbDraw.add({ id: () => this.spec ? (this.spec.k === 'cme' ? 'cme:' + this.spec.s : 'hl:' + this.spec.c.join('+')) : this.key,
       chart: this.main, series: this.candles, el: $(`${key}-main`), bars: () => this.drawBars(), tf: () => 1, fmt: v => v.toFixed(this.dig), days: 'cme' });
-    for (const [p, z] of [[this.pA, this.zA], [this.pP, this.zP], [this.pB, this.zB], [this.pW, this.zW]]) this.drawing.pane(p, z);
+    for (const [p, z] of [[this.pA, this.zA], [this.pP, this.zP], [this.pB, this.zB], [this.pW, this.zW], ...(this.pF ? [[this.pF, this.zF]] : [])]) this.drawing.pane(p, z);
     // one price-scale width for the chart and its panes, so the candles line up (the price pane's bigger font made it wider)
     this.scaleW = 70;
     const level = () => setTimeout(() => {   // (a timer, not a frame: a background tab gets no frames)
@@ -708,20 +801,21 @@ class Column {
     }, 60);
     this.level = level;
     for (const ch of [this.main, ...this.panes]) ch.timeScale().subscribeVisibleLogicalRangeChange(level);
-    this.zeros = [this.zA, this.zB, this.zW, this.zP];
+    this.zeros = [this.zA, this.zB, this.zW, this.zP, ...(this.zF ? [this.zF] : [])];
     this.main.timeScale().subscribeVisibleLogicalRangeChange(r => {
       if (!r) return;
-      for (const p of this.panes) p.timeScale().setVisibleLogicalRange(r);
+      const pr = this.bars && this.R ? { from: this.posAt(this.mTimeAt(r.from)), to: this.posAt(this.mTimeAt(r.to)) } : r;
+      for (const p of this.panes) p.timeScale().setVisibleLogicalRange(pr);
       if (!syncing && this.driver) { const other = this.other(); if (other) other.follow(this, r); }   // the other chart scrolls / zooms with it (owner 05/12/2026)
     });
     for (const ev of ['pointerdown', 'pointerenter', 'wheel', 'touchstart']) el.addEventListener(ev, () => { for (const c of Object.values(cols)) c.driver = c === this; }, { capture: true, passive: true });
     for (const ev of ['pointerdown', 'wheel', 'touchstart']) $(`${key}-main`).addEventListener(ev, () => { touched = true; }, { capture: true, passive: true });
     const all = [{ chart: this.main, series: this.candles, v: j => this.R.c[j] }, { chart: this.pA, series: this.zA, v: () => 0 }, { chart: this.pB, series: this.zB, v: () => 0 },
-                 { chart: this.pW, series: this.zW, v: () => 0 }, { chart: this.pP, series: this.zP, v: () => 0 }];
+                 { chart: this.pW, series: this.zW, v: () => 0 }, { chart: this.pP, series: this.zP, v: () => 0 }, ...(this.pF ? [{ chart: this.pF, series: this.zF, v: () => 0 }] : [])];
     for (const self of all) self.chart.subscribeCrosshairMove(p => {
       if (!p.sourceEvent) return;
       const j = p.time === undefined ? null : this.idx(p.time);
-      for (const o of all) if (o !== self) { if (j === null) o.chart.clearCrosshairPosition(); else o.chart.setCrosshairPosition(o.v(j), p.time, o.series); }
+      for (const o of all) if (o !== self) { if (j === null) o.chart.clearCrosshairPosition(); else o.chart.setCrosshairPosition(o.v(j), o.chart === this.main ? this.mSec(j) : sec(this.R.t[j]), o.series); }
       this.hover = j; this.legend();
       const other = this.other(); if (other) other.cursorAt(j === null ? null : this.R.t[j]);   // one cursor on both charts (owner 05/12/2026)
     });
@@ -741,7 +835,28 @@ class Column {
     this.legend();
   }
   n() { return this.R ? this.R.N : 0; }
-  drawBars() { const R = this.R; if (!R) return []; if (!this._dw || this._dw.n !== R.N || this._dw.c !== R.c[R.N - 1]) this._dw = { n: R.N, c: R.c[R.N - 1], a: Array.from(R.t, (t, j) => ({ time: t, open: R.o[j], close: R.c[j] })) }; return this._dw.a; }
+  nM() { return this.bars ? this.bars.length : (this.R ? this.R.N : 0); }
+  mj(b) { return this.bars ? (this.bars[Math.max(0, Math.min(this.bars.length - 1, b))] || {}).j : b; }
+  mL(j) { if (!this.bars) return j; const B = this.bars; let lo = 0, hi = B.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (B[m].j >= j) hi = m; else lo = m + 1; } return lo; }   // a minute's price-pane position
+  mSec(j) { return this.bars ? this.bars[this.mL(j)].tm : sec(this.R.t[j]); }
+  mRange(r) { if (!r || !this.bars) return r; return { from: this.mj(Math.floor(r.from)), to: this.mj(Math.ceil(r.to)) }; }   // the price pane's visible minutes
+  mTimeAt(x) { if (!this.bars) return this.timeAt(x); const B = this.bars, n = B.length; if (x >= n - 1) return B[n - 1].tm * 1000 + (x - (n - 1)) * MIN; if (x <= 0) return B[0].tm * 1000 + x * MIN;
+    const j = Math.floor(x); return (B[j].tm + (x - j) * (B[j + 1].tm - B[j].tm)) * 1000; }
+  mPosAt(t) { if (!this.bars) return this.posAt(t); const B = this.bars, n = B.length, ts = t / 1000; if (ts >= B[n - 1].tm) return n - 1 + (ts - B[n - 1].tm) / 60; if (ts <= B[0].tm) return (ts - B[0].tm) / 60;
+    let lo = 0, hi = n - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (B[m].tm <= ts) lo = m; else hi = m; } return lo + (ts - B[lo].tm) / Math.max(1, B[hi].tm - B[lo].tm); }
+  sizeKey(mode) { const s = this.spec || {}, k = s.k === 'cme' ? 'c' : s.c && s.c.length === 1 ? 'h' : 'b';
+    if (mode === 'Tick') return { p: { c: 'tkCme', h: 'tkHl', b: 'tkBs' }[k], u: k === 'c' ? 'contracts' : 'trades' };
+    if (mode === 'Renko') return { p: { c: 'rCmeTicks', h: 'rHlBp', b: 'rBsBp' }[k], u: k === 'c' ? 'ticks' : 'bp' };
+    return { p: { c: 'cmeTicks', h: 'hlBp', b: 'bsBp' }[k], u: k === 'c' ? 'ticks' : 'bp' }; }
+  barSize(mode) { const { p, u } = this.sizeKey(mode); if (u === 'ticks') return BCFG[p] * (CME[this.spec.s] || 0.25); if (u === 'bp') return (this.R ? this.R.c[this.R.N - 1] : 100) * BCFG[p] / 10000; return BCFG[p]; }
+  tickCounts() { const R = this.R, s = this.spec, n = new Float64Array(R.N);
+    if (s.k === 'cme') { const v = new Map(); for (const r of (this.data && this.data.rows) || []) v.set(r.t, r.v); for (const b of NsbLive.bars(s.s)) if (b.v != null) v.set(b.t, b.v); for (let j = 0; j < R.N; j++) n[j] = +v.get(R.t[j]) || 0; }
+    else for (const coin of s.c) { const d = H.data.get(coin); if (!d || !d.mins) continue; for (let j = 0; j < R.N; j++) { const b = d.mins.get(R.t[j]); if (b && b.n > 0) n[j] += +b.n; } }
+    return n; }
+  sizeBox() { const el = $(`${this.key}-bs`); if (!el) return; const m = this.bmode || 'Time'; el.hidden = m === 'Time' || !this.spec; if (el.hidden) return;
+    const { p, u } = this.sizeKey(m), inp = $(`${this.key}-bsv`); if (document.activeElement !== inp) inp.value = BCFG[p]; $(`${this.key}-bsu`).textContent = u; }
+  setBars(m) { this.bmode = m; try { localStorage.setItem(`nsb.rdx.bars.${this.key}`, m); } catch (e) {} for (const b of $(`${this.key}-bt`).querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.b === m)); this.sizeBox(); this.full = true; this._db = null; this.tick(); }
+  drawBars() { const R = this.R; if (!R) return []; if (this.bars) return this.bars.map(b => ({ time: b.tm * 1000, open: b.o, close: b.c })); if (!this._dw || this._dw.n !== R.N || this._dw.c !== R.c[R.N - 1]) this._dw = { n: R.N, c: R.c[R.N - 1], a: Array.from(R.t, (t, j) => ({ time: t, open: R.o[j], close: R.c[j] })) }; return this._dw.a; }
   // a picture of this chart: its header, the price pane and the four panes (owner 05/12/2026: "an option to take screenshots")
   shot() {
     // every canvas layer of the chart and its panes as it is on screen (owner 05/12/2026: drawings, stars and crosses were missing - the
@@ -764,7 +879,7 @@ class Column {
     return cv;
   }
   closed(i) { return this.R && i < this.R.N - (this.forming ? 1 : 0); }  // states at a candle's close only (the forming one: none yet)
-  dayBars() { if (!this.R) return []; if (!this._db || this._db.n !== this.R.N) this._db = { n: this.R.N, a: Array.from(this.R.t, t => ({ time: t })) }; return this._db.a; }
+  dayBars() { if (!this.R) return []; const n = this.nM(); if (!this._db || this._db.n !== n || this._db.b !== !!this.bars) this._db = { n, b: !!this.bars, a: this.bars ? this.bars.map(b => ({ time: b.tm * 1000 })) : Array.from(this.R.t, t => ({ time: t })) }; return this._db.a; }
   idx(ts) { const t = ts * 1000, a = this.R.t; let lo = 0, hi = a.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (a[m] <= t) lo = m; else hi = m - 1; } return a.length ? lo : null; }
   other() { return cols[this.key === 'c1' ? 'c2' : 'c1']; }
   // candle position (fractional, may lie past either end) <-> time, so two charts on different minute grids (CME's halts, the
@@ -776,14 +891,14 @@ class Column {
   follow(src, r) {   // the other chart moved: show the same times
     if (!r || !this.R || !src.R || !this.R.N || !src.R.N) return;
     syncing = true;
-    try { this.main.timeScale().setVisibleLogicalRange({ from: this.posAt(src.timeAt(r.from)), to: this.posAt(src.timeAt(r.to)) }); } catch (e) { /* not drawn yet */ }
+    try { this.main.timeScale().setVisibleLogicalRange({ from: this.mPosAt(src.mTimeAt(r.from)), to: this.mPosAt(src.mTimeAt(r.to)) }); } catch (e) { /* not drawn yet */ }
     setTimeout(() => { syncing = false; }, 0);
   }
   cursorAt(t) {   // the other chart's cursor: the same time here (the candle open then), or none
     if (!this.R || !this.R.N || !this.all) return;
     if (t === null || t < this.R.t[0]) { for (const o of this.all) o.chart.clearCrosshairPosition(); this.hover = null; this.legend(); return; }
     const j = Math.min(this.R.N - 1, Math.floor(this.posAt(t))), ts = sec(this.R.t[j]);
-    for (const o of this.all) o.chart.setCrosshairPosition(o.v(j), ts, o.series);
+    for (const o of this.all) o.chart.setCrosshairPosition(o.v(j), o.chart === this.main ? this.mSec(j) : ts, o.series);
     this.hover = j; this.legend();
   }
   draw(R, forming) {
@@ -797,8 +912,16 @@ class Column {
     };
     const pt = (v, color) => ok(v) ? (color ? { value: v, color } : { value: v }) : {};
     const line = (arr, col) => j => ({ time: T(j), ...pt(arr[j], col ? col(j) : null) });
-    put(this.candles, j => ({ time: T(j), open: R.o[j], high: R.h[j], low: R.l[j], close: R.c[j] }));
-    put(this.ma1, line(R.ma1, j => R.ma1c[j])); put(this.ma2, line(R.ma2, j => R.ma2c[j])); put(this.mid, line(R.mid, j => R.midc[j]));
+    const bm = this.bmode || 'Time', wasBars = !!this.bars;
+    this.bars = bm === 'Time' ? null : buildBars(R, bm, this.barSize(bm), bm === 'Tick' ? this.tickCounts() : null);
+    if (this.bars && !this.bars.length) this.bars = null;
+    if (this.bars) { const Bs = this.bars, ml = (arr, col) => Bs.map(b => ({ time: b.tm, ...pt(arr[b.j], col ? col(b.j) : null) }));
+      this.candles.setData(Bs.map(b => ({ time: b.tm, open: b.o, high: b.h, low: b.l, close: b.c })));
+      this.ma1.setData(ml(R.ma1, j => R.ma1c[j])); this.ma2.setData(ml(R.ma2, j => R.ma2c[j])); this.mid.setData(ml(R.mid, j => R.midc[j])); }
+    else { const fm = full || wasBars, putM = (series, fn) => { if (fm) { const d = new Array(R.N); for (let j = 0; j < R.N; j++) d[j] = fn(j); series.setData(d); } else for (let j = from; j < R.N; j++) series.update(fn(j)); };
+      putM(this.candles, j => ({ time: T(j), open: R.o[j], high: R.h[j], low: R.l[j], close: R.c[j] }));
+      putM(this.ma1, line(R.ma1, j => R.ma1c[j])); putM(this.ma2, line(R.ma2, j => R.ma2c[j])); putM(this.mid, line(R.mid, j => R.midc[j])); }
+    if (this.fS && R.force) for (const k of FKEYS) { const a = R.force[k], up = FCFG.up[k], dn = FCFG.dn[k]; if (a) put(this.fS[k], line(a, j => a[j] >= 0 ? up : dn)); else if (full) this.fS[k].setData([]); }
     const zero = j => ({ time: T(j), value: 0 });
     for (const z of this.zeros) put(z, zero);
     PL.A.forEach((x, k) => put(this.mA[k], line(R.macd[x.tf], j => R.macd[x.tf][j] >= 0 ? x.up : x.dn)));
@@ -820,7 +943,7 @@ class Column {
     if (first || (full && !touched)) requestAnimationFrame(() => requestAnimationFrame(() => {   // once the chart has taken the new candles
       if (touched && !first) return;
       const o = this.other(), lead = this.key === 'c1' || !o || !o.R, N = this.R.N;
-      if (lead) { const r = { from: Math.max(0, N - 360), to: N + 4 }; this.main.timeScale().setVisibleLogicalRange(r); if (o && o.R) o.follow(this, r); }
+      if (lead) { const r = this.bars ? { from: this.mPosAt(this.R.t[Math.max(0, N - 360)]), to: this.nM() + 4 } : { from: Math.max(0, N - 360), to: N + 4 }; this.main.timeScale().setVisibleLogicalRange(r); if (o && o.R) o.follow(this, r); }
       else this.follow(o, o.main.timeScale().getVisibleLogicalRange());
     }));
     this.legend();
@@ -834,7 +957,7 @@ class Column {
     const now = Date.now();
     if (side && side === this.blinkSide) { if (!this.blinkChimed && now - this.blinkT > 5000 && now - (this.lastChime || 0) > 60000 && now - this.born > 15000) { chime('ready'); this.blinkChimed = true; this.lastChime = now; } }
     else { this.blinkSide = side; this.blinkT = now; this.blinkChimed = false; }
-    const x = side ? this.main.timeScale().logicalToCoordinate(j) : null, y = side ? this.candles.priceToCoordinate(R.c[j]) : null;
+    const x = side ? this.main.timeScale().logicalToCoordinate(this.mL(j)) : null, y = side ? this.candles.priceToCoordinate(R.c[j]) : null;
     if (x === null || y === null) { b.hidden = true; return; }
     b.hidden = false; b.className = 'blink ' + (side > 0 ? 'u' : 'd');
     b.style.left = `${x}px`; b.style.top = `${y}px`;
@@ -907,6 +1030,10 @@ MFE average ${f(q.mfe)} (the most it offered) · MAE average ${f(-q.mae)} (the m
     tag('tp', `<span class="tn">RDX PBR</span><span>net <b class="t-v" style="color:${R.ncCol[j]}">${fx(R.nc[j], 3)}%</b></span>` +
       PBR.slots.map(s => { const { v: a, p } = R.slot[s.tf]; return `<span>${s.tf}m <b class="t-v" style="color:${a[j] >= (ok(p[j]) ? p[j] : a[j]) ? s.up : s.dn}">${fx(a[j], 3)}</b></span>`; }).join('') +
       `<span>1m avg <b class="t-v" style="color:${j && R.avg[j] > R.avg[j - 1] ? PBR.avgUp : PBR.avgDn}">${fx(R.avg[j], 3)}</b></span>`);
+    if (this.fS) { const F_ = R.force || {};
+      tag('tf', `<span class="tn">Force</span>` + FKEYS.map(k => { const on = FCFG.show[k], a = F_[k], v = a ? a[j] : NaN, col = ok(v) && v < 0 ? FCFG.dn[k] : FCFG.up[k];
+        if (!on) return `<span class="lc off" data-f="${k}" title="${FNAME_[k]}: click to add">+${FNAME_[k]}</span>`;
+        return `<span class="lc" data-f="${k}" title="${FNAME_[k]}: click to hide"><i style="color:${col}">${FNAME_[k]}</i> <b class="t-v" style="color:${col}">${ok(v) ? (v > 0 ? '+' : '') + v.toFixed(0) : a ? '–' : '…'}</b></span>`; }).join('')); }
     tag('tm', `<span class="tn">Magic MA 5m</span><span>EMA 8 <b style="color:${R.ma1c[j]}">${ok(R.ma1[j]) ? R.ma1[j].toFixed(this.dig) : '–'}</b></span><span>EMA 21 <b style="color:${R.ma2c[j]}">${ok(R.ma2[j]) ? R.ma2[j].toFixed(this.dig) : '–'}</b></span><span>Mid 8 <b style="color:${R.midc[j]}">${ok(R.mid[j]) ? R.mid[j].toFixed(this.dig) : '–'}</b></span>`);
   }
 }
@@ -1045,7 +1172,7 @@ function hlSeries(list) {   // one market: its own candles; several: an equal-we
   return S;
 }
 function hlStream() {   // one socket for every Hyperliquid market on screen
-  const want = [...new Set(Object.values(cols).filter(c => c.spec && c.spec.k === 'hl').flatMap(c => c.spec.c))].sort(), key = want.join();
+  const want = [...new Set([...Object.values(cols).filter(c => c.spec && c.spec.k === 'hl').flatMap(c => c.spec.c), ...forceCoins()])].sort(), key = want.join();
   if (key === H.subs && H.ws && H.ws.readyState <= 1) return;
   H.subs = key;
   if (H.ws) { try { H.ws.onclose = null; H.ws.close(); } catch (e) {} H.ws = null; }
@@ -1057,7 +1184,7 @@ function hlStream() {   // one socket for every Hyperliquid market on screen
     if (m.channel !== 'candle' || !m.data) return;
     const r = m.data, d = H.data.get(r.s); if (!d || !d.mins) return;
     H.wsLast = Date.now(); d.mins.set(r.t, toBar(r));
-    for (const c of Object.values(cols)) if (c.spec && c.spec.k === 'hl' && c.spec.c.includes(r.s)) c.tick();
+    const fz = forceCoins().includes(r.s); for (const c of Object.values(cols)) if (c.spec && (fz || (c.spec.k === 'hl' && c.spec.c.includes(r.s)))) c.tick();
   };
   ws.onclose = () => setTimeout(() => { if (H.ws === ws) { H.subs = ''; hlStream(); } }, 3000);
 }
@@ -1074,7 +1201,7 @@ Object.assign(Column.prototype, {
     this.spec = spec; this.R = null; this.drawnN = 0; this.minute = 0; this.data = null; this.ver = (this.ver || 0) + 1;
     const v = this.ver;
     if (save) try { localStorage.setItem(SLOT_KEY(this.key), JSON.stringify(spec)); } catch (e) {}
-    $(`${this.key}-symname`).textContent = specName(spec);
+    $(`${this.key}-symname`).textContent = specName(spec); setTimeout(() => this.sizeBox(), 0);
     const sameDflt = spec.k === 'hl' && spec.c.length === H.dflt.length && spec.c.every(c => H.dflt.includes(c));
     $(`${this.key}-list`).textContent = spec.k === 'cme' ? `${CME_NAME[spec.s] || ''} · CME` : spec.c.length === 1 ? 'Hyperliquid' : (sameDflt ? `your ${H.dflt.length}: ` : '') + spec.c.map(tk).join(' ');
     $(`${this.key}-list`).title = spec.k === 'hl' ? spec.c.map(tk).join(', ') : '';
@@ -1110,6 +1237,8 @@ Column.prototype.tick = function () {
     if (lastT !== this.minute) { this.full = true; this.minute = lastT; }   // a new minute: everything again (the closed states too)
     let forming;
     if (this.spec.k === 'cme') { const cur = NsbLive.cur(this.spec.s); forming = !!cur && cur.t === lastT; } else forming = lastT + MIN > Date.now();
+    if (this.fS) { if (!this._fc || this._fc.t !== lastT || this._fc.n !== R.N) this._fc = { t: lastT, n: R.N, f: forceLines(S, this.spec.k === 'cme' && this.spec.s === 'MNQ' ? 'MNQ' : this.spec.k === 'hl' && this.spec.c.length === 1 && this.spec.c[0] === 'xyz:XYZ100' ? 'XYZ' : null) };
+      else this._fc.f.step(S); R.force = this._fc.f; }
     if (this.first) { this.first = false; this.R = null; }
     this.draw(R, forming);
   }, 330));
@@ -1321,6 +1450,11 @@ async function start() {
   for (const k of ['c1', 'c2']) {
     $(`${k}-sym`).addEventListener('click', () => pickerOpen(cols[k]));
     $(`${k}-max`).addEventListener('click', () => solo(k));
+    if ($(`${k}-bt`)) { let m = 'Time'; try { m = localStorage.getItem(`nsb.rdx.bars.${k}`) || 'Time'; } catch (e) {} cols[k].bmode = ['Time', 'Range', 'Renko', 'Tick'].includes(m) ? m : 'Time';
+      for (const b of $(`${k}-bt`).querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.b === cols[k].bmode));
+      $(`${k}-bt`).addEventListener('click', e => { const m2 = e.target.dataset.b; if (m2 && m2 !== cols[k].bmode) cols[k].setBars(m2); });
+      $(`${k}-bsv`).addEventListener('change', e => { const v = +e.target.value, c = cols[k]; if (!(v > 0)) { c.sizeBox(); return; } BCFG[c.sizeKey(c.bmode).p] = v; saveB();
+        for (const o of Object.values(cols)) { o.full = true; o._db = null; o.sizeBox(); if (o.spec) o.tick(); } }); }
     $(`${k}-rec`).addEventListener('click', e => { if (window.NsbRec) NsbRec.toggleFor($(k), e.currentTarget); });   // record this chart (owner 05/12/2026)
     $(`${k}-shot`).addEventListener('click', () => savePng(cols[k].shot(), `RDX_${$(`${k}-symname`).textContent.replace(/[^A-Za-z0-9]+/g, '')}_${stamp()}.jpg`));
     $(`${k}-head`).addEventListener('dblclick', e => { if (!e.target.closest('button')) solo(k); });
@@ -1338,6 +1472,7 @@ async function start() {
   let sv = ''; try { sv = localStorage.getItem('nsb.rdx.solo') || ''; } catch (e) {}
   if (LPM) $('board').dataset.solo = 'c1'; else if (sv) solo(sv);
   await Promise.all([cols.c1.setSpec(s1, false), cols.c2.setSpec(s2, false)]);
+  ensureForce();
   $('loading').hidden = true;
   setTimeout(() => { const a = cols.c1, r = a.R && a.main.timeScale().getVisibleLogicalRange(); if (r) cols.c2.follow(a, r); }, 600);   // both on chart 1's times once laid out
   setInterval(async () => {   // newly saved futures days (every 10 minutes): a CME slot reloads when the list grew
