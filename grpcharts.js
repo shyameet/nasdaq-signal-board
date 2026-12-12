@@ -571,10 +571,10 @@ class Column {
     tag('tb', macTag(B) + (B.pbr && B.pbrWave ? `<span><i style="color:${B.qWU}">wave 1m</i> ${val(R.qW[j], R.qW[j] >= 0 ? B.qWU : B.qWD, dg)}</span>` : ''));
     tag('tw', `<span class="tn">Waves · ${this.unit}</span>` + W.pairs.map((ps, k) => ps.map((p, q) => { const a = R.wave[k][q]; if (!a) return '';
       return `<span><i style="color:${p.up}">${tfName(W.tfs[k])} ${p.f}/${p.s}</i> ${val(a[j], a[j] > 0 ? p.up : p.dn, 1)}</span>`; }).join('')).join(''));
-    if (!R.fBr) tag('tf', `<span class="tn">Force</span><span>for the groups (Leaders / Neutrals / Laggards): their members' MACD sides</span>`);
+    if (!R.fBr) tag('tf', `<span class="tn">Force</span><span>loading the leaders…</span>`);
     if (R.fBr) { const FC = CFG.force, v = R.fBr[j], u = R.fPu[j], b = j >= FC.look ? R.fBr[j - FC.look] : NaN, word = v >= 99.999 ? 'ALL BULL' : v <= -99.999 ? 'ALL BEAR' : v >= 90 ? '90+ bull' : v >= 80 ? '80+ bull' : v <= -90 ? '90+ bear' : v <= -80 ? '80+ bear' : '';
       const tr = v === v && b === b ? (Math.abs(v) > Math.abs(b) && v * b >= 0 ? '↑ stronger' : Math.abs(v) < Math.abs(b) ? '↓ weaker' : '') : '';
-      tag('tf', `<span class="tn">Force · ${GROUP[this.spec.g]}</span><span>breadth <b class="t-v" style="color:${FC.brC}">${ok(v) ? (v > 0 ? '+' : '') + v.toFixed(0) : '–'}</b></span>` +
+      tag('tf', `<span class="tn">Force · ${this.spec.fc && this.spec.fc.length ? 'Leaders (on ' + GROUP[this.spec.g] + '\'s minutes)' : GROUP[this.spec.g]}</span><span>breadth <b class="t-v" style="color:${FC.brC}">${ok(v) ? (v > 0 ? '+' : '') + v.toFixed(0) : '–'}</b></span>` +
         (FC.push ? `<span>push <b class="t-v" style="color:${FC.puC}">${ok(u) ? (u > 0 ? '+' : '') + u.toFixed(0) : '–'}</b></span>` : '') +
         (word ? `<span><b style="color:${v > 0 ? '#3FBF7F' : '#E8604C'}">${word}</b></span>` : '') + (tr ? `<span title="against ${FC.look} minutes ago">${tr}</span>` : '')); }
     const nm = P.preset === 'Early' ? ['1m', '3m', '5m'] : P.preset === 'Custom' ? P.cTfs.map(tfName) : ['1m', '2m', '3m'];
@@ -712,7 +712,7 @@ function hlSeries(list) {   // one market: its own candles; several: an equal-we
   return S;
 }
 function hlStream() {   // one socket for every Hyperliquid market on screen
-  const want = [...new Set(Object.values(cols).filter(c => c.spec && c.spec.k === 'hl').flatMap(c => c.spec.c))].sort(), key = want.join();
+  const want = [...new Set(Object.values(cols).filter(c => c.spec).flatMap(c => [...c.spec.c, ...(c.spec.fc || [])]))].sort(), key = want.join();
   if (key === H.subs && H.ws && H.ws.readyState <= 1) return;
   H.subs = key;
   if (H.ws) { try { H.ws.onclose = null; H.ws.close(); } catch (e) {} H.ws = null; }
@@ -724,7 +724,7 @@ function hlStream() {   // one socket for every Hyperliquid market on screen
     if (m.channel !== 'candle' || !m.data) return;
     const r = m.data, d = H.data.get(r.s); if (!d || !d.mins) return;
     H.wsLast = Date.now(); d.mins.set(r.t, toBar(r));
-    for (const c of Object.values(cols)) if (c.spec && c.spec.k === 'hl' && c.spec.c.includes(r.s)) c.tick();
+    for (const c of Object.values(cols)) if (c.spec && (c.spec.c.includes(r.s) || (c.spec.fc || []).includes(r.s))) c.tick();
   };
   ws.onclose = () => setTimeout(() => { if (H.ws === ws) { H.subs = ''; hlStream(); } }, 3000);
 }
@@ -742,7 +742,9 @@ const calm = (fn, ms) => { let due = 0, timer = 0; return () => { if (timer) ret
 const SLOT_KEY = k => `nsb.grp.slot.${k}`;
 Object.assign(Column.prototype, {
   async setGroup(g, save = true) {
-    const ms = members(g), spec = g === 'MNQ' ? { k: 'cme', s: 'MNQ', g, c: [], m: [] } : g === 'XYZ' ? { k: 'hl', g, c: ['xyz:XYZ100'], m: [] } : { k: 'hl', g, c: ms.map(x => x.coin), m: ms };
+    // MNQ / XYZ100: their Force pane shows the LEADERS' force on their own minutes (owner 12/12/2026: "on the mnq chart - add just the
+    // leaders data for force")
+    const ms = members(g), ld = members('S'), spec = g === 'MNQ' ? { k: 'cme', s: 'MNQ', g, c: [], m: ld, fc: ld.map(x => x.coin) } : g === 'XYZ' ? { k: 'hl', g, c: ['xyz:XYZ100'], m: ld, fc: ld.map(x => x.coin) } : { k: 'hl', g, c: ms.map(x => x.coin), m: ms, fc: [] };
     this.spec = spec; this.R = null; this.drawnN = 0; this.minute = 0; this.ver = (this.ver || 0) + 1; this.fmtSet = false; this.unit = 'bp';
     const v = this.ver;
     if (save) try { localStorage.setItem(SLOT_KEY(this.key), g); } catch (e) {}
@@ -754,7 +756,8 @@ Object.assign(Column.prototype, {
     if (spec.k === 'hl' && !spec.c.length) { $(`${this.key}-note`).textContent = 'No names in this group tonight'; return; }
     try {
       if (spec.k === 'cme') { const d = await cmeLoad('MNQ'); if (v !== this.ver) return; this.data = d; this.fmtSet = true; this.unit = 'ticks'; this.setFormat(2, 4); }
-      else for (let i = 0; i < spec.c.length; i += 6) await Promise.all(spec.c.slice(i, i + 6).map(c => hlFetch(c).catch(() => null)));
+      const all = [...spec.c, ...spec.fc.filter(c => !spec.c.includes(c))];
+      for (let i = 0; i < all.length; i += 6) await Promise.all(all.slice(i, i + 6).map(c => hlFetch(c).catch(() => null)));
       if (v !== this.ver) return;
       hlStream();
     } catch (e) { $(`${this.key}-note`).textContent = 'Could not load: ' + e.message; return; }
@@ -763,8 +766,7 @@ Object.assign(Column.prototype, {
   },
   build() {
     const s = this.spec; if (!s) return null;
-    if (s.k === 'cme') return this.data ? cmeSeries('MNQ', this.data) : null;
-    const S = hlSeries(s.c);
+    const S = s.k === 'cme' ? (this.data ? cmeSeries('MNQ', this.data) : null) : hlSeries(s.c);
     if (S) S.mem = (s.m || []).map(x => { const d = H.data.get(x.coin); if (!d || !d.mins) return null;
       const hm = new Map(d.hours.map(b => [b.t, b.c])), c = new Float64Array(S.t.length); let prev = NaN;
       for (let i = 0; i < S.t.length; i++) { const v = i < S.n1 ? hm.get(S.t[i]) : (d.mins.get(S.t[i]) || {}).c; if (v > 0) prev = v; c[i] = prev; }
