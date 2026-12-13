@@ -640,6 +640,37 @@ class PosBoxes {
     });
   }
 }
+class FlipTags {
+  constructor(col) { this.col = col; this.pts = []; this.views = [{ zOrder: () => 'top', renderer: () => ({ draw: t => this.render(t) }) }]; }
+  attached({ requestUpdate }) { this.requestUpdate = requestUpdate; }
+  detached() { this.requestUpdate = null; }
+  paneViews() { return this.views; }
+  updateAllViews() {
+    const c = this.col, R = c.R, out = []; this.pts = out; if (!R || !R.bflip || !CFG.bias.on || !CFG.bias.marks) return;
+    const ts = c.main.timeScale(), y = v => c.candles.priceToCoordinate(v);
+    for (let j = 0; j < R.N; j++) if (R.bflip[j]) { const u = R.bias[j] > 0, x = ts.logicalToCoordinate(c.pbox.idx(j)), yy = y(u ? R.l[j] : R.h[j]);
+      if (x === null || yy === null) continue; out.push([x, yy, u, R.t[j]]); }
+  }
+  render(target) {
+    target.useMediaCoordinateSpace(({ context: g, mediaSize: sz }) => {
+      for (const [x, y0, u, t] of this.pts) {
+        if (x < -60 || x > sz.width + 60) continue;
+        const col = u ? CFG.bias.up : CFG.bias.dn, dir = u ? 1 : -1, tip = y0 + dir * 6, base = tip + dir * 20;
+        g.fillStyle = col; g.strokeStyle = '#0b0e14'; g.lineWidth = 2;
+        g.beginPath(); g.moveTo(x, tip); g.lineTo(x - 11, base); g.lineTo(x - 4, base); g.lineTo(x - 4, base + dir * 12); g.lineTo(x + 4, base + dir * 12); g.lineTo(x + 4, base); g.lineTo(x + 11, base); g.closePath(); g.stroke(); g.fill();
+        const text = u ? 'BUY CALL' : 'BUY PUT', z = zp(t), sub = `${z.hh}:${z.mm} ${TZ}`;
+        g.font = '800 14px "IBM Plex Sans", "Segoe UI", sans-serif'; const w1 = g.measureText(text).width;
+        g.font = '700 11px "IBM Plex Mono", monospace'; const w2 = g.measureText(sub).width;
+        const w = Math.max(w1, w2) + 16, hh = 36, bx = Math.min(Math.max(x - w / 2, 2), sz.width - w - 2), by = u ? base + dir * 12 + 4 : base + dir * 12 - 4 - hh;
+        g.fillStyle = col; g.strokeStyle = '#ffffff'; g.lineWidth = 2;
+        g.beginPath(); if (g.roundRect) g.roundRect(bx, by, w, hh, 6); else g.rect(bx, by, w, hh); g.fill(); g.stroke();
+        g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.font = '800 14px "IBM Plex Sans", "Segoe UI", sans-serif'; g.fillText(text, bx + w / 2, by + 13);
+        g.font = '700 11px "IBM Plex Mono", monospace'; g.fillText(sub, bx + w / 2, by + 27); g.textAlign = 'start';
+      }
+    });
+  }
+}
 class WaveMarks {
   constructor(col) { this.col = col; this.pts = []; this.views = [{ zOrder: () => 'top', renderer: () => ({ draw: t => this.render(t) }) }]; }
   attached({ requestUpdate }) { this.requestUpdate = requestUpdate; }
@@ -689,6 +720,7 @@ class Column {
     this.candles.attachPrimitive(new DayLines(() => this.main, () => this.dayBars(), 30, 'cme'));
     this.gxl = new OpenLines(this); this.candles.attachPrimitive(this.gxl);
     this.pbox = new PosBoxes(this); this.candles.attachPrimitive(this.pbox);
+    this.ftag = new FlipTags(this); this.candles.attachPrimitive(this.ftag);
     const fmt = { type: 'price', precision: 4, minMove: 0.0001 };
     // pane 1: MACD 2m / 1m (in TrendTrades' place)
     this.pA = mk('pa', false, false); this.zA = pl(this.pA, MACD_ZERO, 1, { priceFormat: fmt });
@@ -854,7 +886,7 @@ class Column {
         if (false && q.xj !== undefined) { const w = q.usd > 0; mk.push({ time: this.mSec(q.xj), position: u ? 'aboveBar' : 'belowBar', shape: 'circle', color: w ? '#3FBF7F' : '#E8604C', size: 0.8,
           text: (w ? '+' : '−') + '$' + Math.abs(Math.round(q.usd)).toLocaleString('en-US') + (q.why === '15:35 flat' ? ' flat' : '') }); } }
       if (CFG.bias.on && CFG.bias.marks && R.bflip && !R.btr) for (let j = 0; j < R.N; j++) if (R.bflip[j]) { const u = R.bias[j] > 0;
-          mk.push({ time: this.mSec(j), position: u ? 'belowBar' : 'aboveBar', shape: u ? 'arrowUp' : 'arrowDown', color: u ? CFG.bias.up : CFG.bias.dn, size: 1.4, text: u ? 'BUY CALL' : 'BUY PUT' }); }
+          void u; }
       if (CFG.bias.on && CFG.bias.marks && CFG.bias.full && R.bflip && R.btr) { const taken = new Set(R.btr.map(q => q.j));
         for (let j = 0; j < R.N; j++) if (R.bflip[j] && !taken.has(j)) { const u = R.bias[j] > 0;
           mk.push({ time: this.mSec(j), position: u ? 'belowBar' : 'aboveBar', shape: u ? 'arrowUp' : 'arrowDown', color: '#8d99ab', size: 1, text: (em => em >= 930 && em < 1080 ? 'flip (no entries 15:30-18:00)' : !biasWin(em) ? 'flip (outside ' + String(CFG.bias.winFrom).padStart(2, '0') + ':00-' + String(CFG.bias.winTo).padStart(2, '0') + ':00)' : j > 0 && NsbCme.dayNo(R.t[j]) !== NsbCme.dayNo(R.t[j - 1]) ? 'flip (first minute of the CME day)' : 'flip (in a trade)')(etMinOf(R.t[j])) }); } }
@@ -889,7 +921,7 @@ class Column {
           if (d0 * d1 < 0) out.push({ j, v: a[j], k: d1 > 0 ? 'up' : 'dn', color: d1 > 0 ? p.up : p.dn, text: tfName(W.tfs[k]) }); } } }));
       this.wMarks = out; }
     this.drawnN = R.N; this.drawnT0 = R.t[0];
-    for (const p of [this.pbox, this.btint, this.bg, this.ribB, this.ribT, this.gxl, this.ptint, this.tags, this.wmk]) if (p.requestUpdate) p.requestUpdate();
+    for (const p of [this.pbox, this.ftag, this.btint, this.bg, this.ribB, this.ribT, this.gxl, this.ptint, this.tags, this.wmk]) if (p.requestUpdate) p.requestUpdate();
     if (this.level) this.level();
     NsbDraw.redraw();
     if (first || (full && !touched)) requestAnimationFrame(() => requestAnimationFrame(() => {
