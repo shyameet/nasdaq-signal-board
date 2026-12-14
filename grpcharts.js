@@ -297,7 +297,9 @@ function compute(S) {
   const P = CFG.pbr, isO = P.preset === 'Original lines, reset removed', isC = P.preset === 'Custom';
   const tfs = isC ? P.cTfs : isO ? [1, 2, 3] : [1, 3, 5], lrU = isC ? P.cLr : isO, lrN = isC ? P.cLn : 27, eA = isC ? P.cE1 : isO ? 27 : 13, eB = isC ? P.cE2 : isO ? 34 : 13;
   const AV = tfs.map(tf => priceAvg(t, c, tf, lrU, lrN, eA, eB)), A = AV.map(x => cut(x.v)), Sl = AV.map(x => { const o = new Float64Array(N); for (let j = 0; j < N; j++) o[j] = x.v[j + n1] - x.p[j + n1]; return o; });
-  const refA = new Float64Array(N); { let r = cc[0]; for (let j = 0; j < N; j++) { if (j && day[j] !== day[j - 1]) r = cc[j - 1]; refA[j] = r; } }
+  // the prior CME session's close, the same one the % lines use (cmeRefIdx: Friday's for the Sunday-evening open on every chart, owner
+  // 14/12/2026); a minute with none loaded keeps the old read, the last close of the grid's previous day (the first day: its first close)
+  const refA = new Float64Array(N); { const ri = cmeRefIdx(t, n1); let r = cc[0]; for (let j = 0; j < N; j++) { if (j && day[j] !== day[j - 1]) r = cc[j - 1]; refA[j] = ri[j] >= 0 ? c[ri[j]] : r; } }
   const pct = (p, j) => (p / refA[j] - 1) * 100;
   R.pX = P.extra.map(x => x.on ? Float64Array.from(cut(priceAvg(t, c, x.tf, lrU, lrN, eA, eB).v), (v, j) => pct(v, j)) : null);
   R.refP = Float64Array.from(refA, (v, j) => day[j] === day[0] ? NaN : v);
@@ -374,11 +376,18 @@ const FD = { mnq: null, mnqP: null };
 const forceCoins = () => { const f = CFG.force.on ? CFG.force.show : {}, p = CFG.pbr.pc, sh = k => f[k] || p[k] || (CFG.bias.on && BIASK.has(k));
   return [...['S', 'N', 'L'].filter(sh).flatMap(g => members(g).map(x => x.coin)), ...(sh('XYZ') ? ['xyz:XYZ100'] : [])]; };
 // % change from the prior CME session's last close, for each line shown, on this chart's minutes (the first loaded day: none)
+// the close (the last minute before 17:00 ET) of the CME session before the one opening at d0, past a weekend and CME's shut days
+// (owner 14/12/2026 "why is the pbr not getting printed on the mnq chart": a Sunday-evening open's prior close is Friday's, 49 h back,
+// which the 6-hour test below threw away, so every % line on the MNQ chart was blank the whole Monday session)
+const CME_SHUT = new Set(['2026-12-25', '2027-01-01', '2027-03-26', '2027-12-24']);  // trade dates with no Globex session (as rolls.js)
+const priorClose = d0 => { let k = NsbCme.prev(NsbCme.key(d0));
+  while ([0, 6].includes(new Date(k + 'T00:00:00Z').getUTCDay()) || CME_SHUT.has(k)) k = NsbCme.prev(k);
+  return NsbCme.open(NsbCme.next(k)) - 60 * MIN; };
 // for each minute of the 1-minute part: the grid index of the prior CME session's close (the last minute before 17:00 ET), -1 if not loaded
 function cmeRefIdx(t, n1) {
   const N = t.length - n1, o = new Int32Array(N).fill(-1); let d = null, r = -1;
   for (let j = 0; j < N; j++) { const d0 = NsbCme.day0(t[n1 + j]);
-    if (d0 !== d) { d = d0; const lim = d0 - 60 * MIN; let lo = 0, hi = t.length - 1; r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (t[m] < lim) { r = m; lo = m + 1; } else hi = m - 1; }
+    if (d0 !== d) { d = d0; const lim = priorClose(d0); let lo = 0, hi = t.length - 1; r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (t[m] < lim) { r = m; lo = m + 1; } else hi = m - 1; }
       if (r >= 0 && lim - t[r] > 6 * HOUR) r = -1; }   // nothing near that close in the loaded minutes
     o[j] = r; }
   return o;
@@ -975,6 +984,7 @@ async function swingOf(sym) {
 }
 async function cmeLoad(sym) {
   if (!F.days.length) await futIndex();
+  if (window.NsbRolls) await NsbRolls.load();   // the contract switches (cmeSeries smooths them)
   const sw = await swingOf(sym);
   const days = F.days.slice(sw && sw['60'] ? -6 : -14);   // (6 saved days: the prior 5 trading days in full - owner 05/12/2026)   // no hourly file: more saved days, so the 1D EMA 8 has its days
   const files = await Promise.all(days.map(futDay));
@@ -984,7 +994,9 @@ function cmeSeries(sym, d) {
   const by = new Map();
   for (const b of d.rows) by.set(b.t, b);
   for (const b of NsbLive.bars(sym)) by.set(b.t, b);
-  const mins = [...by.values()].sort((a, b) => a.t - b.t);
+  // older contracts moved onto the one traded now (rolls.js, as on the MNQ page; owner 14/12/2026: the March roll put a 275-point step
+  // into the MNQ chart, its MACD / waves panes and its PBR % at the Sunday open)
+  const mins = window.NsbRolls ? NsbRolls.adjust(sym, [...by.values()].sort((a, b) => a.t - b.t)) : [...by.values()].sort((a, b) => a.t - b.t);
   if (!mins.length) return null;
   const W0 = mins[0].t, hrs = [];
   if (d.sw && d.sw['60']) {
