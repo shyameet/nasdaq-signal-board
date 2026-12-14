@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Weekend Gap · Indra Quant Signal Board</title>
-<meta name="description" content="The weekend gap: US futures (NinjaTrader) beside their Hyperliquid twins, which trade all weekend - gold (with the gold strategy), silver, S&amp;P 500, Nasdaq - and the dollar index beside Hyperliquid's USDT.">
+<meta name="description" content="The weekend gap: US futures (NinjaTrader) beside their Hyperliquid twins, which trade all weekend - gold (with the gold strategy), silver, S&amp;P 500, Nasdaq, crude, heating oil, natural gas - and the dollar index beside Hyperliquid's USDT and its euro upside down; Russell, Dow, cattle and soybeans alone.">
 <meta name="theme-color" content="#0a0d12">
 <script>
 // Gold is the full Gold view (gold.html, part of this tab): a ?m=gold link, or Gold picked last (or first visit), goes there
 (function () { try {
   var q = new URLSearchParams(location.search), m = q.get('m');
   if (!m) { try { m = localStorage.getItem('nsb.ns.mkt'); } catch (e) {} }
-  if (['silver', 'sp', 'nasdaq', 'dollar', 'crude', 'russell', 'dow'].indexOf(m) < 0) { var d = q.get('day'); location.replace('gold.html' + (d ? '?day=' + encodeURIComponent(d) : '')); }
+  if (['silver', 'sp', 'nasdaq', 'dollar', 'euro', 'crude', 'heatoil', 'natgas', 'russell', 'dow', 'cattle', 'soy'].indexOf(m) < 0) { var d = q.get('day'); location.replace('gold.html' + (d ? '?day=' + encodeURIComponent(d) : '')); }
 } catch (e) {} })();
 </script>
 <link rel="stylesheet" href="appbar.css?v=2">
@@ -59,7 +59,10 @@
      10 days, 15 days ... see the chart, the indicator, and the daily chart without the need to scroll"): Crude (TS-CL220) and
      Dow (TS-YM160) trade too; every trade shows its net $ (card, exit mark, daily reading) and the card one total for the days
      on the chart; the charts hold 30 trading days; on a computer the charts and the daily chart share the window, their price
-     axes one width. */
+     axes one width.
+     14/12/2026 (owner): Euro - the Dollar's two charts with Hyperliquid's euro perp upside down (1 ÷ EUR, the closest
+     Hyperliquid market to DXY: daily moves -0.93 against it); Heating oil (HO vs xyz:HO), Natural gas (NG vs xyz:NATGAS),
+     Cattle (LE) and Soybeans (ZS, no Hyperliquid twin) with "their proper strats": Rahul's Topstep 50K picks of 4 Dec. */
   :root {
     color-scheme: dark;
     --bg: #0a0d12; --surface: #0e131a; --tile: #121922; --line: #1c2430; --line-strong: #283240;
@@ -224,19 +227,41 @@ const MARKETS = [
   // owner 29/11/2026: one pair on two charts (split: the index on top, USDT below; their prices are not alike); 1/12 the %
   // pane under USDT. Hyperliquid has served USDT0/USDC minutes from 19 Nov 2026 (no file is asked for before that).
   { id: 'dollar', name: 'Dollar', split: true, pct: true, pairs: [{ dp: 3, dpH: 5, pct: true, smooth: 30, strat: NO_TRADE, real: { kind: 'index', sym: 'DXY', name: 'Dollar index (DXY)' }, hl: { coin: '@166', file: 'USDT0', name: 'Hyperliquid USDT0/USDC', from: '2026-11-19' } }] },
+  // owner 14/12/2026: Euro = the same two charts with Hyperliquid's euro perp upside down (inv: 1 ÷ EUR, which rises with the
+  // dollar; its daily moves matched DXY's -0.93 over 113 days, Jul-Dec 2026); its minutes are on the site from 18 Oct 2026
+  { id: 'euro', name: 'Euro', split: true, pct: true, pairs: [{ dp: 3, dpH: 5, pct: true, strat: NO_TRADE, real: { kind: 'index', sym: 'DXY', name: 'Dollar index (DXY)' }, hl: { coin: 'xyz:EUR', file: 'EUR', name: 'Hyperliquid EUR upside down (1 ÷ EUR)', pctName: '1/EUR', inv: true, from: '2026-10-18' } }] },
   // owner 1/12/2026: Crude = MCL against Hyperliquid's WTI perp; Russell and Dow = the futures alone (no Hyperliquid twin)
   { id: 'crude', name: 'Crude', pairs: [{ dp: 2, dpH: 3, dpD: 3, exp: true, real: { kind: 'fut', sym: 'MCL', name: 'MCL futures' }, hl: { coin: 'xyz:CL', file: 'CL', name: 'Hyperliquid CL' },
                                          strat: { T: 0.24, S: 1.97, pv: 1000, fee: 17.20, size: '10 MCL', entry: k => nyAt(k, 9, 30), at: 'entry', out: k => nyAt(k, 11, 30), name: 'The Crude strategy $220 (TS-CL220): its 50-day line and the day\'s trade',
                                                   tip: `Crude strategy $220 (TS-CL220): ${SIDE_RULE} 10 MCL from the first trade at 09:30 New York (none by 09:45: no trade), target 0.24 points, stop 1.97 points (the plan's full stop), out 11:30 New York.` } }] },
+  // owner 14/12/2026: heating oil, natural gas, cattle, soybeans "with their proper strats" -> his pick: Rahul's Topstep 50K picks
+  // of 4 Dec (money10; rdx-quant-lab plan_study_12nov evals_x_9dec results <root>.json "funded"; NG and LE = cal_ng_le ng300 /
+  // le290). Fees = a round trip for the whole size. Hyperliquid: xyz:HO and xyz:NATGAS (its gas follows a later NG month than
+  // the front, so the gap pane sits well below 0 in winter); no cattle or soybean perp is listed (14/12/2026)
+  { id: 'heatoil', name: 'Heating oil', pairs: [{ dp: 4, real: { kind: 'fut', sym: 'HO', name: 'HO futures' }, hl: { coin: 'xyz:HO', file: 'HO', name: 'Hyperliquid HO' },
+                                                 strat: { T: 0.0073, S: 0.0474, pv: 42000, fee: 4.02, size: '1 HO', entry: k => nyAt(k, 8, 20), at: 'entry', out: k => nyAt(k, 14, 25), name: 'The heating oil strategy $300 (Topstep pick, 4 Dec): its 50-day line and the day\'s trade',
+                                                          tip: `Heating oil strategy $300 (Rahul's Topstep 50K pick, 4 Dec): ${SIDE_RULE} 1 HO from the first trade at 08:20 New York (none by 08:35: no trade), target 0.0073 points, stop 0.0474 points (the plan's full stop), out 14:25 New York.` } }] },
+  { id: 'natgas', name: 'Natural gas', pairs: [{ dp: 3, dpH: 4, dpD: 4, real: { kind: 'fut', sym: 'NG', name: 'NG futures' }, hl: { coin: 'xyz:NATGAS', file: 'NATGAS', name: 'Hyperliquid NATGAS' },
+                                                 strat: { T: 0.031, S: 0.198, pv: 10000, fee: 4.22, size: '1 NG', entry: k => openOf(k), at: 'opens', out: k => nyAt(k, 15, 35), name: 'The natural gas strategy $300 (Topstep pick, 4 Dec): its 50-day line and the day\'s trade',
+                                                          tip: `Natural gas strategy $300 (Rahul's Topstep 50K pick, 4 Dec): ${SIDE_RULE} 1 NG from the first trade at 18:00 New York (none by 18:15: no trade), target 0.031 points, stop 0.198 points (the plan's full stop), out 15:35 New York.` } }] },
   { id: 'russell', name: 'Russell', pairs: [{ dp: 1, real: { kind: 'fut', sym: 'M2K', name: 'M2K futures' }, hl: null,
                                              strat: { T: 7.0, S: 49.6, pv: 40, fee: 9.76, size: '8 M2K', entry: k => nyAt(k, 10, 0), at: 'entry', out: k => nyAt(k, 15, 35), name: 'The Russell strategy (TS-B): its 50-day line and the day\'s trade',
                                                       tip: `Russell strategy (TS-B): ${SIDE_RULE} 8 M2K from the first trade at 10:00 New York (none by 10:15: no trade), target 7.0 points, stop at most 49.6 points (the bot fits it to the account's room), out 15:35 New York.` } }] },
   { id: 'dow', name: 'Dow', pairs: [{ dp: 0, real: { kind: 'fut', sym: 'MYM', name: 'MYM futures' }, hl: null,
                                      strat: { T: 35.0, S: 396.0, pv: 5, fee: 12.20, size: '10 MYM', entry: k => nyAt(k, 9, 30), at: 'entry', out: k => nyAt(k, 11, 30), name: 'The Dow strategy $160 (TS-YM160): its 50-day line and the day\'s trade',
                                               tip: `Dow strategy $160 (TS-YM160): ${SIDE_RULE} 10 MYM from the first trade at 09:30 New York (none by 09:45: no trade), target 35.0 points, stop 396.0 points (the plan's full stop), out 11:30 New York.` } }] },
+  { id: 'cattle', name: 'Cattle', pairs: [{ dp: 3, real: { kind: 'fut', sym: 'LE', name: 'LE futures' }, hl: null,
+                                        strat: { T: 0.4, S: 2.45, pv: 800, fee: 10.44, size: '2 LE', entry: k => nyAt(k, 9, 30), at: 'entry', out: k => nyAt(k, 11, 30), name: 'The cattle strategy $290 (Topstep pick, 4 Dec): its 50-day line and the day\'s trade',
+                                                 tip: `Live cattle strategy $290 (Rahul's Topstep 50K pick, 4 Dec): ${SIDE_RULE} 2 LE from the first trade at 09:30 New York (none by 09:45: no trade), target 0.400 points, stop 2.450 points (the plan's full stop), out 11:30 New York.` } }] },
+  { id: 'soy', name: 'Soybeans', pairs: [{ dp: 2, real: { kind: 'fut', sym: 'ZS', name: 'ZS futures' }, hl: null,
+                                       strat: { T: 6.25, S: 39.5, pv: 50, fee: 5.28, size: '1 ZS', entry: k => nyAt(dayBefore(k), 20, 0), at: 'entry', out: k => nyAt(k, 14, 15), name: 'The soybean strategy $300 (Topstep pick, 4 Dec): its 50-day line and the day\'s trade',
+                                                tip: `Soybean strategy $300 (Rahul's Topstep 50K pick, 4 Dec): ${SIDE_RULE} 1 ZS from the first trade at 20:00 New York the evening before (none by 20:15: no trade), target 6.25 points, stop 39.50 points (the plan's full stop), out 14:15 New York.` } }] },
 ];
 const FUTS = [...new Set(MARKETS.flatMap(m => m.pairs.filter(p => p.real.kind === 'fut').map(p => p.real.sym)))];
 const COINS = [...new Set(MARKETS.flatMap(m => m.pairs.filter(p => p.hl).map(p => p.hl.coin)))];
+// a Hyperliquid price shown upside down (inv: the Euro's 1 ÷ EUR, owner 14/12/2026) - turned once, where the prices come in
+const INV = new Set(MARKETS.flatMap(m => m.pairs.filter(p => p.hl && p.hl.inv).map(p => p.hl.coin)));
+const hlPx = (coin, c) => INV.has(coin) && c ? 1 / c : c;
 const LIVE_SYMS = [...FUTS, 'DXY'];  // what the VPS stream sends this page: the futures and (1/12/2026) the dollar index
 const $ = id => document.getElementById(id);
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
@@ -334,11 +359,11 @@ const hlDay = (hl, key) => cached(`h|${hl.coin}|${key}`, async prev => {  // -> 
   if (hl.from && key < hl.from) return [[], true];  // (before Hyperliquid served it: not asked for)
   let bars = null;
   if (over && PERPS_DAYS.has(key)) {
-    try { bars = (await getJson(`data/perps/1m/${key}/${hl.file}.json`)).map(([t, o, h, l, c]) => ({ t, c })); }
+    try { bars = (await getJson(`data/perps/1m/${key}/${hl.file}.json`)).map(([t, o, h, l, c]) => ({ t, c: hlPx(hl.coin, c) })); }
     catch (e) { bars = null; if (e.final && d0 + DAY <= now - 4990 * MIN) return [[], true]; }  // (no file for an old day - e.g. USDT before 19 Nov: not asked again)
   }
   if (!bars && d0 + DAY > now - 4990 * MIN && d0 <= now) {
-    try { bars = (await candleRows(hl.coin, '1m', d0, Math.min(d0 + DAY - 1, now), prev && prev.length ? () => { throw new Error('busy'); } : undefined)).map(toBar).map(b => ({ t: b.t, c: b.c })); }
+    try { bars = (await candleRows(hl.coin, '1m', d0, Math.min(d0 + DAY - 1, now), prev && prev.length ? () => { throw new Error('busy'); } : undefined)).map(toBar).map(b => ({ t: b.t, c: hlPx(hl.coin, b.c) })); }
     catch (e) { bars = prev || []; }
   }
   return [bars || [], over && !!(bars && bars.length)];
@@ -766,7 +791,7 @@ function readout(v) {
   const realV = realAt(D, r), dp = D.pair.dp, P = x => pr(x, dp), dpH = D.pair.dpH ?? dp, PH = x => pr(x, dpH);
   if (v.lgd && v.pct) {  // the Dollar's % pane
     const p = pctAt(D, r), w = lastWk(D, r.x);
-    const g = `<div class="row">${it('', 'USDT % − DXY %', p == null ? null : `<span class="${cls(p, 3)}">${sg(p, 3)}%</span>`, w ? `&nbsp;<span class="hint">since the ${w.wd} ${fmt(w.s - MIN, 'et', { day: 'numeric', month: 'short' })} close${r.shut ? '; DXY at its last price' : ''}</span>` : '')}</div>`;
+    const g = `<div class="row">${it('', `${D.pair.hl.pctName || 'USDT'} % − DXY %`, p == null ? null : `<span class="${cls(p, 3)}">${sg(p, 3)}%</span>`, w ? `&nbsp;<span class="hint">since the ${w.wd} ${fmt(w.s - MIN, 'et', { day: 'numeric', month: 'short' })} close${r.shut ? '; DXY at its last price' : ''}</span>` : '')}</div>`;
     if (g !== v.lgdHtml) { v.lgd.innerHTML = g; v.lgdHtml = g; }
   } else if (v.lgd) {  // the gap pane's reading, at the same minute
     const d = r.h != null && realV != null ? r.h - realV : null;
@@ -1023,7 +1048,7 @@ function hlConnect() {
   ws.onopen = () => { hlDownAt = 0; for (const coin of COINS) ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'candle', coin, interval: '1m' } })); };
   ws.onmessage = e => {
     let m; try { m = JSON.parse(e.data); } catch (x) { return; } hlLast = Date.now();
-    if (m.channel === 'candle' && m.data && liveHl.has(m.data.s)) { const b = toBar(m.data); liveHl.get(m.data.s).set(b.t, { t: b.t, c: b.c }); if (shown().some(p => p.hl && p.hl.coin === m.data.s)) tick(); }
+    if (m.channel === 'candle' && m.data && liveHl.has(m.data.s)) { const b = toBar(m.data); liveHl.get(m.data.s).set(b.t, { t: b.t, c: hlPx(m.data.s, b.c) }); if (shown().some(p => p.hl && p.hl.coin === m.data.s)) tick(); }
   };
   ws.onclose = () => { if (hlWs !== ws) return; if (!hlDownAt) hlDownAt = Date.now(); setTimeout(hlConnect, 3000); };
   ws.onerror = () => ws.close();
