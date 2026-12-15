@@ -90,5 +90,15 @@
    "NBIS"
   ],
   "applies_from": "2026-12-10"
+ },
+ {
+  "night": "2026-12-15",
+  "out": [
+   "CRWV"
+  ],
+  "inn": [
+   "DELL"
+  ],
+  "applies_from": "2026-12-16"
  }
 ]

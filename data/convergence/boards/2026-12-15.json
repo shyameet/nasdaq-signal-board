@@ -1,0 +1,273 @@
+{
+ "asof": "2026-12-15",
+ "created": "2026-12-15T22:18:36Z",
+ "window_nights": 10,
+ "rule": "enter: top 8 on 2 reviews running; leave: below 15 or not liquid; at most 2 swaps a review; 10 names, equal weight; score = 10-night sync with MNQ",
+ "members": [
+  {
+   "tk": "ARM",
+   "coin": "xyz:ARM",
+   "sync": 0.852,
+   "rank": 5
+  },
+  {
+   "tk": "MRVL",
+   "coin": "xyz:MRVL",
+   "sync": 0.842,
+   "rank": 10
+  },
+  {
+   "tk": "AMD",
+   "coin": "xyz:AMD",
+   "sync": 0.858,
+   "rank": 3
+  },
+  {
+   "tk": "NBIS",
+   "coin": "xyz:NBIS",
+   "sync": 0.845,
+   "rank": 8
+  },
+  {
+   "tk": "INTC",
+   "coin": "xyz:INTC",
+   "sync": 0.864,
+   "rank": 1
+  },
+  {
+   "tk": "BE",
+   "coin": "xyz:BE",
+   "sync": 0.845,
+   "rank": 9
+  },
+  {
+   "tk": "LITE",
+   "coin": "xyz:LITE",
+   "sync": 0.83,
+   "rank": 15
+  },
+  {
+   "tk": "RKLB",
+   "coin": "xyz:RKLB",
+   "sync": 0.851,
+   "rank": 6
+  },
+  {
+   "tk": "DELL",
+   "coin": "xyz:DELL",
+   "sync": 0.861,
+   "rank": 2
+  },
+  {
+   "tk": "ORCL",
+   "coin": "xyz:ORCL",
+   "sync": 0.831,
+   "rank": 14
+  }
+ ],
+ "weights": {
+  "ARM": 0.00332,
+  "MRVL": 0.00633,
+  "AMD": 0.03326,
+  "NBIS": 0.00097,
+  "INTC": 0.01392,
+  "BE": 0.0,
+  "LITE": 0.0025,
+  "RKLB": 0.00162,
+  "DELL": 0.0,
+  "ORCL": 0.0
+ },
+ "challengers": [
+  {
+   "tk": "PLTR",
+   "coin": "xyz:PLTR",
+   "sync": 0.857,
+   "rank": 4,
+   "streak": 4
+  },
+  {
+   "tk": "IREN",
+   "coin": "xyz:IREN",
+   "sync": 0.848,
+   "rank": 7,
+   "streak": 1
+  },
+  {
+   "tk": "AAOI",
+   "coin": "xyz:AAOI",
+   "sync": 0.841,
+   "rank": 11,
+   "streak": 0
+  },
+  {
+   "tk": "WDC",
+   "coin": "xyz:WDC",
+   "sync": 0.832,
+   "rank": 12,
+   "streak": 0
+  },
+  {
+   "tk": "NVDA",
+   "coin": "xyz:NVDA",
+   "sync": 0.832,
+   "rank": 13,
+   "streak": 0
+  }
+ ],
+ "log": [
+  {
+   "night": "2026-11-05",
+   "out": [
+    "AAOI"
+   ],
+   "inn": [
+    "NBIS"
+   ],
+   "applies_from": "2026-11-06"
+  },
+  {
+   "night": "2026-11-10",
+   "out": [
+    "NVDA"
+   ],
+   "inn": [
+    "DELL"
+   ],
+   "applies_from": "2026-11-11"
+  },
+  {
+   "night": "2026-11-12",
+   "out": [
+    "AMD"
+   ],
+   "inn": [
+    "WDC"
+   ],
+   "applies_from": "2026-11-13"
+  },
+  {
+   "night": "2026-11-23",
+   "out": [
+    "AVGO"
+   ],
+   "inn": [
+    "LITE"
+   ],
+   "applies_from": "2026-11-24"
+  },
+  {
+   "night": "2026-11-25",
+   "out": [
+    "NBIS"
+   ],
+   "inn": [
+    "ORCL"
+   ],
+   "applies_from": "2026-11-26"
+  },
+  {
+   "night": "2026-11-27",
+   "out": [
+    "DELL"
+   ],
+   "inn": [
+    "AVGO"
+   ],
+   "applies_from": "2026-11-30"
+  },
+  {
+   "night": "2026-11-30",
+   "out": [
+    "SNDK",
+    "WDC"
+   ],
+   "inn": [
+    "RKLB",
+    "AMD"
+   ],
+   "applies_from": "2026-12-01"
+  },
+  {
+   "night": "2026-12-03",
+   "out": [
+    "MU"
+   ],
+   "inn": [
+    "CRWV"
+   ],
+   "applies_from": "2026-12-04"
+  },
+  {
+   "night": "2026-12-09",
+   "out": [
+    "AVGO"
+   ],
+   "inn": [
+    "NBIS"
+   ],
+   "applies_from": "2026-12-10"
+  },
+  {
+   "night": "2026-12-15",
+   "out": [
+    "CRWV"
+   ],
+   "inn": [
+    "DELL"
+   ],
+   "applies_from": "2026-12-16"
+  }
+ ],
+ "universe": 41,
+ "not_liquid": [
+  "AMAT",
+  "QCOM",
+  "ASML",
+  "CRWD",
+  "NET"
+ ],
+ "note": "Written by review_daily.py (rdx-quant-lab Backtest/mnq_pull/signalboard). Applies from the next 18:00 ET open.",
+ "scores": {
+  "NVDA": 0.8317,
+  "AAPL": 0.6438,
+  "GOOGL": 0.8236,
+  "MSFT": 0.7485,
+  "META": 0.788,
+  "AMZN": 0.7992,
+  "MU": 0.7759,
+  "AMD": 0.8577,
+  "TSM": 0.7932,
+  "INTC": 0.8644,
+  "SPCX": 0.7841,
+  "TSLA": 0.7966,
+  "AVGO": 0.8211,
+  "MRVL": 0.8424,
+  "ARM": 0.8516,
+  "AMAT": 0.8153,
+  "QCOM": 0.8339,
+  "ASML": 0.8023,
+  "WDC": 0.8324,
+  "LITE": 0.8296,
+  "PLTR": 0.8569,
+  "CRWD": 0.7423,
+  "NBIS": 0.8454,
+  "CRWV": 0.8168,
+  "RKLB": 0.8514,
+  "ORCL": 0.8311,
+  "SNDK": 0.7946,
+  "DELL": 0.8614,
+  "IREN": 0.8478,
+  "BE": 0.8446,
+  "AAOI": 0.8412,
+  "NET": 0.6887,
+  "SKHX": 0.7569,
+  "SMSN": 0.7639,
+  "KIOXIA": 0.7166,
+  "CXMT": 0.6955,
+  "ANT": 0.7047,
+  "ZHIPU": 0.6637,
+  "MINIMAX": 0.5754,
+  "ANTH": 0.7047,
+  "OAI": 0.5324
+ }
+}

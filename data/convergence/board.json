@@ -1,68 +1,68 @@
 {
- "asof": "2026-12-14",
- "created": "2026-12-14T22:18:08Z",
+ "asof": "2026-12-15",
+ "created": "2026-12-15T22:18:36Z",
  "window_nights": 10,
  "rule": "enter: top 8 on 2 reviews running; leave: below 15 or not liquid; at most 2 swaps a review; 10 names, equal weight; score = 10-night sync with MNQ",
  "members": [
   {
    "tk": "ARM",
    "coin": "xyz:ARM",
-   "sync": 0.853,
+   "sync": 0.852,
    "rank": 5
   },
   {
    "tk": "MRVL",
    "coin": "xyz:MRVL",
-   "sync": 0.838,
-   "rank": 11
+   "sync": 0.842,
+   "rank": 10
   },
   {
    "tk": "AMD",
    "coin": "xyz:AMD",
    "sync": 0.858,
-   "rank": 2
+   "rank": 3
   },
   {
    "tk": "NBIS",
    "coin": "xyz:NBIS",
-   "sync": 0.855,
-   "rank": 4
+   "sync": 0.845,
+   "rank": 8
   },
   {
    "tk": "INTC",
    "coin": "xyz:INTC",
-   "sync": 0.866,
+   "sync": 0.864,
    "rank": 1
   },
   {
    "tk": "BE",
    "coin": "xyz:BE",
-   "sync": 0.849,
-   "rank": 8
+   "sync": 0.845,
+   "rank": 9
   },
   {
    "tk": "LITE",
    "coin": "xyz:LITE",
-   "sync": 0.829,
-   "rank": 14
+   "sync": 0.83,
+   "rank": 15
   },
   {
    "tk": "RKLB",
    "coin": "xyz:RKLB",
    "sync": 0.851,
-   "rank": 7
+   "rank": 6
   },
   {
-   "tk": "CRWV",
-   "coin": "xyz:CRWV",
-   "sync": 0.828,
-   "rank": 15
+   "tk": "DELL",
+   "coin": "xyz:DELL",
+   "sync": 0.861,
+   "rank": 2
   },
   {
    "tk": "ORCL",
    "coin": "xyz:ORCL",
-   "sync": 0.834,
-   "rank": 13
+   "sync": 0.831,
+   "rank": 14
   }
  ],
  "weights": {
@@ -74,43 +74,43 @@
   "BE": 0.0,
   "LITE": 0.0025,
   "RKLB": 0.00162,
-  "CRWV": 0.0,
+  "DELL": 0.0,
   "ORCL": 0.0
  },
  "challengers": [
   {
-   "tk": "DELL",
-   "coin": "xyz:DELL",
-   "sync": 0.855,
-   "rank": 3,
-   "streak": 1
-  },
-  {
    "tk": "PLTR",
    "coin": "xyz:PLTR",
-   "sync": 0.852,
-   "rank": 6,
-   "streak": 3
+   "sync": 0.857,
+   "rank": 4,
+   "streak": 4
   },
   {
    "tk": "IREN",
    "coin": "xyz:IREN",
-   "sync": 0.847,
-   "rank": 9,
-   "streak": 0
+   "sync": 0.848,
+   "rank": 7,
+   "streak": 1
   },
   {
    "tk": "AAOI",
    "coin": "xyz:AAOI",
-   "sync": 0.844,
-   "rank": 10,
+   "sync": 0.841,
+   "rank": 11,
    "streak": 0
   },
   {
    "tk": "WDC",
    "coin": "xyz:WDC",
-   "sync": 0.834,
+   "sync": 0.832,
    "rank": 12,
+   "streak": 0
+  },
+  {
+   "tk": "NVDA",
+   "coin": "xyz:NVDA",
+   "sync": 0.832,
+   "rank": 13,
    "streak": 0
   }
  ],
@@ -206,6 +206,16 @@
     "NBIS"
    ],
    "applies_from": "2026-12-10"
+  },
+  {
+   "night": "2026-12-15",
+   "out": [
+    "CRWV"
+   ],
+   "inn": [
+    "DELL"
+   ],
+   "applies_from": "2026-12-16"
   }
  ],
  "universe": 41,
