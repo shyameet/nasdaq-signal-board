@@ -100,5 +100,15 @@
    "DELL"
   ],
   "applies_from": "2026-12-16"
+ },
+ {
+  "night": "2026-12-16",
+  "out": [
+   "ORCL"
+  ],
+  "inn": [
+   "PLTR"
+  ],
+  "applies_from": "2026-12-17"
  }
 ]
