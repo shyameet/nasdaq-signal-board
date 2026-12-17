@@ -1,20 +1,20 @@
 {
- "asof": "2026-12-16",
- "created": "2026-12-16T22:17:48Z",
+ "asof": "2026-12-17",
+ "created": "2026-12-17T22:17:47Z",
  "window_nights": 10,
  "rule": "enter: top 8 on 2 reviews running; leave: below 15 or not liquid; at most 2 swaps a review; 10 names, equal weight; score = 10-night sync with MNQ",
  "members": [
   {
    "tk": "ARM",
    "coin": "xyz:ARM",
-   "sync": 0.852,
-   "rank": 4
+   "sync": 0.853,
+   "rank": 5
   },
   {
    "tk": "MRVL",
    "coin": "xyz:MRVL",
-   "sync": 0.845,
-   "rank": 8
+   "sync": 0.85,
+   "rank": 6
   },
   {
    "tk": "AMD",
@@ -25,92 +25,92 @@
   {
    "tk": "NBIS",
    "coin": "xyz:NBIS",
-   "sync": 0.841,
+   "sync": 0.844,
    "rank": 10
   },
   {
    "tk": "INTC",
    "coin": "xyz:INTC",
-   "sync": 0.865,
+   "sync": 0.863,
    "rank": 2
   },
   {
    "tk": "BE",
    "coin": "xyz:BE",
-   "sync": 0.846,
+   "sync": 0.849,
    "rank": 7
   },
   {
    "tk": "LITE",
    "coin": "xyz:LITE",
-   "sync": 0.837,
+   "sync": 0.84,
    "rank": 12
   },
   {
    "tk": "RKLB",
    "coin": "xyz:RKLB",
-   "sync": 0.838,
-   "rank": 11
+   "sync": 0.832,
+   "rank": 15
   },
   {
    "tk": "DELL",
    "coin": "xyz:DELL",
-   "sync": 0.867,
+   "sync": 0.866,
    "rank": 1
   },
   {
    "tk": "PLTR",
    "coin": "xyz:PLTR",
-   "sync": 0.85,
-   "rank": 5
+   "sync": 0.855,
+   "rank": 4
   }
  ],
  "weights": {
-  "ARM": 0.00326,
-  "MRVL": 0.00636,
-  "AMD": 0.03278,
-  "NBIS": 0.00099,
-  "INTC": 0.0134,
+  "ARM": 0.00363,
+  "MRVL": 0.0068,
+  "AMD": 0.03613,
+  "NBIS": 0.00109,
+  "INTC": 0.01373,
   "BE": 0.0,
-  "LITE": 0.00254,
-  "RKLB": 0.00167,
+  "LITE": 0.00275,
+  "RKLB": 0.00157,
   "DELL": 0.0,
-  "PLTR": 0.01989
+  "PLTR": 0.0205
  },
  "challengers": [
   {
    "tk": "IREN",
    "coin": "xyz:IREN",
-   "sync": 0.849,
-   "rank": 6,
-   "streak": 2
+   "sync": 0.848,
+   "rank": 8,
+   "streak": 3
   },
   {
    "tk": "AAOI",
    "coin": "xyz:AAOI",
-   "sync": 0.842,
+   "sync": 0.846,
    "rank": 9,
    "streak": 0
   },
   {
    "tk": "WDC",
    "coin": "xyz:WDC",
-   "sync": 0.836,
-   "rank": 13,
+   "sync": 0.842,
+   "rank": 11,
    "streak": 0
   },
   {
    "tk": "GOOGL",
    "coin": "xyz:GOOGL",
-   "sync": 0.836,
-   "rank": 14,
+   "sync": 0.837,
+   "rank": 13,
    "streak": 0
   },
   {
    "tk": "NVDA",
    "coin": "xyz:NVDA",
-   "sync": 0.836,
-   "rank": 15,
+   "sync": 0.835,
+   "rank": 14,
    "streak": 0
   }
  ],
