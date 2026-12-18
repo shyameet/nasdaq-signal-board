@@ -110,5 +110,15 @@
    "PLTR"
   ],
   "applies_from": "2026-12-17"
+ },
+ {
+  "night": "2026-12-18",
+  "out": [
+   "RKLB"
+  ],
+  "inn": [
+   "IREN"
+  ],
+  "applies_from": "2026-12-21"
  }
 ]
