@@ -2,7 +2,7 @@
    have on my tv mgc chart right now with the exact settings and color plots", and the same on a 1m DXY chart). A copy of his
    TradingView scripts with that chart's settings, no drawing: RDX Magic MA v19, Trend Trades v13 (strat v4), MACD MTF Cross v13,
    MTF EMA Waves v29 twice. Checked against TradingView minute by minute.
-   Plus, from the Groups pages (owner, the same day): the prior close, the % change and the Force.
+   Plus, from the Groups pages (owner, the same day): the prior close.
    Two ways a higher timeframe reads on a 1-minute chart, as his scripts do it:
      live   (MACD, waves, Trend Trades)  the last closed bar's EMA stepped with this minute's close
      step   (Magic MA)                   the last closed bar's value until the bar closes; only the bar forming now moves live */
@@ -25,8 +25,6 @@ const CFG = {
   waveW: 4,
   waveA: [w8(7, true), w21(7, true), w8(9, true), w21(9, true), w8(5, true), w21(5, true), w8(11, false), w21(11, false), w8(15, false), w21(15, false)],
   waveB: [{ ...w8(3, true), up: '#b8b8b8' }, w21(3, true), { ...w8(4, false), up: '#b8b8b8' }, w21(4, false)],
-  pct: { w: 3, gc: { up: '#ffffff', dn: '#ab47bc' }, dx: { up: '#2962ff', dn: '#ffeb3b' } },
-  force: { w: 3, tfs: [1, 5, 7, 9], gc: { up: '#ffffff', dn: '#ab47bc' }, dx: { up: '#2962ff', dn: '#ffeb3b' } },
   bars: { gc: { Range: 15, Renko: 15, Tick: 500 }, dx: { Range: 6, Renko: 6 } },
   tt: { qty: 8, tgt: 200, stop: 985, fee: 2.2, maxDay: 3, capUp: 350, capDn: 990, dxTp: 0.012, dxSl: 0.055, flat: 1295 },   // flat: minutes from the 18:00 New York open to 15:35
 };
@@ -88,11 +86,9 @@ function compute(m, pre, days, mk, nClosed, cme) {
   const inTicks = x => { const v = minus(live(x.tf, x.n), live(x.tf, x.s)); for (let i = 0; i < N; i++) v[i] /= mk.tick; return { v, up: x.up, dn: x.dn }; };
   R.waveA = CFG.waveA.map(inTicks); R.waveB = CFG.waveB.map(inTicks);
 
-  // ---- from the Groups pages: the prior session's close (the last minute before 17:00 New York), the % change from it, and the Force:
-  // the MACD 12/26 sides on its timeframes, -100 all below 0 .. +100 all above ------------------------------------------------------
-  R.prior = new Float64Array(N).fill(NaN); R.pct = new Float64Array(N).fill(NaN); R.force = new Float64Array(N).fill(NaN);
-  { let last = NaN, pc = NaN; for (let i = 0; i < N; i++) { if (i && day[i] !== day[i - 1]) pc = last; if (min[i] < 1380) last = c[i]; R.prior[i] = pc; R.pct[i] = (c[i] / pc - 1) * 100; } }
-  { const xs = CFG.force.tfs.map(macd); for (let i = 0; i < N; i++) { let q = 0, bad = false; for (const x of xs) { if (x[i] !== x[i]) bad = true; q += x[i] > 0 ? 1 : x[i] < 0 ? -1 : 0; } if (!bad) R.force[i] = q / xs.length * 100; } }
+  // ---- from the Groups pages: the prior session's close (the last minute before 17:00 New York) ------------------------------------------------------
+  R.prior = new Float64Array(N).fill(NaN);
+  { let last = NaN, pc = NaN; for (let i = 0; i < N; i++) { if (i && day[i] !== day[i - 1]) pc = last; if (min[i] < 1380) last = c[i]; R.prior[i] = pc; } }
 
   // ---- Trend Trades: the range MACD, built from closed minutes only ------------------------------------------------------------
   const rm = new Float64Array(N).fill(NaN), rsz = mk.range * mk.tick, G = CFG.range;
@@ -156,7 +152,6 @@ function compute(m, pre, days, mk, nClosed, cme) {
     ma.forEach((s, j) => put(s, CFG.maTf, CFG.ma[j], true)); base[L] = at(CFG.maTf, CFG.maBase, x);
     for (const [v, tfs] of [[aX, CFG.avgMax], [aM, CFG.avgMid], [aN, CFG.avgEnt]]) v[L] = tfs.reduce((s, tf) => s + at(tf, CFG.avgLen, x), 0) / tfs.length;
     R.macd.forEach((q, j) => { const tf = CFG.macd[j].tf; q.v[L] = at(tf, F, x) - at(tf, Z, x); });
-    R.pct[L] = (x / R.prior[L] - 1) * 100; R.force[L] = CFG.force.tfs.reduce((q, tf) => { const y = at(tf, 12, x) - at(tf, 26, x); return q + (y > 0 ? 1 : y < 0 ? -1 : 0); }, 0) / CFG.force.tfs.length * 100;
     for (const [a, w] of [[R.waveA, CFG.waveA], [R.waveB, CFG.waveB]]) a.forEach((q, j) => { q.v[L] = (at(w[j].tf, w[j].n, x) - at(w[j].tf, w[j].s, x)) / mk.tick; });
   };
   return R;

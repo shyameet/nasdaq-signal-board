@@ -49,9 +49,7 @@ const MENU = [
   { id: 'pr', name: 'Range MACD', h: 105, items: [] },
   { id: 'pm', name: 'MACD', h: 80, items: K.macd.map((x, j) => ['m' + j, x.tf + 'm', x.on]) },
   { id: 'pa', name: 'Waves ' + tfs(K.waveA), h: 105, items: K.waveA.map((x, j) => ['a' + j, wn(x), x.on]) },
-  { id: 'pb', name: 'Waves ' + tfs(K.waveB), h: 95, items: K.waveB.map((x, j) => ['b' + j, wn(x), x.on]) },
-  { id: 'pc', name: '% change', h: 85, items: [['cgc', 'MGC'], ['cdx', 'DXY']] },
-  { id: 'pf', name: 'Force', h: 75, items: [['fgc', 'MGC'], ['fdx', 'DXY']] }];
+  { id: 'pb', name: 'Waves ' + tfs(K.waveB), h: 105, items: K.waveB.map((x, j) => ['b' + j, wn(x), x.on]) }];
 const PANES = MENU.map(p => p.id), SUBS = PANES.slice(1), PNAME = Object.fromEntries(MENU.map(p => [p.id, p.name]));
 const DEF_ON = Object.fromEntries(MENU.flatMap(p => [...(p.id === 'main' ? [] : [[p.id, true]]), ...p.items.map(([k, , on]) => [k, on !== false])]));
 const DEF_MIN = Object.fromEntries(PANES.map(k => [k, false]));
@@ -164,7 +162,7 @@ const MODES = ['1m', 'Range', 'Renko', 'Tick'];
 
 class View {
   constructor(k) {
-    this.k = k; this.o = k === 'gc' ? 'dx' : 'gc'; this.mk = MK[k]; this.R = null; this.S = null; this.pos = new Map(); this.w = 74; this.ch = {}; this.bars = null;
+    this.k = k; this.mk = MK[k]; this.R = null; this.S = null; this.pos = new Map(); this.w = 74; this.ch = {}; this.bars = null;
     const mk = this.mk, md = stored('nsb.gcdxy.bars.' + k); this.mode = MODES.includes(md) && (md !== 'Tick' || mk.vol) ? md : '1m';
     for (const id of PANES) this.ch[id] = LW.createChart($(`${k}-${id}`), opts(id === 'main'));
     const M = this.ch.main, pf = d => ({ type: 'price', precision: d, minMove: Math.pow(10, -d) });
@@ -172,7 +170,7 @@ class View {
     this.candles = M.addCandlestickSeries({ upColor: C.up, downColor: C.dn, borderUpColor: C.up, borderDownColor: C.dn, wickUpColor: C.up, wickDownColor: C.dn, priceFormat: pf(mk.dig) });
     this.candles.priceScale().applyOptions({ scaleMargins: { top: 0.1, bottom: 0.08 } });
     // every line: { key: its switch, id: its pane, s: the series, f: R -> [values, colour of minute i] }
-    const hz = 'rgb(184, 184, 184)', wz = 'rgba(120, 123, 134, 0.6)', sg = q => [q.v, i => q.v[i] > 0 ? q.up : q.dn], pair = (v, c) => [v, i => v[i] > 0 ? c.up : c.dn];
+    const hz = 'rgb(184, 184, 184)', wz = 'rgba(120, 123, 134, 0.6)', sg = q => [q.v, i => q.v[i] > 0 ? q.up : q.dn];
     this.zero = {}; for (const id of SUBS) this.zero[id] = ln(this.ch[id], id === 'pa' || id === 'pb' ? 3 : 2, id === 'pm' ? mk.mdig : 1, { color: id === 'pa' || id === 'pb' ? wz : hz });
     const L = this.L = [], add = (key, id, w, d, f, x) => L.push({ key, id, f, s: ln(this.ch[id], w, d, x) });
     K.ma.forEach((n, j) => add('e' + j, 'main', K.maW, mk.dig, R => [R.ma[j].v, R.ma[j].col], j === 2 ? { lineStyle: 2 } : null));   // his styles: the third one dashed
@@ -180,10 +178,6 @@ class View {
     add('pr', 'pr', K.range.w, 2, R => sg(R.range));
     K.macd.forEach((x, j) => add('m' + j, 'pm', K.macdW, mk.mdig, R => sg(R.macd[j])));
     K.waveA.forEach((x, j) => add('a' + j, 'pa', K.waveW, 1, R => sg(R.waveA[j]))); K.waveB.forEach((x, j) => add('b' + j, 'pb', K.waveW, 1, R => sg(R.waveB[j])));
-    for (const q of ['gc', 'dx']) {   // both markets on both charts: this one's own, and the other's at this one's minutes
-      add('c' + q, 'pc', K.pct.w, 3, () => pair(q === k ? this.R.pct : this.X.pct, K.pct[q]));
-      add('f' + q, 'pf', K.force.w, 0, () => pair(q === k ? this.R.force : this.X.force, K.force[q]), { autoscaleInfoProvider: () => ({ priceRange: { minValue: -110, maxValue: 110 } }) });
-    }
     for (const { id, s } of this.all()) s.attachPrimitive(new Layer('bottom', (g, c, q, w, h) => this.daySeps(g, c, w, h, id)));
     this.candles.attachPrimitive(new Layer('bottom', (g, c, s) => this.under(g, c, s)));
     this.candles.attachPrimitive(new Layer('top', (g, c, s, w) => this.over(g, c, s, w)));
@@ -234,10 +228,6 @@ class View {
     this.pos = new Map(); for (let i = 0; i < this.N; i++) this.pos.set(S.m.t[i], i);
     return true;
   }
-  link() {   // the other market's % change and Force at this one's minutes (its newest value so far)
-    const o = V[this.o], n = this.N, X = this.X = { pct: new Float64Array(n).fill(NaN), force: new Float64Array(n).fill(NaN) }; if (!o || !o.R) return;
-    const t = this.S.m.t, u = o.S.m.t; let q = -1; for (let i = 0; i < n; i++) { while (q + 1 < o.N && u[q + 1] <= t[i]) q++; if (q >= 0) { X.pct[i] = o.R.pct[q]; X.force[i] = o.R.force[q]; } }
-  }
   drawMain() {
     const m = this.S.m, L = this.L.filter(l => l.id === 'main'); this._d = null; this.makeBars();
     if (this.bars) {
@@ -263,7 +253,6 @@ class View {
     if (this.bars) { const now = Date.now(); if (now - (this._bt || 0) > 900) { this._bt = now; const r = this.view(); this.drawMain(); this.ch.main.timeScale().setVisibleLogicalRange({ from: this.mx(r.from), to: this.mx(r.to) }); } }
     else if (cur.t === GRID.t[GRID.t.length - 1]) this.candles.update({ time: cur.t / 1000, open: m.o[L], high: m.h[L], low: m.l[L], close: m.c[L] });
     this.last(l => l.id !== 'main' || !this.bars);
-    const o = V[this.o]; if (o.R && o.X) { o.X.pct[o.N - 1] = this.R.pct[L]; o.X.force[o.N - 1] = this.R.force[L]; o.last(l => l.id === 'pc' || l.id === 'pf'); o.legend(); }
     this.legend();
   }
   last(which) {   // the newest minute's point of some lines (the other market a minute ahead: drawn at the next close)
@@ -324,21 +313,21 @@ class View {
     if (!this.R || !ON.tr) return;
     for (const t of this.R.trades) { const q = this.span(t); if (!q) continue; const x = xAt(c, q[0]), L = t.side > 0, y = L ? h - 5 : 5; g.fillStyle = L ? '#26c6da' : '#ff7043'; g.beginPath(); g.moveTo(x, y + (L ? -8 : 8)); g.lineTo(x - 5, y); g.lineTo(x + 5, y); g.fill(); }
   }
-  // each pane's label (owner 21/12/2026: "and pane labels"; the board's Labels / Pane labels buttons hide the values / the whole label):
+  // each pane's label (owner 21/12/2026: "and pane labels"; the board's Labels / Pane labels buttons hide the values / the whole label; the names stay with Labels off, so they still switch the lines):
   // minimise, move up, move down, the name, then its lines with their values at the cursor or the newest minute. A click on a line's name
   // switches it; the lines his chart does not have are listed only once switched on
   legend() {
     const R = this.R; if (!R) return; const m = this.S.m, mk = this.mk; let i = this.N - 1;
     if (hover !== null) { let j = hover; while (j >= 0 && !this.pos.has(GRID.t[j])) j--; if (j >= 0) i = this.pos.get(GRID.t[j]); }
     const p = x => x.toFixed(mk.dig), set = (id, h) => { const e = $(`${this.k}-${id}`); if (e._h !== h) { e._h = h; e.innerHTML = h; } };
-    const dg = { main: mk.dig, pr: 2, pm: mk.mdig, pa: 1, pb: 1, pc: 3, pf: 0 }, plus = { pc: '%', pf: '' };
-    const val = l => { const [v, col] = l.f(R), x = v[i]; return `<b style="color:${col(i)}">${x === x ? (l.id in plus && x > 0 ? '+' : '') + x.toFixed(dg[l.id]) + (plus[l.id] || '') : '–'}</b>`; };
+    const dg = { main: mk.dig, pr: 2, pm: mk.mdig, pa: 1, pb: 1 };
+    const val = l => { const [v, col] = l.f(R), x = v[i]; return `<b style="color:${col(i)}">${x === x ? x.toFixed(dg[l.id]) : '–'}</b>`; };
     const btn = (a, id, t, tip) => `<button type="button" class="mb" data-${a}="${id}" title="${tip}" aria-label="${tip}: ${PNAME[id]}">${t}</button>`;
     for (const P of MENU) {
       const id = P.id, by = Object.fromEntries(this.L.filter(l => l.id === id).map(l => [l.key, l]));
-      const items = P.items.filter(([k, , on]) => (ON[k] || on !== false) && (by[k] || k === 'tr')).map(([k, name]) => `<button type="button" class="tg${ON[k] ? '' : ' no'}" data-k="${k}" title="${ON[k] ? 'Hide' : 'Show'} ${name}">${name}</button>${ON[k] && by[k] ? ' ' + val(by[k]) : ''}`).join(' ');
-      const more = id === 'main' ? `O ${p(m.o[i])} H ${p(m.h[i])} L ${p(m.l[i])} C ${p(m.c[i])} · ` : id === 'pr' ? `${mk.range} ticks ${val(by.pr)}` : '';
-      set(id + '-t', `<span class="pb">${btn('min', id, MINI[id] ? '+' : '−', MINI[id] ? 'Open this pane' : 'Minimise this pane')}${btn('up', id, '▲', 'Move this pane up')}${btn('dn', id, '▼', 'Move this pane down')}</span><span class="nm">${P.name}</span><span class="t-v">${more}${items}</span>`);
+      const items = P.items.filter(([k, , on]) => (ON[k] || on !== false) && (by[k] || k === 'tr')).map(([k, name]) => `<button type="button" class="tg${ON[k] ? '' : ' no'}" data-k="${k}" aria-pressed="${ON[k]}" title="${ON[k] ? 'Hide' : 'Show'} ${name}">${name}${ON[k] && by[k] ? `<span class="t-v">${val(by[k])}</span>` : ''}</button>`).join('');
+      const more = id === 'main' ? `O ${p(m.o[i])} H ${p(m.h[i])} L ${p(m.l[i])} C ${p(m.c[i])}` : id === 'pr' ? `${mk.range} ticks ${val(by.pr)}` : '';
+      set(id + '-t', `<span class="pb">${btn('min', id, MINI[id] ? '+' : '−', MINI[id] ? 'Open this pane' : 'Minimise this pane')}${btn('up', id, '▲', 'Move this pane up')}${btn('dn', id, '▼', 'Move this pane down')}</span><span class="nm">${P.name}</span><span class="tgs">${items}</span>${more ? `<span class="t-v vals">${more}</span>` : ''}`);
     }
     const L = this.N - 1, g = R.opens[0][L], d = m.c[L] - g, sg = d >= 0 ? '+' : '−', old = Date.now() - m.t[L] > 15 * MIN;
     set('px', `<b>${p(m.c[L])}</b>` + (ok(d) ? ` <span class="${d >= 0 ? 'up' : 'down'}" title="Since the Globex open">${sg}${Math.abs(d).toFixed(mk.dig)} (${sg}${Math.abs(d / g * 100).toFixed(2)}%)</span>` : ''));
@@ -356,7 +345,7 @@ function rebuild() {
   const old = GRID.t, keep = old.length && touched ? (lead && lead.v.idx ? lead.v : vs[0]).view() : null;
   GRID.t = [...set].sort((a, b) => a - b); GRID.at = new Map(GRID.t.map((t, i) => [t, i])); GRID.v++;
   GRID.days = []; let dn = null; GRID.t.forEach((t, i) => { let n = NsbCme.dayNo(t); while ([0, 6].includes(new Date(n * 86400000).getUTCDay())) n++; /* a minute quoted before Sunday's open: Monday's */ if (n !== dn) { const d = new Date(n * 86400000); GRID.days.push([i, `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getUTCDay()]} ${d.getUTCDate()} ${MON[d.getUTCMonth()]}`]); dn = n; } });
-  for (const v of vs) v.link(); for (const v of vs) v.draw();
+  for (const v of vs) v.draw();
   const N = GRID.t.length; let r = { from: N - FIRST, to: N + 14 };
   if (keep) {   // you scrolled or zoomed: the same minutes again, or still the newest ones when they were on screen
     const w = keep.to - keep.from, a = Math.min(old.length - 1, Math.max(0, Math.floor(keep.from)));
@@ -419,7 +408,6 @@ function settings() {
       [f('tt.maxDay', 'trades a day at most'), f('tt.capUp', 'day profit cap ($)'), f('tt.capDn', 'day loss cap ($)')]]],
     ['MACD', [[f('macdF', 'fast'), f('macdS', 'slow'), f('macdW', 'width (1-4)')], ...line('macd', K.macd.length)]],
     ['Waves, first pane', [[f('waveW', 'width, both wave panes (1-4)')], ...line('waveA', K.waveA.length)]], ['Waves, second pane', line('waveB', K.waveB.length)],
-    ['% change and Force', [['gc', 'MGC'], ['dx', 'DXY']].flatMap(([k, n]) => [[f(`pct.${k}.up`, `${n} % change: above 0`), f(`pct.${k}.dn`, 'below 0'), f(`force.${k}.up`, `${n} Force: above 0`), f(`force.${k}.dn`, 'below 0')]]).concat([[f('force.tfs', 'Force: MACD timeframes (minutes)'), f('pct.w', '% change width'), f('force.w', 'Force width')]])],
   ];
   let draft = null;
   const input = ([p, name]) => { const v = get(draft, p), a = `data-p="${p}"`, t = Array.isArray(v) ? `<input type="text" ${a} value="${v.join(', ')}" size="14">` : typeof v === 'string' ? `<input type="color" ${a} value="${v}">` : `<input type="number" ${a} value="${v}" min="0" step="any">`; return `<label class="sf"><span>${name}</span>${t}</label>`; };
