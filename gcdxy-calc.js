@@ -2,24 +2,33 @@
    have on my tv mgc chart right now with the exact settings and color plots", and the same on a 1m DXY chart). A copy of his
    TradingView scripts with that chart's settings, no drawing: RDX Magic MA v19, Trend Trades v13 (strat v4), MACD MTF Cross v13,
    MTF EMA Waves v29 twice. Checked against TradingView minute by minute.
+   Plus, from the Groups pages (owner, the same day): the prior close, the % change and the Force.
    Two ways a higher timeframe reads on a 1-minute chart, as his scripts do it:
      live   (MACD, waves, Trend Trades)  the last closed bar's EMA stepped with this minute's close
      step   (Magic MA)                   the last closed bar's value until the bar closes; only the bar forming now moves live */
 (function (root) {
 'use strict';
 const MIN = 60000;
-const GREEN = '#4caf50', YELLOW = '#ffeb3b', RED = '#ff5252', GRAY = '#787b86';
+// every setting the page's Settings window edits; these are his TradingView chart's (21/12/2026). on: false = extra lines the Groups pages
+// also have, off here because his chart does not show them
+const w8 = (tf, on) => ({ tf, n: 8, s: 47, up: '#ffffff', dn: '#9c27b0', on }), w21 = (tf, on) => ({ tf, n: 21, s: 47, up: '#2962ff', dn: '#ffeb3b', on });
 const CFG = {
-  ma: [8, 21, 47], maBase: 601, maTf: 5,
+  ma: [8, 21, 47], maBase: 601, maTf: 5, maW: 4, maCol: { up: '#4caf50', rev: '#ffeb3b', dn: '#ff5252', flat: '#787b86' },
   avgLen: 50, avgMax: [1440, 240, 120, 60], avgMid: [30, 15, 11, 9], avgEnt: [7, 5, 4],
   stack: { bull: '#089981', bear: '#f23645', shallow: '#ffeb3b', deep: '#ff9800', flat: '#787b86' },
   opens: [{ name: 'Globex open', color: '#ffeb3b', dash: false }, { name: 'Tokyo open', color: '#e91e63', dash: true, utc: 0 }, { name: 'Shanghai open', color: '#00bcd4', dash: true, utc: 1 }],
-  range: { up: '#089981', dn: '#f23645', f: 12, s: 26, warm: 60, steps: 60 },
-  macd: [{ tf: 1, up: '#089981', dn: '#f23645' }, { tf: 3, up: '#ffffff', dn: '#ab47bc' }, { tf: 5, up: '#2962ff', dn: '#ffeb3b' }],
-  waveA: [7, 9, 5].flatMap(tf => [{ tf, n: 8, up: '#ffffff', dn: '#9c27b0' }, { tf, n: 21, up: '#2962ff', dn: '#ffeb3b' }]),
-  waveB: [{ tf: 3, n: 8, up: '#b8b8b8', dn: '#9c27b0' }, { tf: 3, n: 21, up: '#2962ff', dn: '#ffeb3b' }],
-  waveSlow: 47,
-  tt: { qty: 8, maxDay: 3, capUp: 350, capDn: 990, flat: 1295 },   // flat: minutes from the 18:00 New York open to 15:35
+  prior: { color: '#ffffff' },
+  range: { gc: 15, dx: 6, up: '#089981', dn: '#f23645', f: 12, s: 26, w: 3, warm: 60, steps: 60 },
+  macdF: 12, macdS: 26, macdW: 4,
+  macd: [{ tf: 1, up: '#089981', dn: '#f23645', on: true }, { tf: 3, up: '#ffffff', dn: '#ab47bc', on: true }, { tf: 5, up: '#2962ff', dn: '#ffeb3b', on: true },
+    { tf: 2, up: '#4caf50', dn: '#673ab7', on: false }, { tf: 7, up: '#a3e635', dn: '#c084fc', on: false }, { tf: 9, up: '#00bcd4', dn: '#f57f17', on: false }, { tf: 15, up: '#c6ff00', dn: '#ff4081', on: false }, { tf: 30, up: '#90caf9', dn: '#ffab91', on: false }],
+  waveW: 4,
+  waveA: [w8(7, true), w21(7, true), w8(9, true), w21(9, true), w8(5, true), w21(5, true), w8(11, false), w21(11, false), w8(15, false), w21(15, false)],
+  waveB: [{ ...w8(3, true), up: '#b8b8b8' }, w21(3, true), { ...w8(4, false), up: '#b8b8b8' }, w21(4, false)],
+  pct: { w: 3, gc: { up: '#ffffff', dn: '#ab47bc' }, dx: { up: '#2962ff', dn: '#ffeb3b' } },
+  force: { w: 3, tfs: [1, 5, 7, 9], gc: { up: '#ffffff', dn: '#ab47bc' }, dx: { up: '#2962ff', dn: '#ffeb3b' } },
+  bars: { gc: { Range: 15, Renko: 15, Tick: 500 }, dx: { Range: 6, Renko: 6 } },
+  tt: { qty: 8, tgt: 200, stop: 985, fee: 2.2, maxDay: 3, capUp: 350, capDn: 990, dxTp: 0.012, dxSl: 0.055, flat: 1295 },   // flat: minutes from the 18:00 New York open to 15:35
 };
 function ema(x, n) { const a = 2 / (n + 1), o = new Float64Array(x.length); let s = NaN;
   for (let i = 0; i < x.length; i++) { const v = x[i]; if (v === v) s = s === s ? a * v + (1 - a) * s : v; o[i] = s; } return o; }
@@ -58,9 +67,9 @@ function compute(m, pre, days, mk, nClosed, cme) {
   const R = { N, t, day, min };
 
   // ---- Magic MA: 5m EMA 8 / 21 / 47, coloured by their own slope and the 8 against the 601 --------------------------------------
-  const ma = CFG.ma.map(n => step(CFG.maTf, n)), base = step(CFG.maTf, CFG.maBase).v;
+  const KM = CFG.maCol, ma = CFG.ma.map(n => step(CFG.maTf, n)), base = step(CFG.maTf, CFG.maBase).v;
   R.ma = ma.map(x => ({ v: x.v, col: i => { const u = ma[0].v[i] > base[i], w = ma[0].v[i] < base[i], s = x.d[i];
-    return u ? (s > 0 ? GREEN : s < 0 ? YELLOW : GRAY) : w ? (s < 0 ? RED : s > 0 ? YELLOW : GRAY) : GRAY; } }));
+    return u ? (s > 0 ? KM.up : s < 0 ? KM.rev : KM.flat) : w ? (s < 0 ? KM.dn : s > 0 ? KM.rev : KM.flat) : KM.flat; } }));
   const avg = tfs => { const xs = tfs.map(tf => step(tf, CFG.avgLen).v), v = new Float64Array(N); for (let i = 0; i < N; i++) { let s = 0; for (const x of xs) s += x[i]; v[i] = s / xs.length; } return v; };
   const aX = avg(CFG.avgMax), aM = avg(CFG.avgMid), aN = avg(CFG.avgEnt), K = CFG.stack;
   R.mid = { v: aM, col: i => aM[i] > aX[i] ? (aN[i] > aM[i] ? K.bull : aN[i] > aX[i] ? K.shallow : K.deep) : aM[i] < aX[i] ? (aN[i] < aM[i] ? K.bear : aN[i] < aX[i] ? K.shallow : K.deep) : K.flat };
@@ -73,11 +82,17 @@ function compute(m, pre, days, mk, nClosed, cme) {
     } }
 
   // ---- MACD 12/26 on 1m, 3m, 5m; the waves, in ticks ---------------------------------------------------------------------------
-  const macd = tf => minus(live(tf, 12), live(tf, 26));
-  R.macd = CFG.macd.map(x => ({ v: macd(x.tf), up: x.up, dn: x.dn }));
-  const wave = (tf, n) => minus(live(tf, n), live(tf, CFG.waveSlow));
-  const inTicks = x => { const v = wave(x.tf, x.n); for (let i = 0; i < N; i++) v[i] /= mk.tick; return { v, up: x.up, dn: x.dn }; };
+  const F = CFG.macdF, Z = CFG.macdS, macd = tf => minus(live(tf, 12), live(tf, 26));   // (macd, wave: the trade rule's own, always his)
+  R.macd = CFG.macd.map(x => ({ v: minus(live(x.tf, F), live(x.tf, Z)), up: x.up, dn: x.dn }));
+  const wave = (tf, n) => minus(live(tf, n), live(tf, 47));
+  const inTicks = x => { const v = minus(live(x.tf, x.n), live(x.tf, x.s)); for (let i = 0; i < N; i++) v[i] /= mk.tick; return { v, up: x.up, dn: x.dn }; };
   R.waveA = CFG.waveA.map(inTicks); R.waveB = CFG.waveB.map(inTicks);
+
+  // ---- from the Groups pages: the prior session's close (the last minute before 17:00 New York), the % change from it, and the Force:
+  // the MACD 12/26 sides on its timeframes, -100 all below 0 .. +100 all above ------------------------------------------------------
+  R.prior = new Float64Array(N).fill(NaN); R.pct = new Float64Array(N).fill(NaN); R.force = new Float64Array(N).fill(NaN);
+  { let last = NaN, pc = NaN; for (let i = 0; i < N; i++) { if (i && day[i] !== day[i - 1]) pc = last; if (min[i] < 1380) last = c[i]; R.prior[i] = pc; R.pct[i] = (c[i] / pc - 1) * 100; } }
+  { const xs = CFG.force.tfs.map(macd); for (let i = 0; i < N; i++) { let q = 0, bad = false; for (const x of xs) { if (x[i] !== x[i]) bad = true; q += x[i] > 0 ? 1 : x[i] < 0 ? -1 : 0; } if (!bad) R.force[i] = q / xs.length * 100; } }
 
   // ---- Trend Trades: the range MACD, built from closed minutes only ------------------------------------------------------------
   const rm = new Float64Array(N).fill(NaN), rsz = mk.range * mk.tick, G = CFG.range;
@@ -140,8 +155,9 @@ function compute(m, pre, days, mk, nClosed, cme) {
     const put = (s, tf, n, ch) => { const y = prev(tf, n); s.v[L] = at(tf, n, x); if (ch) s.d[L] = s.v[L] > y ? 1 : s.v[L] < y ? -1 : 0; };
     ma.forEach((s, j) => put(s, CFG.maTf, CFG.ma[j], true)); base[L] = at(CFG.maTf, CFG.maBase, x);
     for (const [v, tfs] of [[aX, CFG.avgMax], [aM, CFG.avgMid], [aN, CFG.avgEnt]]) v[L] = tfs.reduce((s, tf) => s + at(tf, CFG.avgLen, x), 0) / tfs.length;
-    R.macd.forEach((q, j) => { const tf = CFG.macd[j].tf; q.v[L] = at(tf, 12, x) - at(tf, 26, x); });
-    for (const [a, w] of [[R.waveA, CFG.waveA], [R.waveB, CFG.waveB]]) a.forEach((q, j) => { q.v[L] = (at(w[j].tf, w[j].n, x) - at(w[j].tf, CFG.waveSlow, x)) / mk.tick; });
+    R.macd.forEach((q, j) => { const tf = CFG.macd[j].tf; q.v[L] = at(tf, F, x) - at(tf, Z, x); });
+    R.pct[L] = (x / R.prior[L] - 1) * 100; R.force[L] = CFG.force.tfs.reduce((q, tf) => { const y = at(tf, 12, x) - at(tf, 26, x); return q + (y > 0 ? 1 : y < 0 ? -1 : 0); }, 0) / CFG.force.tfs.length * 100;
+    for (const [a, w] of [[R.waveA, CFG.waveA], [R.waveB, CFG.waveB]]) a.forEach((q, j) => { q.v[L] = (at(w[j].tf, w[j].n, x) - at(w[j].tf, w[j].s, x)) / mk.tick; });
   };
   return R;
 }

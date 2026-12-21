@@ -22,8 +22,8 @@
 <script src="live.js?v=9"></script>
 <script src="draw.js?v=14"></script>
 <script src="install.js?v=2"></script>
-<script src="gcdxy-calc.js?v=1"></script>
-<script src="gcdxy.js?v=2"></script>
+<script src="gcdxy-calc.js?v=2"></script>
+<script src="gcdxy.js?v=3"></script>
 <script src="labels.js?v=3" defer></script>
 <script src="clock.js?v=1" defer></script>
 <script src="rec.js?v=7" defer></script>
@@ -57,24 +57,25 @@
   .chead { flex: none; display: flex; align-items: baseline; gap: 10px; height: 32px; padding: 4px 100px 0 10px; white-space: nowrap; overflow: hidden; background: var(--surface); border-bottom: 1px solid var(--line); }
   .chead h2 { margin: 0; font-size: 15px; font-weight: 700; } .full { color: var(--muted); font-size: 12px; } .px { font-size: 13px; } .px b { font-size: 16px; }
   .note { color: var(--warn); font-size: 12px; }
-  /* the panes keep his TradingView proportions (388 : 105 : 80 : 105 : 87, the last one with the time axis) */
+  /* the panes' heights: his TradingView proportions (gcdxy.js) */
   .stack { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
   .pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; border-top: 1px solid rgb(126, 87, 194); flex: 105 1 0; }
-  .pane.main { flex-grow: 388; border-top: 0; } .pane.pm { flex-grow: 80; } .pane.pb { flex-grow: 110; }
+  .pane.first { border-top: 0; }
   .tag { position: absolute; left: 8px; top: 3px; z-index: 5; pointer-events: none; font: 11px/1.4 var(--font-num); color: var(--muted); white-space: nowrap; text-shadow: 0 0 3px #0f0f0f, 0 0 3px #0f0f0f; }
   .tag b { font-weight: 600; }
   .tag .nm { padding: 1px 7px; border-radius: 5px; background: rgba(40, 50, 64, .92); color: var(--text); font: 700 11.5px/1.4 var(--font-ui); text-shadow: none; }
   .tag .mo { margin: 0 10px 0 7px; font-family: var(--font-ui); }
-  .pane.off { flex: 0 0 0; border: 0; } .pane.off .tag { display: none !important; }   /* (kept at its width: only its height goes) */
-  .pane.mini { flex: 0 0 25px; background: var(--surface); } .pane.mini > .tv-lightweight-charts { visibility: hidden; }
+  .pane.off { flex: 0 0 0 !important; border: 0; } .pane.off .tag { display: none !important; }   /* (kept at its width: only its height goes) */
+  .pane.mini { flex: 0 0 25px !important; background: var(--surface); } .pane.mini > .tv-lightweight-charts { visibility: hidden; }
   body.no-pane-labels .pane.mini .tag.mix { display: block !important; }
   .tag button { pointer-events: auto; cursor: pointer; border: 0; background: transparent; }
-  .tag .mb { width: 18px; height: 18px; margin-right: 5px; padding: 0; border: 1px solid var(--line-strong); border-radius: 5px; background: rgba(14, 19, 26, .92); color: var(--text); font: 700 13px/1 var(--font-num); }
+  .tag .pb { display: inline-flex; gap: 2px; margin-right: 5px; } .tag .mb + .mb { opacity: .4; } .pane:hover .tag .mb + .mb, .tag .mb:focus-visible { opacity: 1; } .tag .t-v { margin-left: 5px; padding: 1px 4px; border-radius: 4px; background: rgba(15, 15, 15, .94); }
+  .tag .mb { width: 18px; height: 18px; padding: 0; border: 1px solid var(--line-strong); border-radius: 5px; background: rgba(14, 19, 26, .92); color: var(--text); font: 700 13px/1 var(--font-num); } .tag .mb + .mb { font-size: 8px; }
   .tag .mb:hover { border-color: var(--accent); }
   .tag .tg { padding: 0 2px; border-radius: 4px; color: var(--muted); font: inherit; } .tag .tg:hover { background: rgba(91, 140, 255, .25); color: var(--text); }
   .tag .tg.no { color: var(--faint); text-decoration: line-through; }
-  #indBtn { padding: 5px 11px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--bg); color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-  #indBtn:hover, #indBtn[aria-expanded="true"] { border-color: var(--accent); }
+  #indBtn, #setBtn { padding: 5px 11px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--bg); color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  #indBtn:hover, #setBtn:hover, #indBtn[aria-expanded="true"] { border-color: var(--accent); }
   #indMenu { position: fixed; z-index: 70; width: 330px; max-width: calc(100vw - 16px); max-height: calc(100vh - 70px); overflow: auto; padding: 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); box-shadow: 0 12px 40px rgba(0, 0, 0, .6); }
   #indMenu[hidden] { display: none; }
   #indMenu .ig { padding-bottom: 9px; margin-bottom: 9px; border-bottom: 1px solid var(--line); }
@@ -83,7 +84,19 @@
   #indMenu label { display: flex; align-items: center; gap: 7px; min-height: 24px; cursor: pointer; } #indMenu input { accent-color: var(--accent); }
   #indMenu button { padding: 3px 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--bg); color: var(--muted); font-size: 12px; cursor: pointer; }
   #indMenu button:hover { color: var(--text); border-color: var(--accent); } #indMenu button:disabled { opacity: .4; cursor: default; }
-  @media (max-width: 800px) { .board { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr 1fr; } .split, .full, .tag .t-v, .tag .mo { display: none; } }
+  .gseg { display: inline-flex; align-self: center; border: 1px solid var(--line-strong); border-radius: 6px; overflow: hidden; }
+  .gseg button { padding: 2px 9px; border: 0; background: transparent; color: var(--muted); font: 600 12px var(--font-ui); cursor: pointer; } .gseg button + button { border-left: 1px solid var(--line-strong); }
+  .gseg button:hover { color: var(--text); } .gseg button[aria-pressed="true"] { background: #1d2a3a; color: var(--text); } .gseg button:disabled { opacity: .35; cursor: not-allowed; }
+  .bsz { display: inline-flex; align-items: center; gap: 4px; align-self: center; } .bsz[hidden] { display: none; } .bsz small { color: var(--muted); font-size: 11px; }
+  .bsz input { width: 58px; padding: 1px 4px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--bg); color: var(--text); font: 12px var(--font-num); }
+  #setPop { position: fixed; z-index: 75; left: 50%; top: 52px; transform: translateX(-50%); width: min(980px, 95vw); max-height: calc(100vh - 70px); display: flex; flex-direction: column; padding: 14px 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); box-shadow: 0 18px 50px rgba(0, 0, 0, .6); }
+  #setPop[hidden] { display: none; } #setPop h3 { margin: 0; font-size: 15px; } #setPop p { margin: 4px 0 10px; color: var(--muted); font-size: 12px; } #setBody { overflow: auto; min-height: 0; }
+  #setPop details { padding: 7px 0; border-top: 1px solid var(--line); } #setPop summary { cursor: pointer; font-weight: 600; }
+  #setPop .sr { display: flex; flex-wrap: wrap; gap: 7px 16px; padding: 6px 0 4px 14px; } #setPop .sf { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+  #setPop .sf input { padding: 2px 5px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--bg); color: var(--text); font: 12px var(--font-num); } #setPop .sf input[type=number] { width: 70px; } #setPop .sf input[type=color] { width: 32px; height: 22px; padding: 0; }
+  #setPop .act { display: flex; align-items: center; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); } #setMsg { flex: 1; color: var(--warn); font-size: 12px; }
+  #setPop .act button { padding: 5px 14px; border: 1px solid var(--line-strong); border-radius: 8px; background: transparent; cursor: pointer; } #setPop .act button:hover { border-color: var(--accent); } #setGo { background: var(--accent) !important; color: #fff; font-weight: 600; }
+  @media (max-width: 800px) { .board { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr 1fr; } .split, .full, .chead .gseg, .chead .bsz, .tag .t-v { display: none; } }
   #loading { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: var(--bg); color: var(--muted); }
   #loading[hidden] { display: none; } #loading img { width: 56px; height: 56px; }
 </style>
@@ -93,31 +106,42 @@
   <a class="brand" href="replay.html" title="Indra Quant Signal Board"><img class="iq-lock" src="brand/iq_lockup.svg" alt="Indra Quant" height="24"></a>
   <nav class="tabs" aria-label="Pages"><a href="replay.html">Nasdaq</a><a href="india-replay.html">India</a><a href="commodities.html">Commodities</a><a href="perps.html" title="Stock and crypto perps">Perps</a><a href="weekend-gap.html" title="The weekend gap: US markets beside Hyperliquid, and the gold strategy">Weekend Gap</a><a href="compare.html" title="One chart or two, any market of the board">Compare</a><a href="paper.html">Paper</a><a href="rdx.html" title="Your NQ RDX Confluence setup: any two charts, every indicator">RDX</a><a aria-current="page" href="gcdxy.html" title="GC:DXY: 1-minute gold beside the dollar index, your TradingView indicators on both">GC:DXY</a><a href="stars.html" title="Star Journal: every RDX star recorded, by order, window and week">Stars</a><a href="nextday.html" title="Next Day Plan: the next CME session's open and whole-day approach">Next Day</a><a href="dayguide.html" title="Day Guide: the day as it unfolds, every 15 minutes">Day Guide</a><a href="liveplan.html" title="Live Plan: trade or not, the bracket, the size - now">Live Plan</a><!-- What If link hidden (owner 17/11/2026: "remove the what if section from the website for now"; the page and its nightly stay) --></nav>
   <button type="button" id="indBtn" aria-expanded="false" aria-controls="indMenu">Indicators</button>
+  <button type="button" id="setBtn">Settings</button>
 </header>
 <div id="indMenu" role="group" aria-label="Indicators" hidden></div>
 <main class="board" id="board">
   <section class="col" id="gc">
-    <div class="chead"><h2>MGC</h2><span class="full">Micro gold · 1m</span><span class="px num" id="gc-px"></span><span class="note" id="gc-note"></span></div>
+    <div class="chead"><h2>MGC</h2><span class="full">Micro gold</span><span class="gseg" id="gc-bt" role="group" aria-label="Candles" title="The price pane's candles; the indicator panes stay on 1-minute time"></span><span class="bsz" id="gc-bs" hidden><input type="number" id="gc-bsv" min="0.1" step="any" aria-label="Candle size"><small id="gc-bsu"></small></span><span class="px num" id="gc-px"></span><span class="note" id="gc-note"></span></div>
     <div class="stack">
       <div class="pane main" id="gc-main"><div class="tag mix" id="gc-main-t"></div></div>
       <div class="pane pr" id="gc-pr"><div class="tag mix" id="gc-pr-t"></div></div>
       <div class="pane pm" id="gc-pm"><div class="tag mix" id="gc-pm-t"></div></div>
       <div class="pane pa" id="gc-pa"><div class="tag mix" id="gc-pa-t"></div></div>
       <div class="pane pb" id="gc-pb"><div class="tag mix" id="gc-pb-t"></div></div>
+      <div class="pane pc" id="gc-pc"><div class="tag mix" id="gc-pc-t"></div></div>
+      <div class="pane pf" id="gc-pf"><div class="tag mix" id="gc-pf-t"></div></div>
     </div>
   </section>
   <div class="split" id="split" title="Drag to resize, double-click for 50 / 50"></div>
   <section class="col" id="dx">
-    <div class="chead"><h2>DXY</h2><span class="full">US dollar index · 1m</span><span class="px num" id="dx-px"></span><span class="note" id="dx-note"></span></div>
+    <div class="chead"><h2>DXY</h2><span class="full">US dollar index</span><span class="gseg" id="dx-bt" role="group" aria-label="Candles" title="The price pane's candles; the indicator panes stay on 1-minute time"></span><span class="bsz" id="dx-bs" hidden><input type="number" id="dx-bsv" min="0.1" step="any" aria-label="Candle size"><small id="dx-bsu"></small></span><span class="px num" id="dx-px"></span><span class="note" id="dx-note"></span></div>
     <div class="stack">
       <div class="pane main" id="dx-main"><div class="tag mix" id="dx-main-t"></div></div>
       <div class="pane pr" id="dx-pr"><div class="tag mix" id="dx-pr-t"></div></div>
       <div class="pane pm" id="dx-pm"><div class="tag mix" id="dx-pm-t"></div></div>
       <div class="pane pa" id="dx-pa"><div class="tag mix" id="dx-pa-t"></div></div>
       <div class="pane pb" id="dx-pb"><div class="tag mix" id="dx-pb-t"></div></div>
+      <div class="pane pc" id="dx-pc"><div class="tag mix" id="dx-pc-t"></div></div>
+      <div class="pane pf" id="dx-pf"><div class="tag mix" id="dx-pf-t"></div></div>
     </div>
   </section>
 </main>
+<div id="setPop" role="dialog" aria-labelledby="setTitle" hidden>
+  <h3 id="setTitle">Settings, both charts</h3>
+  <p>Kept in this browser. "Your chart" puts back your TradingView settings of 21 Dec 2026. The v4 trades keep their own trend rule: here you can change their range, size, target, stop and caps.</p>
+  <div id="setBody"></div>
+  <div class="act"><span id="setMsg" role="alert"></span><button type="button" id="setReset">Your chart</button><button type="button" id="setCancel">Cancel</button><button type="button" id="setGo">Apply</button></div>
+</div>
 <div id="loading"><img src="brand/iq_emblem.svg" alt=""><div id="loading-text">Loading…</div><a href="https://www.tradingview.com/" target="_blank" rel="noopener" style="margin-top:18px;font-size:11px;color:var(--muted);text-decoration:none">Charts: TradingView Lightweight Charts™</a></div>
 </body>
 </html>
