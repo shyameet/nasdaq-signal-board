@@ -1,0 +1,292 @@
+{
+ "asof": "2026-12-21",
+ "created": "2026-12-21T22:18:05Z",
+ "window_nights": 10,
+ "rule": "enter: top 8 on 2 reviews running; leave: below 15 or not liquid; at most 2 swaps a review; 10 names, equal weight; score = 10-night sync with MNQ",
+ "members": [
+  {
+   "tk": "ARM",
+   "coin": "xyz:ARM",
+   "sync": 0.87,
+   "rank": 2
+  },
+  {
+   "tk": "MRVL",
+   "coin": "xyz:MRVL",
+   "sync": 0.852,
+   "rank": 7
+  },
+  {
+   "tk": "AMD",
+   "coin": "xyz:AMD",
+   "sync": 0.865,
+   "rank": 4
+  },
+  {
+   "tk": "NBIS",
+   "coin": "xyz:NBIS",
+   "sync": 0.848,
+   "rank": 10
+  },
+  {
+   "tk": "INTC",
+   "coin": "xyz:INTC",
+   "sync": 0.869,
+   "rank": 3
+  },
+  {
+   "tk": "BE",
+   "coin": "xyz:BE",
+   "sync": 0.852,
+   "rank": 8
+  },
+  {
+   "tk": "LITE",
+   "coin": "xyz:LITE",
+   "sync": 0.837,
+   "rank": 15
+  },
+  {
+   "tk": "IREN",
+   "coin": "xyz:IREN",
+   "sync": 0.862,
+   "rank": 5
+  },
+  {
+   "tk": "DELL",
+   "coin": "xyz:DELL",
+   "sync": 0.872,
+   "rank": 1
+  },
+  {
+   "tk": "PLTR",
+   "coin": "xyz:PLTR",
+   "sync": 0.845,
+   "rank": 11
+  }
+ ],
+ "weights": {
+  "ARM": 0.0039,
+  "MRVL": 0.00704,
+  "AMD": 0.03838,
+  "NBIS": 0.00116,
+  "INTC": 0.01416,
+  "BE": 0.0,
+  "LITE": 0.00284,
+  "IREN": 0.0,
+  "DELL": 0.0,
+  "PLTR": 0.02155
+ },
+ "challengers": [
+  {
+   "tk": "NVDA",
+   "coin": "xyz:NVDA",
+   "sync": 0.855,
+   "rank": 6,
+   "streak": 2
+  },
+  {
+   "tk": "WDC",
+   "coin": "xyz:WDC",
+   "sync": 0.851,
+   "rank": 9,
+   "streak": 0
+  },
+  {
+   "tk": "ORCL",
+   "coin": "xyz:ORCL",
+   "sync": 0.845,
+   "rank": 12,
+   "streak": 0
+  },
+  {
+   "tk": "AAOI",
+   "coin": "xyz:AAOI",
+   "sync": 0.843,
+   "rank": 13,
+   "streak": 0
+  },
+  {
+   "tk": "CRWV",
+   "coin": "xyz:CRWV",
+   "sync": 0.843,
+   "rank": 14,
+   "streak": 0
+  }
+ ],
+ "log": [
+  {
+   "night": "2026-11-05",
+   "out": [
+    "AAOI"
+   ],
+   "inn": [
+    "NBIS"
+   ],
+   "applies_from": "2026-11-06"
+  },
+  {
+   "night": "2026-11-10",
+   "out": [
+    "NVDA"
+   ],
+   "inn": [
+    "DELL"
+   ],
+   "applies_from": "2026-11-11"
+  },
+  {
+   "night": "2026-11-12",
+   "out": [
+    "AMD"
+   ],
+   "inn": [
+    "WDC"
+   ],
+   "applies_from": "2026-11-13"
+  },
+  {
+   "night": "2026-11-23",
+   "out": [
+    "AVGO"
+   ],
+   "inn": [
+    "LITE"
+   ],
+   "applies_from": "2026-11-24"
+  },
+  {
+   "night": "2026-11-25",
+   "out": [
+    "NBIS"
+   ],
+   "inn": [
+    "ORCL"
+   ],
+   "applies_from": "2026-11-26"
+  },
+  {
+   "night": "2026-11-27",
+   "out": [
+    "DELL"
+   ],
+   "inn": [
+    "AVGO"
+   ],
+   "applies_from": "2026-11-30"
+  },
+  {
+   "night": "2026-11-30",
+   "out": [
+    "SNDK",
+    "WDC"
+   ],
+   "inn": [
+    "RKLB",
+    "AMD"
+   ],
+   "applies_from": "2026-12-01"
+  },
+  {
+   "night": "2026-12-03",
+   "out": [
+    "MU"
+   ],
+   "inn": [
+    "CRWV"
+   ],
+   "applies_from": "2026-12-04"
+  },
+  {
+   "night": "2026-12-09",
+   "out": [
+    "AVGO"
+   ],
+   "inn": [
+    "NBIS"
+   ],
+   "applies_from": "2026-12-10"
+  },
+  {
+   "night": "2026-12-15",
+   "out": [
+    "CRWV"
+   ],
+   "inn": [
+    "DELL"
+   ],
+   "applies_from": "2026-12-16"
+  },
+  {
+   "night": "2026-12-16",
+   "out": [
+    "ORCL"
+   ],
+   "inn": [
+    "PLTR"
+   ],
+   "applies_from": "2026-12-17"
+  },
+  {
+   "night": "2026-12-18",
+   "out": [
+    "RKLB"
+   ],
+   "inn": [
+    "IREN"
+   ],
+   "applies_from": "2026-12-21"
+  }
+ ],
+ "universe": 41,
+ "not_liquid": [
+  "AMAT",
+  "QCOM",
+  "ASML",
+  "CRWD"
+ ],
+ "note": "Written by review_daily.py (rdx-quant-lab Backtest/mnq_pull/signalboard). Applies from the next 18:00 ET open.",
+ "scores": {
+  "NVDA": 0.8552,
+  "AAPL": 0.6112,
+  "GOOGL": 0.8261,
+  "MSFT": 0.7774,
+  "META": 0.7811,
+  "AMZN": 0.8011,
+  "MU": 0.803,
+  "AMD": 0.8652,
+  "TSM": 0.8044,
+  "INTC": 0.8694,
+  "SPCX": 0.7774,
+  "TSLA": 0.7817,
+  "AVGO": 0.8114,
+  "MRVL": 0.8522,
+  "ARM": 0.8695,
+  "AMAT": 0.8142,
+  "QCOM": 0.8227,
+  "ASML": 0.776,
+  "WDC": 0.8506,
+  "LITE": 0.8367,
+  "PLTR": 0.845,
+  "CRWD": 0.764,
+  "NBIS": 0.8476,
+  "CRWV": 0.8427,
+  "RKLB": 0.8304,
+  "ORCL": 0.8448,
+  "SNDK": 0.83,
+  "DELL": 0.8719,
+  "IREN": 0.8623,
+  "BE": 0.8517,
+  "AAOI": 0.8433,
+  "NET": 0.7142,
+  "SKHX": 0.7465,
+  "SMSN": 0.7566,
+  "KIOXIA": 0.7375,
+  "CXMT": 0.6555,
+  "ANT": 0.7025,
+  "ZHIPU": 0.6691,
+  "MINIMAX": 0.6049,
+  "ANTH": 0.704,
+  "OAI": 0.5211
+ }
+}
