@@ -45,7 +45,7 @@ const MK = (() => {
 // switched-off line is only hidden: the trades still use it ----
 const wn = x => `${x.tf}m ${x.n}-${x.s}`, tfs = a => [...new Set(a.filter(x => x.on).map(x => x.tf + 'm'))].join(' ');
 const MENU = [
-  { id: 'main', name: 'Price', h: 388, items: [...K.ma.map((n, j) => ['e' + j, 'EMA ' + n]), ['mid', 'Mid line'], ...K.opens.map((q, j) => ['o' + j, q.name]), ['pc0', 'Prior close'], ['s1', 'Short 1: DXY + MGC'], ['s2', 'Short 2: no Globex'], ['s3', 'Short 3: MGC only'], ['s4', 'Short 4: MGC, no Globex'], ['l1', 'Long 1', false], ['l2', 'Long 2', false], ['l3', 'Long 3', false], ['l4', 'Long 4', false], ['tr', 'Trades'], ['ds', 'Day separators']] },
+  { id: 'main', name: 'Price', h: 388, items: [...K.ma.map((n, j) => ['e' + j, 'EMA ' + n]), ['mid', 'Mid line'], ...K.opens.map((q, j) => ['o' + j, q.name]), ['pc0', 'Prior close'], ['s1', 'Short 1: DXY + MGC'], ['s2', 'Short 2: no Globex'], ['s3', 'Short 3: MGC only'], ['s4', 'Short 4: MGC, no Globex'], ['g1', 'Long 1: DXY + MGC'], ['g2', 'Long 2: no Globex'], ['g3', 'Long 3: MGC only'], ['g4', 'Long 4: MGC, no Globex'], ['tr', 'Trades'], ['ds', 'Day separators']] },
   { id: 'pr', name: 'Range MACD', h: 105, items: [] },
   { id: 'pm', name: 'MACD', h: 80, items: K.macd.map((x, j) => ['m' + j, x.tf + 'm', x.on]) },
   { id: 'pa', name: 'Waves ' + tfs(K.waveA), h: 105, items: K.waveA.map((x, j) => ['a' + j, wn(x), x.on]) },
@@ -276,18 +276,24 @@ class View {
   }
   marks() {   // the trades to draw: { t, name, bg: the label's colour }. The GC:DXY signals (gold only), variant 1 violet, variant 2 (no Globex) blue, variant 3
     // (gold alone, no dollar index) yellow, variant 4 (gold alone, no Globex) white, one tag when some enter the same minute; his v4 trades as on TradingView
-    const out = new Map(); for (const [v, bg] of [[1, '#ea80fc'], [2, '#82b1ff'], [3, '#ffe57f'], [4, '#e6e6e6']]) for (const t of this.sig ? this.sig[v] : []) if (ON[(t.side < 0 ? 's' : 'l') + v]) { const q = out.get(t.i0); if (q) q.nums.push(v); else out.set(t.i0, { t, nums: [v], bg }); }
+    const out = new Map(); for (const [v, bg] of [[1, '#ea80fc'], [2, '#82b1ff'], [3, '#ffe57f'], [4, '#e6e6e6']]) for (const t of this.sig ? this.sig[v] : []) if (ON[(t.side < 0 ? 's' : 'g') + v]) { const q = out.get(t.i0); if (q) q.nums.push(v); else out.set(t.i0, { t, nums: [v], bg }); }
     for (const q of out.values()) q.name = (q.nums[0] >= 3 ? 'MGC ' : 'GC:DXY ') + q.nums.join('+');
     return [...(ON.tr ? this.R.trades.filter(t => !out.has(t.i0)).map(t => ({ t, name: 'GLOBEX v4', bg: t.side > 0 ? '#26c6da' : '#ff7043' })) : []), ...out.values()];
   }
-  checks() {   // the row above each chart: which parts of the GC:DXY setups hold, at the cursor or the last closed minute
+  checks() {   // the row above each chart: each part of the GC:DXY setups, bullish, bearish or neither, at the cursor or the last closed minute;
+    // above gold also the four short and four long variants: how many of their conditions hold, a click switches one on or off
     const g = V.gc, x = V.dx, el = $(`${this.k}-chk`); if (!g.R || !x.R) return; const T = hover === null ? g.S.m.t[g.R.nc - 1] : GRID.t[hover];
     const last = v => { const t = v.S.m.t; let lo = 0, hi = v.R.nc - 1, r = -1; while (lo <= hi) { const q = (lo + hi) >> 1; if (t[q] <= T) { r = q; lo = q + 1; } else hi = q - 1; } return r >= 0 && T - t[r] <= 5 * MIN ? r : -1; };
-    const gi = last(g), xi = last(x), P2 = ['stack', 'waves', 'macd'], P1 = ['globex', ...P2], n = (P, d) => P.filter(p => gi >= 0 && g.R.chk[p][gi] === d).length + P.filter(p => xi >= 0 && x.R.chk[p][xi] === -d).length;
-    const side = (ON.l1 || ON.l2 || ON.l3 || ON.l4) && n(P1, 1) > n(P1, -1) ? 1 : -1, me = this.k === 'gc', i = me ? gi : xi, want = me ? side : -side, word = side < 0 ? 'SHORT' : 'LONG';
-    const chip = (p, name) => { const y = i >= 0 && this.R.chk[p][i] === want; return `<span class="ck${y ? ' y' : ''}">${y ? '✓' : '✗'} ${name}</span>`; };
-    const state = v => { const P = v % 2 ? P1 : P2, k = v > 2 ? P.filter(p => gi >= 0 && g.R.chk[p][gi] === side).length : n(P, side), all = P.length * (v > 2 ? 1 : 2), open = g.sig && g.sig[v].find(t => t.side === side && t.i0 <= gi && (t.i1 === null || t.i1 > gi)); const key = (side < 0 ? 's' : 'l') + v; return `<button type="button" class="st v${v}${ON[key] ? '' : ' no'}${ON[key] && k === all ? ' go' + v : ''}" data-k="${key}" aria-pressed="${ON[key]}" title="${ON[key] ? 'Click to switch off' : 'Click to switch on'}. Variant ${v}${v < 3 ? ', dollar index + gold' : ', gold alone'}${v % 2 ? '' : ', without the Globex open'}: enters when gold's range MACD crosses ${side < 0 ? 'below' : 'above'} 0 while every condition holds">${v}: ${!ON[key] ? 'off' : open ? 'open from ' + open.en.toFixed(1) : k === all ? 'ON' : `${k} of ${all}`}</button>`; };
-    const h = `<b>${this.mk.sym} ${want > 0 ? 'bullish' : 'bearish'}</b>${chip('globex', 'Globex')}${chip('stack', 'EMA stack')}${chip('waves', 'Waves')}${chip('macd', 'MACD 1/3/5')}` + (me ? `<span class="sts">${word} ${state(1)}${state(2)}${state(3)}${state(4)}</span>` : i < 0 ? '<span class="sts">no DXY prices at this minute</span>' : '');
+    const gi = last(g), xi = last(x), i = this.k === 'gc' ? gi : xi, at = (v, j, p) => j < 0 ? 0 : v.R.chk[p][j];
+    const chip = (p, name) => { const y = at(this, i, p); return `<span class="ck${y > 0 ? ' y' : y < 0 ? ' n' : ''}" title="${name}: ${y > 0 ? 'fully bullish' : y < 0 ? 'fully bearish' : 'mixed'}">${name} ${y > 0 ? '▲' : y < 0 ? '▼' : '–'}</span>`; };
+    const pill = (side, v) => {
+      const P = v % 2 ? ['globex', 'stack', 'waves', 'macd'] : ['stack', 'waves', 'macd'], word = side < 0 ? 'short' : 'long', key = (side < 0 ? 's' : 'g') + v, on = ON[key];
+      const k = P.filter(p => at(g, gi, p) === side).length + (v < 3 ? P.filter(p => at(x, xi, p) === -side).length : 0), all = P.length * (v < 3 ? 2 : 1), open = g.sig && g.sig[v].find(t => t.side === side && t.i0 <= gi && (t.i1 === null || t.i1 > gi));
+      const what = `Variant ${v} ${word}: ${v < 3 ? `dollar index fully ${side < 0 ? 'bullish' : 'bearish'}, gold fully ${side < 0 ? 'bearish' : 'bullish'}` : `gold alone, fully ${side < 0 ? 'bearish' : 'bullish'}`}, ${v % 2 ? 'with' : 'without'} the Globex open. ${k} of ${all} conditions hold${k === all ? `, enters when gold's range MACD crosses ${side < 0 ? 'below' : 'above'} 0` : ''}${open ? `. Open from ${open.en.toFixed(1)}` : ''}`;
+      return `<button type="button" class="st v${v}${on ? '' : ' no'}${on && k === all ? ' go' + v : ''}" data-k="${key}" aria-pressed="${on}" aria-label="${what}" title="${what}. Click to switch ${on ? 'off' : 'on'}.">${v} <small>${!on ? 'off' : open ? 'open' : k === all ? 'ON' : k + '/' + all}</small></button>`;
+    };
+    const row = side => [1, 2, 3, 4].map(v => pill(side, v)).join('');
+    const h = `<span class="cks">${chip('globex', 'Globex')}${chip('stack', 'EMAs')}${chip('waves', 'Waves')}${chip('macd', 'MACD')}</span>` + (this.k === 'gc' ? `<span class="sts"><b>SHORT</b>${row(-1)}<b>LONG</b>${row(1)}</span>` : i < 0 ? '<span class="sts">no DXY prices at this minute</span>' : '');
     if (el._h !== h) { el._h = h; el.innerHTML = h; }
   }
   span(t) { const m = this.S.m, a = GRID.at.get(m.t[t.i0]), b = GRID.at.get(m.t[t.i1 === null ? this.N - 1 : t.i1]); return a === undefined || b === undefined ? null : [a, b]; }
@@ -348,7 +354,7 @@ class View {
     const btn = (a, id, t, tip) => `<button type="button" class="mb" data-${a}="${id}" title="${tip}" aria-label="${tip}: ${PNAME[id]}">${t}</button>`;
     for (const P of MENU) {
       const id = P.id, by = Object.fromEntries(this.L.filter(l => l.id === id).map(l => [l.key, l]));
-      const items = P.items.filter(([k, , on]) => (ON[k] || on !== false) && (by[k] || k === 'tr' || this.k === 'gc' && /^[sl]\d$/.test(k))).map(([k, name]) => `<button type="button" class="tg${ON[k] ? '' : ' no'}" data-k="${k}" aria-pressed="${ON[k]}" title="${ON[k] ? 'Hide' : 'Show'} ${name}">${/^[sl]\d$/.test(k) ? name.split(':')[0] : name}${ON[k] && by[k] ? `<span class="t-v">${val(by[k])}</span>` : ''}</button>`).join('');
+      const items = P.items.filter(([k, , on]) => (ON[k] || on !== false) && (by[k] || k === 'tr')).map(([k, name]) => `<button type="button" class="tg${ON[k] ? '' : ' no'}" data-k="${k}" aria-pressed="${ON[k]}" title="${ON[k] ? 'Hide' : 'Show'} ${name}">${name}${ON[k] && by[k] ? `<span class="t-v">${val(by[k])}</span>` : ''}</button>`).join('');
       const more = id === 'main' ? `O ${p(m.o[i])} H ${p(m.h[i])} L ${p(m.l[i])} C ${p(m.c[i])}` : id === 'pr' ? `${mk.range} ticks ${val(by.pr)}` : '';
       set(id + '-t', `<span class="pb">${btn('min', id, MINI[id] ? '+' : '−', MINI[id] ? 'Open this pane' : 'Minimise this pane')}${btn('up', id, '▲', 'Move this pane up')}${btn('dn', id, '▼', 'Move this pane down')}</span><span class="nm">${P.name}</span><span class="tgs">${items}</span>${more ? `<span class="t-v vals">${more}</span>` : ''}`);
     }
