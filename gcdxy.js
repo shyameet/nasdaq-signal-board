@@ -28,6 +28,15 @@ const MK = {
   gc: { sym: 'MGC', dig: 1, mdig: 2, tick: 0.1, range: 15, tp: 2.8, sl: 12.3, dpp: 80, fee: 17.6, money: true },
   dx: { sym: 'DXY', dig: 3, mdig: 4, tick: 0.001, range: 6, tp: 0.012, sl: 0.055, dpp: 223.6 / 0.012, fee: 17.6, money: false },
 };
+// what can be switched off, and which panes are minimised (owner 21/12/2026: "ability to minimise and toggle indicators"): the same on
+// both charts, so they stay alike; kept in this browser. A switched-off line is only hidden: the trades still use it.
+const wk = (p, x) => p + x.tf + (x.n === 8 ? 'w' : 'b'), wn = x => `${x.tf}m ${x.n}-47`;
+const MENU = [['Price', null, [['e0', 'EMA 8'], ['e1', 'EMA 21'], ['e2', 'EMA 47'], ['mid', 'Mid line'], ['o0', 'Globex open'], ['o1', 'Tokyo open'], ['o2', 'Shanghai open'], ['tr', 'Trades'], ['ds', 'Day separators']]],
+  ['Range MACD', 'pr', []], ['MACD', 'pm', K.macd.map(x => ['m' + x.tf, x.tf + 'm'])],
+  ['Waves 7m 9m 5m', 'pa', K.waveA.map(x => [wk('a', x), wn(x)])], ['Waves 3m', 'pb', K.waveB.map(x => [wk('b', x), wn(x)])]];
+const keep = (key, d) => { let v = {}; try { v = JSON.parse(localStorage.getItem(key)) || {}; } catch (e) {} for (const k in d) if (typeof v[k] === 'boolean') d[k] = v[k]; return d; };
+const ON = keep('nsb.gcdxy.show', Object.fromEntries(MENU.flatMap(([, p, a]) => [...(p ? [[p, true]] : []), ...a.map(([k]) => [k, true])])));
+const MINI = keep('nsb.gcdxy.mini', { pr: false, pm: false, pa: false, pb: false });
 const PANES = ['main', 'pr', 'pm', 'pa', 'pb'];   // price, range MACD, MACD, waves 7m 9m 5m, waves 3m: his TradingView order
 
 // ---- data -----------------------------------------------------------------------------------------------------------------------
@@ -71,7 +80,7 @@ function series(k) {   // one market's minutes, oldest first, with the older bar
 }
 
 // ---- charts -----------------------------------------------------------------------------------------------------------------------
-const GRID = { t: [], at: new Map(), v: 0 };   // the minutes both charts share (either market traded), oldest first
+const GRID = { t: [], at: new Map(), v: 0, days: [] };   // the minutes both charts share (either market traded), oldest first
 const zoned = () => ({ timeScale: { tickMarkFormatter: (t, type) => { const z = zp(t * 1000); return type < 3 ? `${z.d} ${MON[z.mo]}` : `${z.hh}:${z.mm}`; } }, localization: { timeFormatter: t => label(t * 1000) } });
 const opts = (main, axis) => { const z = zoned(); return {
   autoSize: true,
@@ -81,8 +90,10 @@ const opts = (main, axis) => { const z = zoned(); return {
   timeScale: { visible: axis, borderVisible: false, timeVisible: true, secondsVisible: false, rightOffset: 14, minBarSpacing: 0.05, ...z.timeScale }, localization: z.localization,
   crosshair: { mode: LW.CrosshairMode.Normal, vertLine: { color: C.cross, style: 2, labelBackgroundColor: C.label }, horzLine: { color: C.cross, style: 2, labelBackgroundColor: C.label } },
 }; };
+const LAYERS = [];
 class Layer {   // a canvas layer on a pane
   constructor(z, draw) {
+    LAYERS.push(this);
     this.views = [{ zOrder: () => z, renderer: () => ({ draw: t => t.useMediaCoordinateSpace(s => { if (this.p) draw(s.context, this.p.chart, this.p.series, s.mediaSize.width, s.mediaSize.height); }) }) }];
   }
   attached(p) { this.p = p; }
@@ -91,6 +102,14 @@ class Layer {   // a canvas layer on a pane
   updateAllViews() {}
 }
 const xOf = (chart, i) => chart.timeScale().logicalToCoordinate(i);
+// day separators (owner 21/12/2026: "put day separators please"): a dashed line down every pane where a new trading day starts
+// (18:00 New York), the day's name at the foot of the price pane
+function daySeps(g, c, w, h, named) {
+  if (!ON.ds) return;
+  g.strokeStyle = 'rgba(154, 164, 178, 0.55)'; g.fillStyle = '#9aa4b2'; g.lineWidth = 1; g.setLineDash([4, 4]); g.font = '600 11px "IBM Plex Sans", "Segoe UI", sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left';
+  for (const [i, name] of GRID.days) { const x = Math.round((xOf(c, i) + xOf(c, Math.max(0, i - 1))) / 2) + 0.5; if (!(x >= 0 && x <= w)) continue; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); if (named) g.fillText(name, x + 5, h - 10); }
+  g.setLineDash([]);
+}
 const V = {};
 let hover = null, syncing = false, touched = false;
 
@@ -107,11 +126,19 @@ class View {
     const sub = (id, defs, d, zero, zw, w) => { const c = this.ch[id], z = ln(c, zw, d, { color: zero }); return { z, l: defs.map(() => ln(c, w, d)) }; };
     const hz = 'rgb(184, 184, 184)', wz = 'rgba(120, 123, 134, 0.6)';
     this.sub = { pr: sub('pr', [0], 2, hz, 2, 3), pm: sub('pm', K.macd, mk.mdig, hz, 2, 4), pa: sub('pa', K.waveA, 1, wz, 3, 4), pb: sub('pb', K.waveB, 1, wz, 3, 4) };
+    for (const { id, s } of this.all()) s.attachPrimitive(new Layer('bottom', (g, c, q, w, h) => daySeps(g, c, w, h, id === 'main')));
     this.candles.attachPrimitive(new Layer('bottom', (g, c, s) => this.under(g, c, s)));
     this.candles.attachPrimitive(new Layer('top', (g, c, s, w) => this.over(g, c, s, w)));
     this.sub.pr.z.attachPrimitive(new Layer('top', (g, c, s, w, h) => this.triangles(g, c, h)));
     this.drawing = NsbDraw.add({ id: 'gcdxy:' + mk.sym, chart: M, series: this.candles, el: $(`${k}-main`), bars: () => this.drawBars(), tf: () => 1, fmt: v => v.toFixed(mk.dig), days: 'cme' });
     for (const id of PANES.slice(1)) this.drawing.pane(this.ch[id], this.sub[id].z);
+  }
+  apply() {   // the switches and the minimised panes, as chosen
+    const s = this.sub, set = (l, k) => l.applyOptions({ visible: ON[k] });
+    this.ma.forEach((l, j) => set(l, 'e' + j)); set(this.mid, 'mid');
+    s.pm.l.forEach((l, j) => set(l, 'm' + K.macd[j].tf)); s.pa.l.forEach((l, j) => set(l, wk('a', K.waveA[j]))); s.pb.l.forEach((l, j) => set(l, wk('b', K.waveB[j])));
+    for (const id of PANES.slice(1)) { const e = $(`${this.k}-${id}`); e.classList.toggle('off', !ON[id]); e.classList.toggle('mini', MINI[id]); }
+    this.legend();
   }
   all() { return PANES.map(id => ({ v: this, id, c: this.ch[id], s: id === 'main' ? this.candles : this.sub[id].z })); }
   drawBars() {   // the drawing tools' candles: every shared minute, a missing one at the last price
@@ -152,7 +179,7 @@ class View {
     const R = this.R, r = R && c.timeScale().getVisibleLogicalRange(); if (!r) return;
     const T = GRID.t, lo = Math.max(0, Math.floor(r.from) - 1), hi = Math.min(T.length - 1, Math.ceil(r.to) + 1);
     K.opens.forEach((q, k) => {
-      const v = R.opens[k]; let run = null; g.strokeStyle = q.color; g.lineWidth = 2; g.setLineDash(q.dash ? [8, 6] : []);
+      if (!ON['o' + k]) return; const v = R.opens[k]; let run = null; g.strokeStyle = q.color; g.lineWidth = 2; g.setLineDash(q.dash ? [8, 6] : []);
       const put = () => { if (!run) return; const y = s.priceToCoordinate(run.p); if (y !== null) { g.beginPath(); g.moveTo(xOf(c, run.a), y); g.lineTo(xOf(c, run.b), y); g.stroke(); } run = null; };
       for (let j = lo; j <= hi; j++) {
         const i = this.pos.get(T[j]); if (i === undefined) continue;
@@ -162,7 +189,7 @@ class View {
       put();
     });
     g.setLineDash([]);
-    for (const t of R.trades) {
+    for (const t of ON.tr ? R.trades : []) {
       const q = this.span(t); if (!q) continue; const x0 = xOf(c, q[0]), x1 = Math.max(xOf(c, q[1]), x0 + 1), e = s.priceToCoordinate(t.en);
       for (const [p, f] of [[t.tp, 'rgba(38, 166, 154, 0.3)'], [t.sl, 'rgba(239, 83, 80, 0.3)']]) { const y = s.priceToCoordinate(p); if (y === null || e === null) continue; g.fillStyle = f; g.fillRect(x0, Math.min(e, y), x1 - x0, Math.abs(e - y)); }
     }
@@ -176,31 +203,36 @@ class View {
       g.fillStyle = '#262626'; lines.forEach((q, j) => g.fillText(q, x, y0 + 10.5 + j * 13));
     };
     const res = d => mk.money ? usd(d * mk.dpp - mk.fee) : (d >= 0 ? '+' : '-') + Math.abs(d).toFixed(mk.dig);
-    for (const t of R.trades) {
+    for (const t of ON.tr ? R.trades : []) {
       const q = this.span(t); if (!q) continue; const L = t.side > 0, x0 = xOf(c, q[0]), x1 = xOf(c, q[1]); if (x1 < -120 || x0 > w + 120) continue;
       box(x0, s.priceToCoordinate(L ? m.l[t.i0] : m.h[t.i0]), [`GLOBEX v4 ${L ? 'LONG' : 'SHORT'}${mk.money ? ' ' + K.tt.qty : ''} @ ${f(t.en)}`, `TP ${f(t.tp)}  ${res(mk.tp)}`, `SL ${f(t.sl)}  ${res(-mk.sl)}`], L ? '#26c6da' : '#ff7043', L);
       if (t.i1 !== null) box(x1, s.priceToCoordinate(L ? m.h[t.i1] : m.l[t.i1]), [`EXIT ${t.why}`, res(t.pts)], (mk.money ? t.net : t.pts) > 0 ? '#3fbf7f' : '#e8604c', !L);
     }
     const x = xOf(c, GRID.t.length - 1), ys = []; if (x === null || x > w) return; g.textAlign = 'left'; g.font = '600 11px "IBM Plex Sans", "Segoe UI", sans-serif';
     K.opens.forEach((q, k) => {
-      const v = R.opens[k][this.N - 1]; if (v !== v) return; let y = s.priceToCoordinate(v); if (y === null) return;
+      const v = R.opens[k][this.N - 1]; if (v !== v || !ON['o' + k]) return; let y = s.priceToCoordinate(v); if (y === null) return;
       while (ys.some(z => Math.abs(z - y) < 13)) y -= 13; ys.push(y);
       const tx = `${q.name} ${f(v)}`; g.fillStyle = q.color; g.fillText(tx, Math.min(x + 8, w - g.measureText(tx).width - 4), y - 8);
     });
   }
   triangles(g, c, h) {   // the range MACD's entries: a cyan triangle at the pane's foot for a long, an orange one at its top for a short
-    if (!this.R) return;
+    if (!this.R || !ON.tr) return;
     for (const t of this.R.trades) { const q = this.span(t); if (!q) continue; const x = xOf(c, q[0]), L = t.side > 0, y = L ? h - 5 : 5; g.fillStyle = L ? '#26c6da' : '#ff7043'; g.beginPath(); g.moveTo(x, y + (L ? -8 : 8)); g.lineTo(x - 5, y); g.lineTo(x + 5, y); g.fill(); }
   }
   legend() {   // each pane's name and its lines' values, at the cursor or the newest minute
     const R = this.R; if (!R) return; const m = this.S.m, mk = this.mk; let i = this.N - 1;
     if (hover !== null) { let j = hover; while (j >= 0 && !this.pos.has(GRID.t[j])) j--; if (j >= 0) i = this.pos.get(GRID.t[j]); }
     const v = (x, d, col) => `<b style="color:${col}">${x === x ? x.toFixed(d) : '–'}</b>`, q = (a, d) => v(a.v[i], d, a.v[i] > 0 ? a.up : a.dn), p = x => x.toFixed(mk.dig);
-    const set = (id, h) => { const e = $(`${this.k}-${id}`); if (e._h !== h) { e._h = h; e.innerHTML = h; } }, w = (defs, a) => defs.map((x, j) => (x.n === 8 ? x.tf + 'm ' : '') + q(a[j], 1)).join(' ');
-    set('main-t', `O ${p(m.o[i])} H ${p(m.h[i])} L ${p(m.l[i])} C ${p(m.c[i])} · EMA ${K.ma.map((n, j) => n + ' ' + v(R.ma[j].v[i], mk.dig, R.ma[j].col(i))).join(' ')} Mid ${v(R.mid.v[i], mk.dig, R.mid.col(i))}`);
-    set('pr-t', `Range MACD ${mk.range} ticks ${q(R.range, 2)}`);
-    set('pm-t', 'MACD ' + K.macd.map((x, j) => `${x.tf}m ${q(R.macd[j], mk.mdig)}`).join(' '));
-    set('pa-t', 'Waves ' + w(K.waveA, R.waveA)); set('pb-t', 'Waves ' + w(K.waveB, R.waveB));
+    const set = (id, h) => { const e = $(`${this.k}-${id}`); if (e._h !== h) { e._h = h; e.innerHTML = h; } };
+    // a pane's label (owner 21/12/2026: "and pane labels"; the board's Labels / Pane labels buttons hide the values / the whole label): its
+    // name, the - / + that minimises it, and its lines: a click on a line's name switches it on or off
+    const nm = (id, name, more, vals) => `${id === 'main' ? '' : `<button type="button" class="mb" data-min="${id}" title="${MINI[id] ? 'Open this pane' : 'Minimise this pane'}" aria-label="${MINI[id] ? 'Open' : 'Minimise'} ${name}">${MINI[id] ? '+' : '−'}</button>`}<span class="nm">${name}</span><span class="mo">${more}</span><span class="t-v">${vals}</span>`;
+    const tg = (k, name, val) => `<button type="button" class="tg${ON[k] ? '' : ' no'}" data-k="${k}" title="${ON[k] ? 'Hide' : 'Show'} ${name}">${name}</button>${ON[k] ? ' ' + val : ''}`;
+    const wv = (p, defs, a) => defs.map((x, j) => tg(wk(p, x), wn(x), q(a[j], 1))).join(' ');
+    set('main-t', nm('main', 'Price', '', `O ${p(m.o[i])} H ${p(m.h[i])} L ${p(m.l[i])} C ${p(m.c[i])} · ${K.ma.map((n, j) => tg('e' + j, 'EMA ' + n, v(R.ma[j].v[i], mk.dig, R.ma[j].col(i)))).join(' ')} ${tg('mid', 'Mid', v(R.mid.v[i], mk.dig, R.mid.col(i)))} ${tg('tr', 'Trades', '')}`));
+    set('pr-t', nm('pr', 'Range MACD', `${mk.range} ticks`, q(R.range, 2)));
+    set('pm-t', nm('pm', 'MACD', '12 / 26', K.macd.map((x, j) => tg('m' + x.tf, x.tf + 'm', q(R.macd[j], mk.mdig))).join(' ')));
+    set('pa-t', nm('pa', 'Waves 7m 9m 5m', '', wv('a', K.waveA, R.waveA))); set('pb-t', nm('pb', 'Waves 3m', '', wv('b', K.waveB, R.waveB)));
     const L = this.N - 1, g = R.opens[0][L], d = m.c[L] - g, sg = d >= 0 ? '+' : '−', old = Date.now() - m.t[L] > 15 * MIN;
     set('px', `<b>${p(m.c[L])}</b>` + (ok(d) ? ` <span class="${d >= 0 ? 'up' : 'down'}" title="Since the Globex open">${sg}${Math.abs(d).toFixed(mk.dig)} (${sg}${Math.abs(d / g * 100).toFixed(2)}%)</span>` : ''));
     set('note', old ? `Last minute ${label(m.t[L])}` : '');
@@ -215,6 +247,7 @@ function rebuild() {
   const from = NsbCme.open(k), set = new Set(); for (const v of vs) for (const t of v.S.m.t) if (t >= from) set.add(t);
   const old = GRID.t, keep = old.length && touched ? V.gc.ch.main.timeScale().getVisibleLogicalRange() : null;
   GRID.t = [...set].sort((a, b) => a - b); GRID.at = new Map(GRID.t.map((t, i) => [t, i])); GRID.v++;
+  GRID.days = []; let dn = null; GRID.t.forEach((t, i) => { let n = NsbCme.dayNo(t); while ([0, 6].includes(new Date(n * 86400000).getUTCDay())) n++; /* a minute quoted before Sunday's open: Monday's */ if (n !== dn) { const d = new Date(n * 86400000); GRID.days.push([i, `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getUTCDay()]} ${d.getUTCDate()} ${MON[d.getUTCMonth()]}`]); dn = n; } });
   syncing = true; for (const v of vs) v.draw();
   const N = GRID.t.length; let r = { from: N - FIRST, to: N + 14 };
   if (keep) {   // you scrolled or zoomed: the same minutes again, or still the newest ones when they were on screen
@@ -235,10 +268,34 @@ function level() {
 }
 const calm = (fn, ms) => { let due = 0, timer = 0; return () => { if (!timer) timer = setTimeout(() => { timer = 0; due = Date.now() + ms; fn(); }, Math.max(0, due - Date.now())); }; };
 
+function applyAll() {
+  try { localStorage.setItem('nsb.gcdxy.show', JSON.stringify(ON)); localStorage.setItem('nsb.gcdxy.mini', JSON.stringify(MINI)); } catch (e) {}
+  for (const v of Object.values(V)) v.apply(); for (const l of LAYERS) if (l.p) l.p.requestUpdate(); paintMenu(); level();
+}
+function paintMenu() {
+  for (const b of $('indMenu').querySelectorAll('[data-k]')) b.checked = ON[b.dataset.k];
+  for (const b of $('indMenu').querySelectorAll('[data-min]')) { b.textContent = MINI[b.dataset.min] ? 'Open' : 'Minimise'; b.disabled = !ON[b.dataset.min]; }
+  const n = Object.values(ON).filter(x => !x).length; $('indBtn').textContent = n ? `Indicators · ${n} off` : 'Indicators';
+}
+function menu() {
+  const el = $('indMenu'), btn = $('indBtn');
+  el.innerHTML = MENU.map(([name, p, a]) => `<div class="ig"><div class="ih">${p ? `<label><input type="checkbox" data-k="${p}">${name}</label><button type="button" data-min="${p}"></button>` : `<b>${name}</b>`}</div><div class="il">${a.map(([k, t]) => `<label><input type="checkbox" data-k="${k}">${t}</label>`).join('')}</div></div>`).join('') + '<button type="button" id="indAll">Show everything</button>';
+  const open = on => { el.hidden = !on; btn.setAttribute('aria-expanded', String(on)); if (on) { const r = btn.getBoundingClientRect(); el.style.top = `${r.bottom + 6}px`; el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8))}px`; } };
+  btn.addEventListener('click', () => open(el.hidden));
+  document.addEventListener('pointerdown', e => { if (!el.hidden && !el.contains(e.target) && e.target !== btn) open(false); }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !el.hidden) { open(false); btn.focus(); } });
+  el.addEventListener('change', e => { const k = e.target.dataset.k; if (k) { ON[k] = e.target.checked; applyAll(); } });
+  el.addEventListener('click', e => { const p = e.target.dataset.min; if (p) MINI[p] = !MINI[p]; else if (e.target.id === 'indAll') { for (const k in ON) ON[k] = true; for (const k in MINI) MINI[k] = false; } else return; applyAll(); });
+  // the labels are redrawn with every price, so their buttons act on the press (a click could land on a replaced one)
+  const hit = e => { const b = e.target.closest && e.target.closest('.tag [data-k], .tag [data-min]'); if (!b) return false; e.stopPropagation(); e.preventDefault(); if (b.dataset.min) MINI[b.dataset.min] = !MINI[b.dataset.min]; else ON[b.dataset.k] = !ON[b.dataset.k]; applyAll(); return true; };
+  $('board').addEventListener('pointerdown', hit, true);
+  $('board').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') hit(e); }, true);
+}
+
 async function start() {
   NsbDraw.setup({ key: 'nsb.gcdxy.draw', extra: true, when: label });
   V.gc = new View('gc'); V.dx = new View('dx');
-  const all = [...V.gc.all(), ...V.dx.all()];
+  const all = [...V.gc.all(), ...V.dx.all()]; menu(); applyAll();
   for (const a of all) {
     for (const ev of ['pointerdown', 'wheel']) $(`${a.v.k}-${a.id}`).addEventListener(ev, () => { touched = true; }, { capture: true, passive: true });
     a.c.timeScale().subscribeVisibleLogicalRangeChange(r => { if (!r || syncing) return; syncing = true; for (const b of all) if (b !== a) b.c.timeScale().setVisibleLogicalRange(r); syncing = false; level(); });
