@@ -117,17 +117,17 @@ function compute(m, pre, days, mk, nClosed, cme) {
     side[i] = s && pane(7, 9, i) === s && pane(4, 5, i) === s && m3[i] * s > 0 && m5[i] * s > 0 ? s : 0;
   }
   R.side = side;
-  // the owner's "fully bullish / bearish" of the GC:DXY signal (21/12/2026): stack = price and the 5m EMA 8, 21, 47 and the Mid line all
-  // beyond the Globex open, and in order (8 > 21 > 47 > Mid); waves = every 8-47 wave beyond every 21-47 wave over both wave panes (7m 9m 5m,
-  // 3m), all on that side of 0; macd = the 1m, 3m and 5m MACD all on that side of 0. +1 bullish, -1 bearish, 0 neither
-  R.chk = { stack: new Int8Array(N), waves: new Int8Array(N), macd: new Int8Array(N) }; R.full = new Int8Array(N);
+  // the owner's "fully bullish / bearish" of the GC:DXY signals (21/12/2026): globex = price and the 5m EMA 8, 21, 47 and the Mid line all
+  // beyond the Globex open; stack = the EMAs in order (8 > 21 > 47 > Mid); waves = every 8-47 wave beyond every 21-47 wave over both wave panes (7m 9m 5m,
+  // 3m), all on that side of 0; macd = the 1m, 3m and 5m MACD all on that side of 0. +1 bullish, -1 bearish, 0 neither. Variant 1 (full) needs all four, variant 2 (full2) all but globex
+  R.full2 = new Int8Array(N); R.chk = { globex: new Int8Array(N), stack: new Int8Array(N), waves: new Int8Array(N), macd: new Int8Array(N) }; R.full = new Int8Array(N);
   { const w3 = [wave(3, 8), wave(3, 21)], ws = [P[7], P[9], P[5], w3], m1 = macd(1);
     for (let i = 0; i < N; i++) {
       const q = (md[0][i] + md[1][i] + md[2][i] + md[3][i]) / 4, g = R.opens[0][i], x = [e8[i], e21[i], e47[i], q];
-      const st = c[i] > g && x[3] > g && x[0] > x[1] && x[1] > x[2] && x[2] > x[3] ? 1 : c[i] < g && x[3] < g && x[0] < x[1] && x[1] < x[2] && x[2] < x[3] ? -1 : 0;   // (in order, so the Mid line is the one nearest the open)
+      const st = x[0] > x[1] && x[1] > x[2] && x[2] > x[3] ? 1 : x[0] < x[1] && x[1] < x[2] && x[2] < x[3] ? -1 : 0, gb = c[i] > g && x.every(y => y > g) ? 1 : c[i] < g && x.every(y => y < g) ? -1 : 0;
       let wl = Infinity, wh = -Infinity, bl = Infinity, bh = -Infinity; for (const [w, b] of ws) { wl = Math.min(wl, w[i]); wh = Math.max(wh, w[i]); bl = Math.min(bl, b[i]); bh = Math.max(bh, b[i]); }
       const wv = wl > bh && bl > 0 ? 1 : wh < bl && bh < 0 ? -1 : 0, mc = m1[i] > 0 && m3[i] > 0 && m5[i] > 0 ? 1 : m1[i] < 0 && m3[i] < 0 && m5[i] < 0 ? -1 : 0;
-      R.chk.stack[i] = st; R.chk.waves[i] = wv; R.chk.macd[i] = mc; R.full[i] = st && st === wv && st === mc ? st : 0;
+      R.chk.stack[i] = st; R.chk.waves[i] = wv; R.chk.macd[i] = mc; R.chk.globex[i] = gb; R.full2[i] = st && st === wv && st === mc ? st : 0; R.full[i] = gb === st ? R.full2[i] : 0;
     } }
   // the trade engine: entries on the range MACD's cross of 0 while `side` holds; arm = the pullback must start inside the same trend (v4)
   const T = CFG.tt;
@@ -176,9 +176,10 @@ function compute(m, pre, days, mk, nClosed, cme) {
 // the GC:DXY signal on gold: SHORT while the dollar index is fully bullish and gold fully bearish, entered on gold's range MACD crossing
 // down through 0 (LONG: the mirror). The index's last minute at or before gold's, none when it is more than 5 minutes old (its evening pause)
 function signal(G, g, X, x, o) {
-  const n = G.N, side = new Int8Array(n); let q = -1;
-  for (let i = 0; i < n; i++) { while (q + 1 < X.nc && x.t[q + 1] <= g.t[i]) q++; if (q < 0 || g.t[i] - x.t[q] > 5 * MIN) continue; const s = G.full[i]; if (s && X.full[q] === -s && (s < 0 ? o.short : o.long)) side[i] = s; }
-  return { side, trades: G.run(side, !!o.arm, o.one !== false) };
+  const n = G.N, side = new Int8Array(n), A = o.v === 2 || o.v === 4 ? G.full2 : G.full, B = o.v === 2 ? X.full2 : X.full; let q = -1;
+  if (o.v >= 3) for (let i = 0; i < n; i++) { const s = A[i]; if (s && (s < 0 ? o.short : o.long)) side[i] = s; }   // variants 3 and 4: gold alone, with and without Globex
+  else for (let i = 0; i < n; i++) { while (q + 1 < X.nc && x.t[q + 1] <= g.t[i]) q++; if (q < 0 || g.t[i] - x.t[q] > 5 * MIN) continue; const s = A[i]; if (s && B[q] === -s && (s < 0 ? o.short : o.long)) side[i] = s; }
+  return { side, trades: (o.G || G).run(side, !!o.arm, o.one !== false) };
 }
 const api = { compute, signal, CFG };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GcDxyCalc = api;

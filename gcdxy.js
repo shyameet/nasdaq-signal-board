@@ -45,7 +45,7 @@ const MK = (() => {
 // switched-off line is only hidden: the trades still use it ----
 const wn = x => `${x.tf}m ${x.n}-${x.s}`, tfs = a => [...new Set(a.filter(x => x.on).map(x => x.tf + 'm'))].join(' ');
 const MENU = [
-  { id: 'main', name: 'Price', h: 388, items: [...K.ma.map((n, j) => ['e' + j, 'EMA ' + n]), ['mid', 'Mid line'], ...K.opens.map((q, j) => ['o' + j, q.name]), ['pc0', 'Prior close'], ['sg', 'GC:DXY short'], ['lg', 'GC:DXY long', false], ['tr', 'Trades'], ['ds', 'Day separators']] },
+  { id: 'main', name: 'Price', h: 388, items: [...K.ma.map((n, j) => ['e' + j, 'EMA ' + n]), ['mid', 'Mid line'], ...K.opens.map((q, j) => ['o' + j, q.name]), ['pc0', 'Prior close'], ['s1', 'Short 1: DXY + MGC'], ['s2', 'Short 2: no Globex'], ['s3', 'Short 3: MGC only'], ['s4', 'Short 4: MGC, no Globex'], ['l1', 'Long 1', false], ['l2', 'Long 2', false], ['l3', 'Long 3', false], ['l4', 'Long 4', false], ['tr', 'Trades'], ['ds', 'Day separators']] },
   { id: 'pr', name: 'Range MACD', h: 105, items: [] },
   { id: 'pm', name: 'MACD', h: 80, items: K.macd.map((x, j) => ['m' + j, x.tf + 'm', x.on]) },
   { id: 'pa', name: 'Waves ' + tfs(K.waveA), h: 105, items: K.waveA.map((x, j) => ['a' + j, wn(x), x.on]) },
@@ -66,16 +66,23 @@ async function getJson(u) {
 }
 const D = { gc: null, dx: null, days: { gc: [], dx: [] }, files: new Map() };
 const file = u => { if (!D.files.has(u)) D.files.set(u, getJson(u).catch(e => { D.files.delete(u); throw e; })); return D.files.get(u); };
+// a listed day that does not come (a lost request, a file being replaced) leaves a hole that would shift every average and the signals: it
+// is tried again until it comes, and the chart says so meanwhile
+const MISS = { gc: new Set(), dx: new Set() };
+async function dayFile(k, u) {
+  for (let i = 0; i < 3; i++) { try { const j = await file(u); if (j) { MISS[k].delete(u); return j; } } catch (e) { /* again below */ } D.files.delete(u); await new Promise(z => setTimeout(z, 700 * (i + 1))); }
+  MISS[k].add(u); return null;
+}
 async function loadGc() {
   const [j, sw] = await Promise.all([getJson('data/futures/1m/index.json'), file('data/swing/MGC.json'), NsbRolls.load()]);
   const days = ((Array.isArray(j) ? j : j && j.dates) || []).map(String).sort();
-  const fs = await Promise.all(days.slice(-10).map(k => file(`data/futures/1m/${k}.json`))); D.days.gc = days;
+  const fs = await Promise.all(days.slice(-10).map(k => dayFile('gc', `data/futures/1m/${k}.json`))); D.days.gc = days;
   D.gc = { rows: fs.flatMap(f => ((f || {}).MGC || []).map(([t, o, h, l, c, v]) => ({ t: t * 1000, o, h, l, c, v }))), hours: ((sw || {})['60'] || []).map(r => ({ t: r[0] * 1000, c: r[4] })) };
 }
 async function loadDx() {
   const [j, dd] = await Promise.all([getJson('data/index/1m/index.json'), file('data/daily/DXY.json')]);
   const days = ((j || {}).dates || []).map(String).sort();
-  const fs = await Promise.all(days.slice(-30).map(k => file(`data/index/1m/${k}/DXY.json`))); D.days.dx = days;
+  const fs = await Promise.all(days.slice(-30).map(k => dayFile('dx', `data/index/1m/${k}/DXY.json`))); D.days.dx = days;
   D.dx = { rows: fs.flatMap(f => (f || []).map(([t, o, h, l, c]) => ({ t, o, h, l, c }))), days: ((dd || {}).sessions || []).map(s => ({ no: Math.round(Date.parse(s[0] + 'T00:00:00Z') / 86400000), c: s[4] })) };
 }
 function series(k) {   // one market's minutes, oldest first, with the older bars its long timeframes need
@@ -267,17 +274,20 @@ class View {
     for (const [i, name] of GRID.days) { const x = Math.round((X(i) + X(Math.max(0, i - 1))) / 2) + 0.5; if (!(x >= 0 && x <= w)) continue; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); if (id === 'main') g.fillText(name, x + 5, h - 10); }
     g.setLineDash([]);
   }
-  marks() {   // the trades to draw: { t, name, bg: the label's colour }. The GC:DXY signal (gold only) in violet, his v4 trades as on TradingView
-    const s = this.sig ? this.sig.filter(t => ON[t.side < 0 ? 'sg' : 'lg']).map(t => ({ t, name: 'GC:DXY', bg: '#ea80fc' })) : [], at = new Set(s.map(q => q.t.i0));
-    return [...(ON.tr ? this.R.trades.filter(t => !at.has(t.i0)).map(t => ({ t, name: 'GLOBEX v4', bg: t.side > 0 ? '#26c6da' : '#ff7043' })) : []), ...s];
+  marks() {   // the trades to draw: { t, name, bg: the label's colour }. The GC:DXY signals (gold only), variant 1 violet, variant 2 (no Globex) blue, variant 3
+    // (gold alone, no dollar index) yellow, variant 4 (gold alone, no Globex) white, one tag when some enter the same minute; his v4 trades as on TradingView
+    const out = new Map(); for (const [v, bg] of [[1, '#ea80fc'], [2, '#82b1ff'], [3, '#ffe57f'], [4, '#e6e6e6']]) for (const t of this.sig ? this.sig[v] : []) if (ON[(t.side < 0 ? 's' : 'l') + v]) { const q = out.get(t.i0); if (q) q.nums.push(v); else out.set(t.i0, { t, nums: [v], bg }); }
+    for (const q of out.values()) q.name = (q.nums[0] >= 3 ? 'MGC ' : 'GC:DXY ') + q.nums.join('+');
+    return [...(ON.tr ? this.R.trades.filter(t => !out.has(t.i0)).map(t => ({ t, name: 'GLOBEX v4', bg: t.side > 0 ? '#26c6da' : '#ff7043' })) : []), ...out.values()];
   }
-  checks() {   // the row above each chart: which parts of the GC:DXY setup hold, at the cursor or the last closed minute
+  checks() {   // the row above each chart: which parts of the GC:DXY setups hold, at the cursor or the last closed minute
     const g = V.gc, x = V.dx, el = $(`${this.k}-chk`); if (!g.R || !x.R) return; const T = hover === null ? g.S.m.t[g.R.nc - 1] : GRID.t[hover];
     const last = v => { const t = v.S.m.t; let lo = 0, hi = v.R.nc - 1, r = -1; while (lo <= hi) { const q = (lo + hi) >> 1; if (t[q] <= T) { r = q; lo = q + 1; } else hi = q - 1; } return r >= 0 && T - t[r] <= 5 * MIN ? r : -1; };
-    const gi = last(g), xi = last(x), P = ['stack', 'waves', 'macd'], n = d => P.filter(p => gi >= 0 && g.R.chk[p][gi] === d).length + P.filter(p => xi >= 0 && x.R.chk[p][xi] === -d).length, side = ON.lg && n(1) > n(-1) ? 1 : -1;
-    const me = this.k === 'gc', i = me ? gi : xi, want = me ? side : -side, all = n(side), open = me && g.sig && g.sig.find(t => t.side === side && t.i0 <= gi && (t.i1 === null || t.i1 > gi)), word = side < 0 ? 'SHORT' : 'LONG';
+    const gi = last(g), xi = last(x), P2 = ['stack', 'waves', 'macd'], P1 = ['globex', ...P2], n = (P, d) => P.filter(p => gi >= 0 && g.R.chk[p][gi] === d).length + P.filter(p => xi >= 0 && x.R.chk[p][xi] === -d).length;
+    const side = (ON.l1 || ON.l2 || ON.l3 || ON.l4) && n(P1, 1) > n(P1, -1) ? 1 : -1, me = this.k === 'gc', i = me ? gi : xi, want = me ? side : -side, word = side < 0 ? 'SHORT' : 'LONG';
     const chip = (p, name) => { const y = i >= 0 && this.R.chk[p][i] === want; return `<span class="ck${y ? ' y' : ''}">${y ? '✓' : '✗'} ${name}</span>`; };
-    const h = `<b>${this.mk.sym} fully ${want > 0 ? 'bullish' : 'bearish'}</b>${chip('stack', 'EMAs + Globex')}${chip('waves', 'Waves')}${chip('macd', 'MACD 1/3/5')}` + (me ? `<span class="st${all === 6 ? ' go' : ''}">${open ? `${word} open from ${open.en.toFixed(1)}` : all === 6 ? `${word} setup on: enters when the range MACD crosses ${side < 0 ? 'below' : 'above'} 0` : `${word} setup ${all} of 6`}</span>` : i < 0 ? '<span class="st">no DXY prices at this minute</span>' : '');
+    const state = v => { const P = v % 2 ? P1 : P2, k = v > 2 ? P.filter(p => gi >= 0 && g.R.chk[p][gi] === side).length : n(P, side), all = P.length * (v > 2 ? 1 : 2), open = g.sig && g.sig[v].find(t => t.side === side && t.i0 <= gi && (t.i1 === null || t.i1 > gi)); const key = (side < 0 ? 's' : 'l') + v; return `<button type="button" class="st v${v}${ON[key] ? '' : ' no'}${ON[key] && k === all ? ' go' + v : ''}" data-k="${key}" aria-pressed="${ON[key]}" title="${ON[key] ? 'Click to switch off' : 'Click to switch on'}. Variant ${v}${v < 3 ? ', dollar index + gold' : ', gold alone'}${v % 2 ? '' : ', without the Globex open'}: enters when gold's range MACD crosses ${side < 0 ? 'below' : 'above'} 0 while every condition holds">${v}: ${!ON[key] ? 'off' : open ? 'open from ' + open.en.toFixed(1) : k === all ? 'ON' : `${k} of ${all}`}</button>`; };
+    const h = `<b>${this.mk.sym} ${want > 0 ? 'bullish' : 'bearish'}</b>${chip('globex', 'Globex')}${chip('stack', 'EMA stack')}${chip('waves', 'Waves')}${chip('macd', 'MACD 1/3/5')}` + (me ? `<span class="sts">${word} ${state(1)}${state(2)}${state(3)}${state(4)}</span>` : i < 0 ? '<span class="sts">no DXY prices at this minute</span>' : '');
     if (el._h !== h) { el._h = h; el.innerHTML = h; }
   }
   span(t) { const m = this.S.m, a = GRID.at.get(m.t[t.i0]), b = GRID.at.get(m.t[t.i1 === null ? this.N - 1 : t.i1]); return a === undefined || b === undefined ? null : [a, b]; }
@@ -338,14 +348,14 @@ class View {
     const btn = (a, id, t, tip) => `<button type="button" class="mb" data-${a}="${id}" title="${tip}" aria-label="${tip}: ${PNAME[id]}">${t}</button>`;
     for (const P of MENU) {
       const id = P.id, by = Object.fromEntries(this.L.filter(l => l.id === id).map(l => [l.key, l]));
-      const items = P.items.filter(([k, , on]) => (ON[k] || on !== false) && (by[k] || k === 'tr' || this.k === 'gc' && (k === 'sg' || k === 'lg'))).map(([k, name]) => `<button type="button" class="tg${ON[k] ? '' : ' no'}" data-k="${k}" aria-pressed="${ON[k]}" title="${ON[k] ? 'Hide' : 'Show'} ${name}">${name}${ON[k] && by[k] ? `<span class="t-v">${val(by[k])}</span>` : ''}</button>`).join('');
+      const items = P.items.filter(([k, , on]) => (ON[k] || on !== false) && (by[k] || k === 'tr' || this.k === 'gc' && /^[sl]\d$/.test(k))).map(([k, name]) => `<button type="button" class="tg${ON[k] ? '' : ' no'}" data-k="${k}" aria-pressed="${ON[k]}" title="${ON[k] ? 'Hide' : 'Show'} ${name}">${/^[sl]\d$/.test(k) ? name.split(':')[0] : name}${ON[k] && by[k] ? `<span class="t-v">${val(by[k])}</span>` : ''}</button>`).join('');
       const more = id === 'main' ? `O ${p(m.o[i])} H ${p(m.h[i])} L ${p(m.l[i])} C ${p(m.c[i])}` : id === 'pr' ? `${mk.range} ticks ${val(by.pr)}` : '';
       set(id + '-t', `<span class="pb">${btn('min', id, MINI[id] ? '+' : '−', MINI[id] ? 'Open this pane' : 'Minimise this pane')}${btn('up', id, '▲', 'Move this pane up')}${btn('dn', id, '▼', 'Move this pane down')}</span><span class="nm">${P.name}</span><span class="tgs">${items}</span>${more ? `<span class="t-v vals">${more}</span>` : ''}`);
     }
     const L = this.N - 1, g = R.opens[0][L], d = m.c[L] - g, sg = d >= 0 ? '+' : '−', old = Date.now() - m.t[L] > 15 * MIN;
     set('px', `<b>${p(m.c[L])}</b>` + (ok(d) ? ` <span class="${d >= 0 ? 'up' : 'down'}" title="Since the Globex open">${sg}${Math.abs(d).toFixed(mk.dig)} (${sg}${Math.abs(d / g * 100).toFixed(2)}%)</span>` : ''));
     this.checks();
-    set('note', old ? `Last minute ${label(m.t[L])}` : '');
+    set('note', MISS[this.k].size ? 'A saved day has not loaded: lines and signals may be off, trying again' : old ? `Last minute ${label(m.t[L])}` : '');
   }
 }
 
@@ -359,7 +369,7 @@ function rebuild() {
   const old = GRID.t, keep = old.length && touched ? (lead && lead.v.idx ? lead.v : vs[0]).view() : null;
   GRID.t = [...set].sort((a, b) => a - b); GRID.at = new Map(GRID.t.map((t, i) => [t, i])); GRID.v++;
   GRID.days = []; let dn = null; GRID.t.forEach((t, i) => { let n = NsbCme.dayNo(t); while ([0, 6].includes(new Date(n * 86400000).getUTCDay())) n++; /* a minute quoted before Sunday's open: Monday's */ if (n !== dn) { const d = new Date(n * 86400000); GRID.days.push([i, `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getUTCDay()]} ${d.getUTCDate()} ${MON[d.getUTCMonth()]}`]); dn = n; } });
-  V.gc.sig = V.gc.R && V.dx.R ? [{ short: true }, { long: true }].flatMap(o => GcDxyCalc.signal(V.gc.R, V.gc.S.m, V.dx.R, V.dx.S.m, o).trades) : null;
+  V.gc.sig = V.gc.R && V.dx.R ? Object.fromEntries([1, 2, 3, 4].map(v => [v, [{ short: true }, { long: true }].flatMap(o => GcDxyCalc.signal(V.gc.R, V.gc.S.m, V.dx.R, V.dx.S.m, { ...o, v }).trades)])) : null;
   for (const v of vs) v.draw();
   const N = GRID.t.length; let r = { from: N - FIRST, to: N + 14 };
   if (keep) {   // you scrolled or zoomed: the same minutes again, or still the newest ones when they were on screen
@@ -402,7 +412,7 @@ function menu() {
   el.addEventListener('change', e => { if (e.target.dataset.k) act({ k: e.target.dataset.k }); });
   el.addEventListener('click', e => { if (e.target.dataset.min) act({ min: e.target.dataset.min }); else if (e.target.id === 'indAll') { Object.assign(ON, DEF_ON); Object.assign(MINI, DEF_MIN); ORDER = PANES.slice(); applyAll(); } });
   // the labels are redrawn with every price, so their buttons act on the press (a click could land on a replaced one)
-  const hit = e => { const b = e.target.closest && e.target.closest('.tag button'); if (!b) return; e.stopPropagation(); e.preventDefault(); act(b.dataset); };
+  const hit = e => { const b = e.target.closest && e.target.closest('.tag button, .chk button'); if (!b) return; e.stopPropagation(); e.preventDefault(); act(b.dataset); };
   $('board').addEventListener('pointerdown', hit, true);
   $('board').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') hit(e); }, true);
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('.lb-btn')) setTimeout(repaint, 0); });   // Labels on / off: the chart's own labels too
@@ -484,10 +494,11 @@ async function start() {
   const full = calm(rebuild, 700), move = {};
   for (const v of Object.values(V)) move[v.mk.sym] = calm(() => { const c = NsbLive.cur(v.mk.sym); if (!c) return; if (!v.S || v.S.m.t[v.N - 1] !== c.t) full(); else v.tick(); }, 330);   // about 3 a second
   NsbLive.on((kind, s) => { if (kind === 'tick') { if (move[s]) move[s](); } else if (!s || move[s]) full(); });
+  setInterval(async () => { for (const [k, load] of [['gc', loadGc], ['dx', loadDx]]) if (MISS[k].size || !D[k]) { await load().catch(() => {}); if (!MISS[k].size) full(); } }, 15000);
   setInterval(async () => {   // newly saved days
     const was = JSON.stringify(D.days); await Promise.all([loadGc().catch(() => {}), loadDx().catch(() => {})]); if (JSON.stringify(D.days) !== was) full();
   }, 10 * MIN);
 }
 window.addEventListener('DOMContentLoaded', () => { start().catch(e => { $('loading-text').textContent = 'Could not load: ' + e.message; console.error(e); }); });
-window.GcDxy = { V, GRID, D, K, ON, MINI, rebuild, show, act };
+window.GcDxy = { loadGc, V, GRID, D, K, ON, MINI, rebuild, show, act };
 })();
