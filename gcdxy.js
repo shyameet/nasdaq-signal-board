@@ -45,7 +45,7 @@ const MK = (() => {
 // switched-off line is only hidden: the trades still use it ----
 const wn = x => `${x.tf}m ${x.n}-${x.s}`, tfs = a => [...new Set(a.filter(x => x.on).map(x => x.tf + 'm'))].join(' ');
 const MENU = [
-  { id: 'main', name: 'Price', h: 388, items: [...K.ma.map((n, j) => ['e' + j, 'EMA ' + n]), ['mid', 'Mid line'], ...K.opens.map((q, j) => ['o' + j, q.name]), ['pc0', 'Prior close'], ['tr', 'Trades'], ['ds', 'Day separators']] },
+  { id: 'main', name: 'Price', h: 388, items: [...K.ma.map((n, j) => ['e' + j, 'EMA ' + n]), ['mid', 'Mid line'], ...K.opens.map((q, j) => ['o' + j, q.name]), ['pc0', 'Prior close'], ['sg', 'GC:DXY short'], ['lg', 'GC:DXY long', false], ['tr', 'Trades'], ['ds', 'Day separators']] },
   { id: 'pr', name: 'Range MACD', h: 105, items: [] },
   { id: 'pm', name: 'MACD', h: 80, items: K.macd.map((x, j) => ['m' + j, x.tf + 'm', x.on]) },
   { id: 'pa', name: 'Waves ' + tfs(K.waveA), h: 105, items: K.waveA.map((x, j) => ['a' + j, wn(x), x.on]) },
@@ -267,6 +267,19 @@ class View {
     for (const [i, name] of GRID.days) { const x = Math.round((X(i) + X(Math.max(0, i - 1))) / 2) + 0.5; if (!(x >= 0 && x <= w)) continue; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); if (id === 'main') g.fillText(name, x + 5, h - 10); }
     g.setLineDash([]);
   }
+  marks() {   // the trades to draw: { t, name, bg: the label's colour }. The GC:DXY signal (gold only) in violet, his v4 trades as on TradingView
+    const s = this.sig ? this.sig.filter(t => ON[t.side < 0 ? 'sg' : 'lg']).map(t => ({ t, name: 'GC:DXY', bg: '#ea80fc' })) : [], at = new Set(s.map(q => q.t.i0));
+    return [...(ON.tr ? this.R.trades.filter(t => !at.has(t.i0)).map(t => ({ t, name: 'GLOBEX v4', bg: t.side > 0 ? '#26c6da' : '#ff7043' })) : []), ...s];
+  }
+  checks() {   // the row above each chart: which parts of the GC:DXY setup hold, at the cursor or the last closed minute
+    const g = V.gc, x = V.dx, el = $(`${this.k}-chk`); if (!g.R || !x.R) return; const T = hover === null ? g.S.m.t[g.R.nc - 1] : GRID.t[hover];
+    const last = v => { const t = v.S.m.t; let lo = 0, hi = v.R.nc - 1, r = -1; while (lo <= hi) { const q = (lo + hi) >> 1; if (t[q] <= T) { r = q; lo = q + 1; } else hi = q - 1; } return r >= 0 && T - t[r] <= 5 * MIN ? r : -1; };
+    const gi = last(g), xi = last(x), P = ['stack', 'waves', 'macd'], n = d => P.filter(p => gi >= 0 && g.R.chk[p][gi] === d).length + P.filter(p => xi >= 0 && x.R.chk[p][xi] === -d).length, side = ON.lg && n(1) > n(-1) ? 1 : -1;
+    const me = this.k === 'gc', i = me ? gi : xi, want = me ? side : -side, all = n(side), open = me && g.sig && g.sig.find(t => t.side === side && t.i0 <= gi && (t.i1 === null || t.i1 > gi)), word = side < 0 ? 'SHORT' : 'LONG';
+    const chip = (p, name) => { const y = i >= 0 && this.R.chk[p][i] === want; return `<span class="ck${y ? ' y' : ''}">${y ? '✓' : '✗'} ${name}</span>`; };
+    const h = `<b>${this.mk.sym} fully ${want > 0 ? 'bullish' : 'bearish'}</b>${chip('stack', 'EMAs + Globex')}${chip('waves', 'Waves')}${chip('macd', 'MACD 1/3/5')}` + (me ? `<span class="st${all === 6 ? ' go' : ''}">${open ? `${word} open from ${open.en.toFixed(1)}` : all === 6 ? `${word} setup on: enters when the range MACD crosses ${side < 0 ? 'below' : 'above'} 0` : `${word} setup ${all} of 6`}</span>` : i < 0 ? '<span class="st">no DXY prices at this minute</span>' : '');
+    if (el._h !== h) { el._h = h; el.innerHTML = h; }
+  }
   span(t) { const m = this.S.m, a = GRID.at.get(m.t[t.i0]), b = GRID.at.get(m.t[t.i1 === null ? this.N - 1 : t.i1]); return a === undefined || b === undefined ? null : [a, b]; }
   levels() { return [...K.opens.map((q, k) => ({ name: q.name, color: q.color, dash: q.dash ? [8, 6] : [], w: 2, v: this.R.opens[k], on: ON['o' + k] })), { name: 'Prior close', color: K.prior.color, dash: [6, 4], w: 1, v: this.R.prior, on: ON.pc0 }]; }
   under(g, c, s) {   // the session levels (Globex solid, Tokyo, Shanghai and the prior close dashed) and the trade boxes, under the candles
@@ -283,7 +296,7 @@ class View {
       put();
     }
     g.setLineDash([]);
-    for (const t of ON.tr ? R.trades : []) {
+    for (const { t } of this.marks()) {
       const q = this.span(t); if (!q) continue; const x0 = this.px(c, q[0]), x1 = Math.max(this.px(c, q[1]), x0 + 1), e = s.priceToCoordinate(t.en);
       for (const [p, f] of [[t.tp, 'rgba(38, 166, 154, 0.3)'], [t.sl, 'rgba(239, 83, 80, 0.3)']]) { const y = s.priceToCoordinate(p); if (y === null || e === null) continue; g.fillStyle = f; g.fillRect(x0, Math.min(e, y), x1 - x0, Math.abs(e - y)); }
     }
@@ -297,9 +310,9 @@ class View {
       g.fillStyle = '#262626'; lines.forEach((q, j) => g.fillText(q, x, y0 + 10.5 + j * 13));
     };
     const res = d => mk.money ? usd(d * mk.dpp - mk.fee) : (d >= 0 ? '+' : '-') + Math.abs(d).toFixed(mk.dig);
-    for (const t of ON.tr ? R.trades : []) {
+    for (const { t, name, bg } of this.marks()) {
       const q = this.span(t); if (!q) continue; const L = t.side > 0, x0 = this.px(c, q[0]), x1 = this.px(c, q[1]); if (x1 < -120 || x0 > w + 120) continue;
-      box(x0, s.priceToCoordinate(L ? m.l[t.i0] : m.h[t.i0]), [`GLOBEX v4 ${L ? 'LONG' : 'SHORT'}${mk.money ? ' ' + K.tt.qty : ''} @ ${f(t.en)}`, `TP ${f(t.tp)}  ${res(mk.tp)}`, `SL ${f(t.sl)}  ${res(-mk.sl)}`], L ? '#26c6da' : '#ff7043', L);
+      box(x0, s.priceToCoordinate(L ? m.l[t.i0] : m.h[t.i0]), [`${name} ${L ? 'LONG' : 'SHORT'}${mk.money ? ' ' + K.tt.qty : ''} @ ${f(t.en)}`, `TP ${f(t.tp)}  ${res(mk.tp)}`, `SL ${f(t.sl)}  ${res(-mk.sl)}`], bg, L);
       if (t.i1 !== null) box(x1, s.priceToCoordinate(L ? m.h[t.i1] : m.l[t.i1]), [`EXIT ${t.why}`, res(t.pts)], (mk.money ? t.net : t.pts) > 0 ? '#3fbf7f' : '#e8604c', !L);
     }
     const x = this.px(c, GRID.t.length - 1), ys = []; if (x === null || x > w) return; g.textAlign = 'left'; g.font = '600 11px "IBM Plex Sans", "Segoe UI", sans-serif';
@@ -310,8 +323,8 @@ class View {
     }
   }
   triangles(g, c, h) {   // the range MACD's entries: a cyan triangle at the pane's foot for a long, an orange one at its top for a short
-    if (!this.R || !ON.tr) return;
-    for (const t of this.R.trades) { const q = this.span(t); if (!q) continue; const x = xAt(c, q[0]), L = t.side > 0, y = L ? h - 5 : 5; g.fillStyle = L ? '#26c6da' : '#ff7043'; g.beginPath(); g.moveTo(x, y + (L ? -8 : 8)); g.lineTo(x - 5, y); g.lineTo(x + 5, y); g.fill(); }
+    if (!this.R) return;
+    for (const { t, bg } of this.marks()) { const q = this.span(t); if (!q) continue; const x = xAt(c, q[0]), L = t.side > 0, y = L ? h - 5 : 5; g.fillStyle = bg; g.beginPath(); g.moveTo(x, y + (L ? -8 : 8)); g.lineTo(x - 5, y); g.lineTo(x + 5, y); g.fill(); }
   }
   // each pane's label (owner 21/12/2026: "and pane labels"; the board's Labels / Pane labels buttons hide the values / the whole label; the names stay with Labels off, so they still switch the lines):
   // minimise, move up, move down, the name, then its lines with their values at the cursor or the newest minute. A click on a line's name
@@ -325,12 +338,13 @@ class View {
     const btn = (a, id, t, tip) => `<button type="button" class="mb" data-${a}="${id}" title="${tip}" aria-label="${tip}: ${PNAME[id]}">${t}</button>`;
     for (const P of MENU) {
       const id = P.id, by = Object.fromEntries(this.L.filter(l => l.id === id).map(l => [l.key, l]));
-      const items = P.items.filter(([k, , on]) => (ON[k] || on !== false) && (by[k] || k === 'tr')).map(([k, name]) => `<button type="button" class="tg${ON[k] ? '' : ' no'}" data-k="${k}" aria-pressed="${ON[k]}" title="${ON[k] ? 'Hide' : 'Show'} ${name}">${name}${ON[k] && by[k] ? `<span class="t-v">${val(by[k])}</span>` : ''}</button>`).join('');
+      const items = P.items.filter(([k, , on]) => (ON[k] || on !== false) && (by[k] || k === 'tr' || this.k === 'gc' && (k === 'sg' || k === 'lg'))).map(([k, name]) => `<button type="button" class="tg${ON[k] ? '' : ' no'}" data-k="${k}" aria-pressed="${ON[k]}" title="${ON[k] ? 'Hide' : 'Show'} ${name}">${name}${ON[k] && by[k] ? `<span class="t-v">${val(by[k])}</span>` : ''}</button>`).join('');
       const more = id === 'main' ? `O ${p(m.o[i])} H ${p(m.h[i])} L ${p(m.l[i])} C ${p(m.c[i])}` : id === 'pr' ? `${mk.range} ticks ${val(by.pr)}` : '';
       set(id + '-t', `<span class="pb">${btn('min', id, MINI[id] ? '+' : '−', MINI[id] ? 'Open this pane' : 'Minimise this pane')}${btn('up', id, '▲', 'Move this pane up')}${btn('dn', id, '▼', 'Move this pane down')}</span><span class="nm">${P.name}</span><span class="tgs">${items}</span>${more ? `<span class="t-v vals">${more}</span>` : ''}`);
     }
     const L = this.N - 1, g = R.opens[0][L], d = m.c[L] - g, sg = d >= 0 ? '+' : '−', old = Date.now() - m.t[L] > 15 * MIN;
     set('px', `<b>${p(m.c[L])}</b>` + (ok(d) ? ` <span class="${d >= 0 ? 'up' : 'down'}" title="Since the Globex open">${sg}${Math.abs(d).toFixed(mk.dig)} (${sg}${Math.abs(d / g * 100).toFixed(2)}%)</span>` : ''));
+    this.checks();
     set('note', old ? `Last minute ${label(m.t[L])}` : '');
   }
 }
@@ -345,6 +359,7 @@ function rebuild() {
   const old = GRID.t, keep = old.length && touched ? (lead && lead.v.idx ? lead.v : vs[0]).view() : null;
   GRID.t = [...set].sort((a, b) => a - b); GRID.at = new Map(GRID.t.map((t, i) => [t, i])); GRID.v++;
   GRID.days = []; let dn = null; GRID.t.forEach((t, i) => { let n = NsbCme.dayNo(t); while ([0, 6].includes(new Date(n * 86400000).getUTCDay())) n++; /* a minute quoted before Sunday's open: Monday's */ if (n !== dn) { const d = new Date(n * 86400000); GRID.days.push([i, `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getUTCDay()]} ${d.getUTCDate()} ${MON[d.getUTCMonth()]}`]); dn = n; } });
+  V.gc.sig = V.gc.R && V.dx.R ? [{ short: true }, { long: true }].flatMap(o => GcDxyCalc.signal(V.gc.R, V.gc.S.m, V.dx.R, V.dx.S.m, o).trades) : null;
   for (const v of vs) v.draw();
   const N = GRID.t.length; let r = { from: N - FIRST, to: N + 14 };
   if (keep) {   // you scrolled or zoomed: the same minutes again, or still the newest ones when they were on screen

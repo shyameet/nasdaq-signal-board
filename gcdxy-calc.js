@@ -62,7 +62,7 @@ function compute(m, pre, days, mk, nClosed, cme) {
     }
     return { v, d };
   };
-  const R = { N, t, day, min };
+  const R = { N, t, day, min, nc: nClosed };
 
   // ---- Magic MA: 5m EMA 8 / 21 / 47, coloured by their own slope and the 8 against the 601 --------------------------------------
   const KM = CFG.maCol, ma = CFG.ma.map(n => step(CFG.maTf, n)), base = step(CFG.maTf, CFG.maBase).v;
@@ -117,13 +117,28 @@ function compute(m, pre, days, mk, nClosed, cme) {
     side[i] = s && pane(7, 9, i) === s && pane(4, 5, i) === s && m3[i] * s > 0 && m5[i] * s > 0 ? s : 0;
   }
   R.side = side;
-  const T = CFG.tt, trades = []; let pos = null, armU = false, armD = false, used = 0, dn = 0, dnet = 0, halt = false;
+  // the owner's "fully bullish / bearish" of the GC:DXY signal (21/12/2026): stack = price and the 5m EMA 8, 21, 47 and the Mid line all
+  // beyond the Globex open, and in order (8 > 21 > 47 > Mid); waves = every 8-47 wave beyond every 21-47 wave over both wave panes (7m 9m 5m,
+  // 3m), all on that side of 0; macd = the 1m, 3m and 5m MACD all on that side of 0. +1 bullish, -1 bearish, 0 neither
+  R.chk = { stack: new Int8Array(N), waves: new Int8Array(N), macd: new Int8Array(N) }; R.full = new Int8Array(N);
+  { const w3 = [wave(3, 8), wave(3, 21)], ws = [P[7], P[9], P[5], w3], m1 = macd(1);
+    for (let i = 0; i < N; i++) {
+      const q = (md[0][i] + md[1][i] + md[2][i] + md[3][i]) / 4, g = R.opens[0][i], x = [e8[i], e21[i], e47[i], q];
+      const st = c[i] > g && x[3] > g && x[0] > x[1] && x[1] > x[2] && x[2] > x[3] ? 1 : c[i] < g && x[3] < g && x[0] < x[1] && x[1] < x[2] && x[2] < x[3] ? -1 : 0;   // (in order, so the Mid line is the one nearest the open)
+      let wl = Infinity, wh = -Infinity, bl = Infinity, bh = -Infinity; for (const [w, b] of ws) { wl = Math.min(wl, w[i]); wh = Math.max(wh, w[i]); bl = Math.min(bl, b[i]); bh = Math.max(bh, b[i]); }
+      const wv = wl > bh && bl > 0 ? 1 : wh < bl && bh < 0 ? -1 : 0, mc = m1[i] > 0 && m3[i] > 0 && m5[i] > 0 ? 1 : m1[i] < 0 && m3[i] < 0 && m5[i] < 0 ? -1 : 0;
+      R.chk.stack[i] = st; R.chk.waves[i] = wv; R.chk.macd[i] = mc; R.full[i] = st && st === wv && st === mc ? st : 0;
+    } }
+  // the trade engine: entries on the range MACD's cross of 0 while `side` holds; arm = the pullback must start inside the same trend (v4)
+  const T = CFG.tt;
+  R.run = (side, arm, one) => {
+  const trades = []; let pos = null, armU = false, armD = false, used = 0, dn = 0, dnet = 0, halt = false;
   for (let i = 1; i < nClosed; i++) {
     if (day[i] !== day[i - 1]) { dn = 0; dnet = 0; halt = false; }
     const s = side[i], r = rm[i], p = rm[i - 1] || 0, up = r > 0 && p <= 0, down = r < 0 && p >= 0, shut = min[i] + 1 >= T.flat;
     if (s !== used) used = 0;
     if (s !== 1) armU = false; if (s !== -1) armD = false;
-    const gU = armU && up, gD = armD && down;
+    const gU = (armU || !arm) && up, gD = (armD || !arm) && down;
     if (s === 1 && r < 0) armU = true; if (s === -1 && r > 0) armD = true;
     if (gU) armU = false; if (gD) armD = false;
     let exited = false;
@@ -136,11 +151,13 @@ function compute(m, pre, days, mk, nClosed, cme) {
       if (why) { pos.i1 = i; pos.why = why; pos.x = x; pos.pts = (x - pos.en) * d; pos.net = pos.pts * mk.dpp - mk.fee; dnet += pos.net; if (dnet >= T.capUp || dnet <= -T.capDn) halt = true; pos = null; exited = true; }
     }
     const g = gU ? 1 : gD ? -1 : 0;
-    if (g && g === s && !pos && !exited && !shut && !used && dn < T.maxDay && !halt) {
+    if (g && g === s && !pos && !exited && !shut && !(one && used) && dn < T.maxDay && !halt) {
       pos = { i0: i, side: g, en: c[i], tp: +(c[i] + g * mk.tp).toFixed(6), sl: +(c[i] - g * mk.sl).toFixed(6), i1: null }; trades.push(pos); used = g; dn++;
     }
   }
-  R.trades = trades;
+    return trades;
+  };
+  R.trades = R.run(side, true, true);
 
   // the forming minute's new price: every live line's newest value without a full rebuild (closed minutes, the range MACD, trades and
   // states don't change until the minute closes)
@@ -156,6 +173,13 @@ function compute(m, pre, days, mk, nClosed, cme) {
   };
   return R;
 }
-const api = { compute, CFG };
+// the GC:DXY signal on gold: SHORT while the dollar index is fully bullish and gold fully bearish, entered on gold's range MACD crossing
+// down through 0 (LONG: the mirror). The index's last minute at or before gold's, none when it is more than 5 minutes old (its evening pause)
+function signal(G, g, X, x, o) {
+  const n = G.N, side = new Int8Array(n); let q = -1;
+  for (let i = 0; i < n; i++) { while (q + 1 < X.nc && x.t[q + 1] <= g.t[i]) q++; if (q < 0 || g.t[i] - x.t[q] > 5 * MIN) continue; const s = G.full[i]; if (s && X.full[q] === -s && (s < 0 ? o.short : o.long)) side[i] = s; }
+  return { side, trades: G.run(side, !!o.arm, o.one !== false) };
+}
+const api = { compute, signal, CFG };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GcDxyCalc = api;
 })(typeof window !== 'undefined' ? window : globalThis);

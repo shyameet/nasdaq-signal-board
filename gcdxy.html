@@ -22,8 +22,8 @@
 <script src="live.js?v=9"></script>
 <script src="draw.js?v=14"></script>
 <script src="install.js?v=2"></script>
-<script src="gcdxy-calc.js?v=3"></script>
-<script src="gcdxy.js?v=4"></script>
+<script src="gcdxy-calc.js?v=4"></script>
+<script src="gcdxy.js?v=5"></script>
 <script src="labels.js?v=3" defer></script>
 <script src="clock.js?v=1" defer></script>
 <script src="rec.js?v=7" defer></script>
@@ -57,6 +57,9 @@
   .chead { flex: none; display: flex; align-items: baseline; gap: 10px; height: 32px; padding: 4px 100px 0 10px; white-space: nowrap; overflow: hidden; background: var(--surface); border-bottom: 1px solid var(--line); }
   .chead h2 { margin: 0; font-size: 15px; font-weight: 700; } .full { color: var(--muted); font-size: 12px; } .px { font-size: 13px; } .px b { font-size: 16px; }
   .note { color: var(--warn); font-size: 12px; }
+  .chk { flex: none; display: flex; align-items: center; gap: 7px; height: 27px; padding: 0 10px; white-space: nowrap; overflow: hidden; background: #0c1118; border-bottom: 1px solid var(--line); font-size: 12px; }
+  .chk b { font-weight: 600; } .ck { padding: 1px 8px; border: 1px solid var(--line-strong); border-radius: 10px; color: var(--muted); } .ck.y { border-color: #2bb68a; color: #5fdcb2; }
+  .chk .st { margin-left: auto; color: var(--muted); font-weight: 600; } .chk .st.go { padding: 1px 9px; border-radius: 10px; background: #ea80fc; color: #1c1220; }
   /* the panes' heights: his TradingView proportions (gcdxy.js) */
   .stack { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
   .pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; border-top: 1px solid rgb(126, 87, 194); flex: 105 1 0; }
@@ -115,6 +118,7 @@
 <main class="board" id="board">
   <section class="col" id="gc">
     <div class="chead"><h2>MGC</h2><span class="full">Micro gold</span><span class="gseg" id="gc-bt" role="group" aria-label="Candles" title="The price pane's candles; the indicator panes stay on 1-minute time"></span><span class="bsz" id="gc-bs" hidden><input type="number" id="gc-bsv" min="0.1" step="any" aria-label="Candle size"><small id="gc-bsu"></small></span><span class="px num" id="gc-px"></span><span class="note" id="gc-note"></span></div>
+    <div class="chk" id="gc-chk"></div>
     <div class="stack">
       <div class="pane main" id="gc-main"><div class="tag mix" id="gc-main-t"></div></div>
       <div class="pane pr" id="gc-pr"><div class="tag mix" id="gc-pr-t"></div></div>
@@ -126,6 +130,7 @@
   <div class="split" id="split" title="Drag to resize, double-click for 50 / 50"></div>
   <section class="col" id="dx">
     <div class="chead"><h2>DXY</h2><span class="full">US dollar index</span><span class="gseg" id="dx-bt" role="group" aria-label="Candles" title="The price pane's candles; the indicator panes stay on 1-minute time"></span><span class="bsz" id="dx-bs" hidden><input type="number" id="dx-bsv" min="0.1" step="any" aria-label="Candle size"><small id="dx-bsu"></small></span><span class="px num" id="dx-px"></span><span class="note" id="dx-note"></span></div>
+    <div class="chk" id="dx-chk"></div>
     <div class="stack">
       <div class="pane main" id="dx-main"><div class="tag mix" id="dx-main-t"></div></div>
       <div class="pane pr" id="dx-pr"><div class="tag mix" id="dx-pr-t"></div></div>
