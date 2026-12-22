@@ -44,6 +44,7 @@ Hyperliquid or TradingView.
 | `daypick.js` | the calendar that picks a day |
 | `rolls.js` | the futures' contract switches (Commodities, MNQ): older candles moved by the gap so the chart runs on smoothly, a mark at each switch, and a warning on the switch day and the trading day before it |
 | `labels.js` | the Labels switch (a short explanation on each control) |
+| `pattern2.html`, `pattern2.js` | the **Pattern 2** tab (owner 23/12/2026): MNQ MES MGC M2K MYM NG HO ZL SIL at a glance - which waves agree, what is missing, the price a 3-minute candle must close at - with alarm sounds, flashing tiles, and every trade by day and week. The rule runs in the watcher (`Backtest/pattern2_board` in the lab repo), which writes `state.json` and `trades.json` to this repo's own branch `p2-live` (one commit, replaced each time) when a market changes stage; the page lays the live prices of `live.js` over them (HO and ZL are not on that stream) |
 | `live.js` | today's live candles of MNQ, MCL, NG, the India markets and the MCX minis from the VPS's stream, the live dot every page shows, and the password box for live prices |
 | `basket.json` | the stocks on offer (the default 10 and the extra 3) and their reference prices |
 | `data/1m/` | Hyperliquid 1-minute candles of the board's markets, one file per UTC day, from the VPS's daily archive (from 18 Oct 2026, that day only from its evening) |
