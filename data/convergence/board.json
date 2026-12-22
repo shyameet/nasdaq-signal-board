@@ -1,115 +1,115 @@
 {
- "asof": "2026-12-21",
- "created": "2026-12-21T22:18:05Z",
+ "asof": "2026-12-22",
+ "created": "2026-12-22T22:18:02Z",
  "window_nights": 10,
  "rule": "enter: top 8 on 2 reviews running; leave: below 15 or not liquid; at most 2 swaps a review; 10 names, equal weight; score = 10-night sync with MNQ",
  "members": [
   {
    "tk": "ARM",
    "coin": "xyz:ARM",
-   "sync": 0.87,
+   "sync": 0.879,
    "rank": 2
   },
   {
    "tk": "MRVL",
    "coin": "xyz:MRVL",
-   "sync": 0.852,
-   "rank": 7
+   "sync": 0.864,
+   "rank": 5
   },
   {
    "tk": "AMD",
    "coin": "xyz:AMD",
-   "sync": 0.865,
-   "rank": 4
+   "sync": 0.875,
+   "rank": 3
   },
   {
    "tk": "NBIS",
    "coin": "xyz:NBIS",
    "sync": 0.848,
-   "rank": 10
+   "rank": 12
   },
   {
    "tk": "INTC",
    "coin": "xyz:INTC",
-   "sync": 0.869,
-   "rank": 3
+   "sync": 0.867,
+   "rank": 4
   },
   {
    "tk": "BE",
    "coin": "xyz:BE",
-   "sync": 0.852,
-   "rank": 8
+   "sync": 0.863,
+   "rank": 6
   },
   {
    "tk": "LITE",
    "coin": "xyz:LITE",
-   "sync": 0.837,
-   "rank": 15
+   "sync": 0.85,
+   "rank": 11
   },
   {
    "tk": "IREN",
    "coin": "xyz:IREN",
-   "sync": 0.862,
-   "rank": 5
+   "sync": 0.86,
+   "rank": 7
   },
   {
    "tk": "DELL",
    "coin": "xyz:DELL",
-   "sync": 0.872,
+   "sync": 0.885,
    "rank": 1
   },
   {
    "tk": "PLTR",
    "coin": "xyz:PLTR",
-   "sync": 0.845,
-   "rank": 11
+   "sync": 0.838,
+   "rank": 16
   }
  ],
  "weights": {
-  "ARM": 0.0039,
-  "MRVL": 0.00704,
-  "AMD": 0.03838,
-  "NBIS": 0.00116,
-  "INTC": 0.01416,
+  "ARM": 0.00393,
+  "MRVL": 0.00701,
+  "AMD": 0.03765,
+  "NBIS": 0.00108,
+  "INTC": 0.01421,
   "BE": 0.0,
-  "LITE": 0.00284,
+  "LITE": 0.00282,
   "IREN": 0.0,
   "DELL": 0.0,
-  "PLTR": 0.02155
+  "PLTR": 0.02176
  },
  "challengers": [
   {
-   "tk": "NVDA",
-   "coin": "xyz:NVDA",
-   "sync": 0.855,
-   "rank": 6,
-   "streak": 2
-  },
-  {
    "tk": "WDC",
    "coin": "xyz:WDC",
-   "sync": 0.851,
-   "rank": 9,
-   "streak": 0
-  },
-  {
-   "tk": "ORCL",
-   "coin": "xyz:ORCL",
-   "sync": 0.845,
-   "rank": 12,
-   "streak": 0
+   "sync": 0.86,
+   "rank": 8,
+   "streak": 1
   },
   {
    "tk": "AAOI",
    "coin": "xyz:AAOI",
-   "sync": 0.843,
-   "rank": 13,
+   "sync": 0.859,
+   "rank": 9,
+   "streak": 0
+  },
+  {
+   "tk": "NVDA",
+   "coin": "xyz:NVDA",
+   "sync": 0.858,
+   "rank": 10,
    "streak": 0
   },
   {
    "tk": "CRWV",
    "coin": "xyz:CRWV",
-   "sync": 0.843,
+   "sync": 0.847,
+   "rank": 13,
+   "streak": 0
+  },
+  {
+   "tk": "ORCL",
+   "coin": "xyz:ORCL",
+   "sync": 0.846,
    "rank": 14,
    "streak": 0
   }
