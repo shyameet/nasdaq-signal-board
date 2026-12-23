@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#262626">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self' https://api.github.com https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+<title>RDX Today</title>
+<link rel="icon" href="logo.png">
+<link rel="apple-touch-icon" href="logo.png">
+<link rel="stylesheet" href="lock.css">
+<style id="skin"></style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand"><img src="logo.png" alt="Indra Quant logo" height="46"><img src="wordmark.png" alt="I/Q Indra/Quant" height="30"></div>
+  <div class="rule"></div>
+  <div class="bar"><p class="title">RDX Today</p><p class="stamp"><span id="link" class="link">locked</span></p></div>
+
+  <form id="lock" class="lock" autocomplete="off" hidden>
+    <h1 id="lockh">Open this page with your private link</h1>
+    <p id="lockp">One tap on the link opens it, with nothing to type. This device normally remembers it. If the page is locked again, open the same link again.</p>
+    <p id="say" class="say" role="status"></p>
+    <details id="paste">
+      <summary>Paste the link instead</summary>
+      <label for="pass">Private link</label>
+      <div class="field"><input id="pass" name="link" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-describedby="say"><button id="open" type="submit">Open</button></div>
+      <p class="hint">For example after adding this page to an iPhone's Home Screen.</p>
+    </details>
+    <p class="hint">Rahul's laptop has the link: "ONLINE DASHBOARD LINK" on the Desktop. This page is view only.</p>
+  </form>
+
+  <div id="lost" class="lost" role="status" hidden><b id="act" hidden></b><span id="why"></span></div>
+  <main id="main" hidden></main>
+  <footer id="foot" hidden>
+    <p id="say2"></p>
+    <p class="acts"><button id="again" type="button">Look again now</button><button id="forget" type="button">Remove from this device</button></p>
+  </footer>
+  <noscript><p class="lost">This page needs JavaScript to unlock.</p></noscript>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
