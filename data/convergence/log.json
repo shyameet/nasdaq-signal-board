@@ -120,5 +120,17 @@
    "IREN"
   ],
   "applies_from": "2026-12-21"
+ },
+ {
+  "night": "2026-12-24",
+  "out": [
+   "ARM",
+   "LITE"
+  ],
+  "inn": [
+   "AAOI",
+   "NVDA"
+  ],
+  "applies_from": "2026-12-25"
  }
 ]
