@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Edge Garden · Indra Quant Signal Board</title>
+<meta name="description" content="Every strategy keeps running in simulation: which ones are blooming, which are fading, and which prop account fits a bloom now.">
+<meta name="theme-color" content="#0a0d12">
+<link rel="stylesheet" href="appbar.css?v=2">
+<link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="brand/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
+<link rel="manifest" href="brand/site.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<script src="install.js?v=2"></script>
+<script src="garden.js?v=1" defer></script>
+<script src="clock.js?v=1" defer></script>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0a0d12; --surface: #0e131a; --tile: #121922; --tile-2: #161e29; --line: #1c2430; --line-strong: #283240;
+    --text: #e8eef6; --muted: #8d99ab; --faint: #66748a; --up: #2bb68a; --down: #f0555f; --accent: #5b8cff; --warn: #f2b33d;
+    --font-ui: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; --font-num: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--bg); color: var(--text); font: 14px/1.45 var(--font-ui); -webkit-font-smoothing: antialiased; }
+  [hidden] { display: none !important; }
+  button, select { font: inherit; color: inherit; } button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+  .up { color: var(--up); } .down { color: var(--down); } .mut { color: var(--muted); }
+  .topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 5px 10px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; } .iq-lock { height: 24px; width: auto; display: block; }
+  .tabs { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+  .tabs a { padding: 4px 9px; border-radius: 6px; color: var(--muted); text-decoration: none; font-size: 12.5px; font-weight: 500; } .tabs a:hover { color: var(--text); }
+  .tabs a[aria-current="page"] { background: var(--tile); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+  main { max-width: 1560px; margin: 0 auto; padding: 18px 16px 48px; display: grid; gap: 28px; }
+  .head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; }
+  h1 { margin: 0; font-size: 26px; line-height: 1.25; font-weight: 600; letter-spacing: -.01em; text-wrap: balance; } h1 + p { margin: 4px 0 0; color: var(--muted); }
+  h2 { margin: 0; font-size: 17px; font-weight: 600; }
+  .ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .btn { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 6px 13px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--tile); color: var(--text); font-weight: 500; font-size: 13px; }
+  .btn:hover { border-color: #3a475a; background: var(--tile-2); } .btn[aria-pressed="true"] { border-color: var(--accent); } .btn.need { border-color: var(--warn); color: var(--warn); }
+  .btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .conn { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; } .conn i { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); } .conn.ok i { background: var(--up); } .conn.bad { color: var(--down); } .conn.bad i { background: var(--down); }
+
+  
+  .lede { color: var(--muted); max-width: 900px; margin: 6px 0 0; }
+  .asof { color: var(--faint); font-size: 12.5px; }
+  section > header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 10px; } section > header .mut { font-size: 13px; }
+  .alerts { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; }
+  .al { position: relative; display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--tile); }
+  .al.bloom, .al.revived { border-color: color-mix(in srgb, var(--up) 55%, var(--line)); background: color-mix(in srgb, var(--up) 6%, var(--tile)); }
+  .al.fade { border-color: color-mix(in srgb, var(--down) 45%, var(--line)); }
+  .al.turn { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 6%, var(--tile)); }
+  .al .k { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); } .al .k b { color: var(--text); font-size: 15px; }
+  .new { margin-left: auto; padding: 1px 7px; border-radius: 6px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .04em; }
+  .fit { font-size: 13px; color: var(--text); } .fit .mut { font-size: 12.5px; }
+  .sum { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+  .hcard { padding: 10px 12px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); display: grid; gap: 4px; font-size: 13px; }
+  .hcard b { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+  .plants { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+  .pl { display: grid; gap: 8px; padding: 13px 15px; border: 1px solid var(--line); border-radius: 13px; background: var(--tile); min-width: 0; }
+  .pl.bloom, .pl.revived { border-color: color-mix(in srgb, var(--up) 55%, var(--line)); } .pl.seed { background: var(--surface); }
+  .pl .t1 { display: flex; align-items: baseline; gap: 8px; } .pl .t1 b { font-size: 17px; font-weight: 600; } .pl .t1 span { color: var(--muted); font-size: 12.5px; }
+  .chip { padding: 2px 9px; border-radius: 7px; border: 1px solid var(--line-strong); font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--muted); }
+  .chip.bloom, .chip.revived { color: var(--up); border-color: color-mix(in srgb, var(--up) 60%, var(--line)); } .chip.fade { color: var(--down); border-color: color-mix(in srgb, var(--down) 50%, var(--line)); }
+  .chip.turn { color: var(--warn); border-color: var(--warn); }
+  .row { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); } .row b { color: var(--text); font-weight: 600; }
+  .spark { width: 100%; height: 56px; display: block; }
+  .halves { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--faint); }
+  .note { color: var(--faint); font-size: 12.5px; max-width: 1000px; }
+  @media (max-width: 760px) { .sum { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="replay.html" title="Indra Quant Signal Board"><img class="iq-lock" src="brand/iq_lockup.svg" alt="Indra Quant" height="24"></a>
+  <nav class="tabs" aria-label="Pages"><a href="replay.html">Nasdaq</a><a href="india-replay.html">India</a><a href="commodities.html">Commodities</a><a href="perps.html">Perps</a><a href="weekend-gap.html">Weekend Gap</a><a href="compare.html">Compare</a><a href="paper.html">Paper</a><a href="rdx.html">RDX</a><a href="pattern2.html">Pattern 2</a><a href="gcdxy.html">GC:DXY</a><a aria-current="page" href="garden.html" title="Edge Garden: every strategy in simulation, what is blooming, what is fading">Garden</a><a aria-current="page" href="garden.html" title="Edge Garden: every strategy in simulation, what is blooming, what is fading">Garden</a><a href="stars.html">Stars</a><a href="nextday.html">Next Day</a><a href="dayguide.html">Day Guide</a><a href="liveplan.html">Live Plan</a></nav>
+</header>
+<main>
+  <div class="head"><div><h1>Edge Garden</h1>
+    <p class="lede">Every strategy keeps running in simulation. A plant <b>blooms</b> when its last 20 trades are in profit and ahead of five random twins (the same entries and exits, random side); it <b>fades</b> when they are not. Money follows blooms.</p></div>
+    <div class="asof" id="asof"></div></div>
+  <section aria-labelledby="alh"><header><h2 id="alh">What changed</h2><span class="mut" id="alsub"></span></header><div class="alerts" id="alerts"></div></section>
+  <section aria-labelledby="smh"><header><h2 id="smh">The whole garden</h2><span class="mut">every plant always on, against money following blooms</span></header><div class="sum" id="sum"></div></section>
+  <section aria-labelledby="plh"><header><h2 id="plh">Plants</h2><span class="mut" id="plsub"></span></header><div class="plants" id="plants"></div></section>
+  <p class="note">Simulated trades, flat by 15:35 New York, fees and one tick of slippage included. A change of state counts once it holds for three trades. Prop fits use the firms' funded-account rules on the plant's last six months (evaluations not simulated, so the multiples are optimistic) and are compared with the same plan on the plant's random twins. Not a recommendation to trade.</p>
+</main>
+</body>
+</html>
