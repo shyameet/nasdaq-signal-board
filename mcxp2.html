@@ -114,29 +114,35 @@
   .nav { display: inline-flex; align-items: center; gap: 8px; }
   .sum { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin-bottom: 10px; }
   .sc { display: grid; gap: 2px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); } .sc b { font-size: 12.5px; color: var(--muted); font-weight: 600; } .sc .num { font-size: 17px; }
-  .rows { display: grid; gap: 6px; } .r { display: grid; grid-template-columns: 105px 130px 50px minmax(160px, 1.4fr) 150px minmax(120px, 1fr) 90px; gap: 10px; align-items: center; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--tile); font-size: 13px; }
-  .r .num:last-child { text-align: right; } @media (max-width: 900px) { .r { grid-template-columns: 1fr 1fr; } }
+  .head > div:first-child { flex: 1 1 520px; min-width: 0; } .pp .chip { justify-self: start; }
+  .pp { display: grid; gap: 4px; padding: 7px 9px; border-radius: 9px; background: var(--surface); } .pp.ready .chip { color: var(--warn); border-color: var(--warn); } .pp.signal .chip { color: var(--side, var(--warn)); }
+  .pt { font-style: normal; font-size: 11px; padding: 0 5px; border: 1px solid var(--line-strong); border-radius: 5px; color: var(--muted); }
+  .rows { display: grid; gap: 6px; } .r { display: grid; grid-template-columns: 105px 150px 50px minmax(150px, 1.3fr) 140px minmax(150px, 1fr) 110px 90px; gap: 10px; align-items: center; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--tile); font-size: 13px; }
+  main { grid-template-columns: minmax(0, 1fr); } .r > * { min-width: 0; overflow-wrap: anywhere; }
+  .r .num:last-child { text-align: right; } @media (max-width: 1100px) { .r { grid-template-columns: 1fr 1fr 1fr; } }
   .foot, .lede { color: var(--faint); font-size: 12.5px; max-width: 1000px; } .lede { color: var(--muted); font-size: 14px; }
 </style>
 </head>
 <body>
 <header class="topbar">
   <a class="brand" href="replay.html" title="Indra Quant Signal Board"><img class="iq-lock" src="brand/iq_lockup.svg" alt="Indra Quant" height="24"></a>
-  <nav class="tabs" aria-label="Pages"><a href="replay.html">Nasdaq</a><a href="india-replay.html">India</a><a href="commodities.html">Commodities</a><a href="perps.html">Perps</a><a href="weekend-gap.html">Weekend Gap</a><a href="compare.html">Compare</a><a href="paper.html">Paper</a><a href="rdx.html">RDX</a><a href="pattern2.html">Pattern 2</a><a href="mcxp2.html" title="MCX Pattern 2: the same rule on MCX crude oil and natural gas, live, with the ATM option it buys">MCX P2</a><a href="gcdxy.html">GC:DXY</a><a href="garden.html" title="Edge Garden: every strategy in simulation, what is blooming, what is fading">Garden</a><a href="stars.html">Stars</a><a href="nextday.html">Next Day</a><a href="dayguide.html">Day Guide</a><a href="liveplan.html">Live Plan</a></nav>
+  <nav class="tabs" aria-label="Pages"><a href="replay.html">Nasdaq</a><a href="india-replay.html">India</a><a href="commodities.html">Commodities</a><a href="perps.html">Perps</a><a href="weekend-gap.html">Weekend Gap</a><a href="compare.html">Compare</a><a href="paper.html">Paper</a><a href="rdx.html">RDX</a><a href="pattern2.html">Pattern 2</a><a aria-current="page" href="mcxp2.html" title="MCX Pattern 2: the same rule on MCX crude oil and natural gas, live, with the ATM option it buys">MCX P2</a><a href="gcdxy.html">GC:DXY</a><a href="garden.html" title="Edge Garden: every strategy in simulation, what is blooming, what is fading">Garden</a><a href="stars.html">Stars</a><a href="nextday.html">Next Day</a><a href="dayguide.html">Day Guide</a><a href="liveplan.html">Live Plan</a></nav>
 </header>
 <main>
   <section class="sec">
     <div class="head"><div><h1 id="hl">Loading MCX minutes…</h1>
-      <p class="lede">Pattern 2 on MCX crude oil mini and natural gas mini, live: the 3h, 1D, 7m and 9m waves agree, and the 3m 8/47 crosses the 3m 21/47 through its coloured side (short: the 21/47 blue, long: yellow), at a 3-minute close. Each signal buys the ATM option of the day's series: a call on a long, a put on a short, 1 lot, out at +4% or −8% of the premium or at the session's end.</p></div>
+      <p class="lede">Pattern 2 on MCX crude oil mini and natural gas mini, live. 3m: the 3h, 1D, 7m and 9m waves agree, and the 3m 8/47 crosses the 3m 21/47 through its coloured side (short: the 21/47 blue, long: yellow) at a 3-minute close. 2m: the same, with the 2m 8/21 crossing the 2m 21/47 at a 2-minute close and the 3m 21/47 already on the trade's side. Each signal buys the ATM option of the day's series: a call on a long, a put on a short, 1 lot, out at +4% or −8% of the premium or at the session's end.</p></div>
       <div class="ctl"><button type="button" class="btn need" id="snd" aria-pressed="false">Click to allow sound</button></div></div>
     <div class="grid" id="grid" aria-live="polite"></div>
   </section>
   <section class="sec" aria-labelledby="trh">
     <header><h2 id="trh">Option trades</h2>
       <div class="seg" role="group" aria-label="Period" id="per"><button type="button" data-p="day">Day</button><button type="button" data-p="week">Week</button><button type="button" data-p="all">All</button></div>
+      <div class="seg" role="group" aria-label="Pattern" id="pat"><button type="button" data-q="all">Both</button><button type="button" data-q="3m">3m</button><button type="button" data-q="2m">2m</button></div>
       <div class="nav" id="nav"><button type="button" class="btn" id="prev" aria-label="Earlier">‹</button><b id="when"></b><button type="button" class="btn" id="next" aria-label="Later">›</button></div>
       <button type="button" class="btn" id="csv" style="margin-left:auto">Download CSV</button></header>
     <div class="sum" id="sum"></div>
+    <p class="mut" id="stats"></p>
     <div class="rows" id="rows"></div>
     <p class="foot" id="foot"></p>
   </section>

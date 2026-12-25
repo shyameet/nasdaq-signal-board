@@ -36,13 +36,17 @@
     // m: {t[], o[], h[], l[], c[]} ms UTC, oldest first. opt: {anchor, daily:[[t ms, close]], tgt, stp (shares of price), tick, flatMin, noNewMin, sessionEnd(t)->ms}
     const n = m.t.length, A = opt.anchor;
     const [f3, s3] = closedWaves(m, A, 3, [[8, 47], [21, 47]]), [y7] = closedWaves(m, A, 7, [[21, 47]]), [y9] = closedWaves(m, A, 9, [[21, 47]]);
+    // the 2-minute pattern (owner 25/12, from his gold marks): the 2m EMA 8-21 crosses the 2m EMA 21-47 through its coloured side at a 2m close,
+    // with the 3m EMA 21-47 already on the trade's side (his exclusions all had it the other colour) and the same 3h / 1D / 7m / 9m filters
+    const two = opt.pattern === '2m', TF = two ? 2 : 3;
+    const [fx, sx] = two ? closedWaves(m, A, 2, [[8, 21], [21, 47]]) : [f3, s3];
     const [u3h] = closedWaves(m, A, 180, [[5, 8]]), d1 = dailyWave(m, A, opt.daily);
-    const key3 = t => { const d = Math.floor((t - A) / DAY); return d * 100000 + Math.floor((t - A - d * DAY) / MIN / 3); };
+    const key3 = t => { const d = Math.floor((t - A) / DAY); return d * 100000 + Math.floor((t - A - d * DAY) / MIN / TF); };
     const sig = new Int8Array(n); let pf = NaN, ps = NaN;
     const trades = [], state = new Array(n);
     let pos = null;
     for (let i = 0; i < n; i++) {
-      const t = m.t[i], end3 = i + 1 >= n ? (t + MIN) % (3 * MIN) === (A % (3 * MIN)) : key3(m.t[i + 1]) !== key3(t) || t + MIN >= (Math.floor((t - A) / (3 * MIN)) + 1) * 3 * MIN + A;
+      const t = m.t[i], end3 = i + 1 >= n ? (t + MIN) % (TF * MIN) === (A % (TF * MIN)) : key3(m.t[i + 1]) !== key3(t) || t + MIN >= (Math.floor((t - A) / (TF * MIN)) + 1) * TF * MIN + A;
       const bear = u3h[i] < 0 && d1[i] < 0 && y7[i] < 0 && y9[i] < 0, bull = u3h[i] > 0 && d1[i] > 0 && y7[i] > 0 && y9[i] > 0;
       const se = opt.sessionEnd(t), late = t + MIN > se - opt.noNewMin * MIN;
       if (pos && i > pos.i) {                                  // manage the open trade on this minute
@@ -52,10 +56,10 @@
       }
       if (end3) {
         if (!isNaN(pf) && !late) {
-          if (pf >= ps && f3[i] < s3[i] && s3[i] > 0 && bear) sig[i] = -1;
-          else if (pf <= ps && f3[i] > s3[i] && s3[i] < 0 && bull) sig[i] = 1;
+          if (pf >= ps && fx[i] < sx[i] && sx[i] > 0 && bear && (!two || s3[i] < 0)) sig[i] = -1;
+          else if (pf <= ps && fx[i] > sx[i] && sx[i] < 0 && bull && (!two || s3[i] > 0)) sig[i] = 1;
         }
-        pf = f3[i]; ps = s3[i];
+        pf = fx[i]; ps = sx[i];
       }
       if (sig[i] && !pos) {
         const k = sig[i], e = m.c[i], tk = opt.tick, rt = v => Math.round(v / tk) * tk;
@@ -63,9 +67,9 @@
         const tg = opt.tgtPts != null ? opt.tgtPts : e * opt.tgt, sp = opt.stpPts != null ? opt.stpPts : e * opt.stp;
         pos.target = rt(e - k * -tg); pos.stop = rt(e - k * sp);
       }
-      state[i] = { f3: f3[i], s3: s3[i], y7: y7[i], y9: y9[i], u3h: u3h[i], d1: d1[i], bear, bull };
+      state[i] = { f3: f3[i], s3: s3[i], fx: fx[i], sx: sx[i], y7: y7[i], y9: y9[i], u3h: u3h[i], d1: d1[i], bear, bull };
     }
-    return { sig, trades, open: pos, state, f3, s3 };
+    return { sig, trades, open: pos, state, f3, s3, pattern: two ? '2m' : '3m' };
   }
   G.MCXP2 = { compute };
 })(window);

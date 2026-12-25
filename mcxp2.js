@@ -48,10 +48,13 @@ function series(s) {
 function compute() {
   ORDER.forEach(s => {
     const m = series(s); if (m.t.length < 600) { RES[s] = null; return; }
-    const r = MCXP2.compute(m, { anchor: A, daily: F.daily[s], tgt: 0.0005, stp: 0.005, tick: MK[s].tick, flatMin: 0, noNewMin: 30, sessionEnd });
-    const n = m.t.length - 1, st = r.state[n], today = Math.floor((m.t[n] - A) / DAY);
-    const sigs = []; for (let i = 0; i <= n; i++) if (r.sig[i] && Math.floor((m.t[i] - A) / DAY) === today) sigs.push({ t: m.t[i] + MIN, side: r.sig[i], f: m.c[i] });
-    RES[s] = { m, st, last: m.t[n] + MIN, price: m.c[n], sigs, live: STREAM.includes(s) && window.NsbLive && NsbLive.bars(s).length > 0 };
+    const n = m.t.length - 1, today = Math.floor((m.t[n] - A) / DAY), out = {};
+    for (const pt of ['3m', '2m']) {
+      const r = MCXP2.compute(m, { pattern: pt, anchor: A, daily: F.daily[s], tgt: 0.0005, stp: 0.005, tick: MK[s].tick, flatMin: 0, noNewMin: 30, sessionEnd });
+      const sigs = []; for (let i = 0; i <= n; i++) if (r.sig[i] && Math.floor((m.t[i] - A) / DAY) === today) sigs.push({ t: m.t[i] + MIN, side: r.sig[i], f: m.c[i], pt });
+      out[pt] = { st: r.state[n], sigs };
+    }
+    RES[s] = { m, st: out['3m'].st, P: out, sigs: out['3m'].sigs.concat(out['2m'].sigs).sort((a, b) => a.t - b.t), last: m.t[n] + MIN, price: m.c[n], live: STREAM.includes(s) && window.NsbLive && NsbLive.bars(s).length > 0 };
   });
 }
 // ---- tiles
@@ -60,22 +63,26 @@ function optHint(s, side, f) {
   const k = Math.round(f / p.strike_step) * p.strike_step;
   return `buy the ATM ${side > 0 ? 'call' : 'put'}: ${s} ${k.toLocaleString('en-IN')} ${side > 0 ? 'CE' : 'PE'}${p.series ? ' · expiry ' + p.series.slice(8, 10) + '/' + p.series.slice(5, 7) : ''}, 1 lot, out at +4% / −8% of the premium`;
 }
-function stage(s) {
+function stage(s, pt) {
   const R = RES[s]; if (!R) return { cls: 'wait', chip: 'No data', text: 'Not enough saved minutes yet.' };
-  const { st } = R, tk = MK[s].tick, gap = Math.round(Math.abs(st.f3 - st.s3) / tk);
-  const recent = R.sigs.length && R.last - R.sigs[R.sigs.length - 1].t < 15 * MIN ? R.sigs[R.sigs.length - 1] : null;
-  if (recent) return { cls: 'signal ' + (recent.side > 0 ? 'long' : 'short'), chip: recent.side > 0 ? 'LONG signal' : 'SHORT signal', text: `${hm(recent.t)} IST at ${px(s, recent.f)}: ${optHint(s, recent.side, recent.f)}.` };
+  if (!pt) { const a = stage(s, '3m'), b = stage(s, '2m'), rank = c => /signal/.test(c) ? 3 : /ready/.test(c) ? 2 : /trend/.test(c) ? 1 : 0; return rank(b.cls) > rank(a.cls) ? b : a; }
+  const X = R.P[pt], st = { ...X.st, f3: X.st.fx, s3: X.st.sx }, tk = MK[s].tick, gap = Math.round(Math.abs(st.f3 - st.s3) / tk), L = pt === '2m' ? '2m 8/21' : '3m 8/47', S = pt === '2m' ? '2m 21/47' : '3m 21/47';
+  const need3 = pt === '2m' ? (st.bear ? X.st.s3 < 0 : X.st.s3 > 0) : true;
+  const recent = X.sigs.length && R.last - X.sigs[X.sigs.length - 1].t < 15 * MIN ? X.sigs[X.sigs.length - 1] : null;
+  if (recent) return { cls: 'signal ' + (recent.side > 0 ? 'long' : 'short'), chip: `${pt} ${recent.side > 0 ? 'LONG' : 'SHORT'} signal`, text: `${hm(recent.t)} IST at ${px(s, recent.f)}: ${optHint(s, recent.side, recent.f)}.` };
   if (st.bear) {
-    if (st.s3 > 0 && st.f3 > st.s3) return { cls: 'ready short', chip: 'Ready: short', text: `Every wave is bearish and the 3m 21/47 is blue. A short fires when the 3m 8/47 closes below it (${gap} ticks away).` };
-    if (st.s3 > 0) return { cls: 'trend short', chip: 'Short trend', text: 'The 3m 8/47 is already below the blue 21/47: the next short needs it back above first.' };
-    return { cls: 'trend short', chip: 'Short trend', text: 'The 3m 21/47 is yellow (below 0): no short setup until it turns blue.' };
+    if (!need3) return { cls: 'trend short', chip: `${pt}: short trend`, text: 'The 3m 21/47 is still blue: no 2m short until it turns yellow.' };
+    if (st.s3 > 0 && st.f3 > st.s3) return { cls: 'ready short', chip: `${pt}: ready short`, text: `Every wave is bearish and the ${S} is blue. A short fires when the ${L} closes below it (${gap} ticks away).` };
+    if (st.s3 > 0) return { cls: 'trend short', chip: `${pt}: short trend`, text: `The ${L} is already below the blue ${S}: the next short needs it back above first.` };
+    return { cls: 'trend short', chip: `${pt}: short trend`, text: `The ${S} is yellow (below 0): no short setup until it turns blue.` };
   }
   if (st.bull) {
-    if (st.s3 < 0 && st.f3 < st.s3) return { cls: 'ready long', chip: 'Ready: long', text: `Every wave is bullish and the 3m 21/47 is yellow. A long fires when the 3m 8/47 closes above it (${gap} ticks away).` };
-    if (st.s3 < 0) return { cls: 'trend long', chip: 'Long trend', text: 'The 3m 8/47 is already above the yellow 21/47: the next long needs it back below first.' };
-    return { cls: 'trend long', chip: 'Long trend', text: 'The 3m 21/47 is blue (above 0): no long setup until it turns yellow.' };
+    if (!need3) return { cls: 'trend long', chip: `${pt}: long trend`, text: 'The 3m 21/47 is still yellow: no 2m long until it turns blue.' };
+    if (st.s3 < 0 && st.f3 < st.s3) return { cls: 'ready long', chip: `${pt}: ready long`, text: `Every wave is bullish and the ${S} is yellow. A long fires when the ${L} closes above it (${gap} ticks away).` };
+    if (st.s3 < 0) return { cls: 'trend long', chip: `${pt}: long trend`, text: `The ${L} is already above the yellow ${S}: the next long needs it back below first.` };
+    return { cls: 'trend long', chip: `${pt}: long trend`, text: `The ${S} is blue (above 0): no long setup until it turns yellow.` };
   }
-  return { cls: 'wait', chip: 'No trend', text: 'The 3h, 1D, 7m and 9m waves do not all agree.' };
+  return { cls: 'wait', chip: `${pt}: no trend`, text: 'The 3h, 1D, 7m and 9m waves do not all agree.' };
 }
 const dot = (lbl, v) => `<span class="w ${ok(v) ? (v > 0 ? 'pos' : 'neg') : ''}" title="${lbl} ${ok(v) ? (v > 0 ? 'above 0' : 'below 0') : 'n/a'}">${lbl}</span>`;
 function tiles() {
@@ -83,10 +90,10 @@ function tiles() {
     const R = RES[s], g = stage(s), st = R && R.st, fl = flash[s] ? ' flash' : '';
     const age = R ? (R.live ? 'live' : `saved minutes to ${dhm(R.last)}`) : '';
     return `<article class="t ${g.cls}${fl}" data-s="${s}"><div class="t1"><b>${esc(MK[s].name)}</b><span>${s}</span><span class="nop">${esc(age)}</span></div>
-      <div class="t2"><span class="chip">${g.chip}</span><span class="num big">${R ? px(s, R.price) : '–'}</span></div>
-      <p class="t3">${esc(g.text)}</p>
+      <div class="t2"><span class="num big">${R ? px(s, R.price) : '–'}</span></div>
+      ${R ? ['3m', '2m'].map(pt => { const q = stage(s, pt); return `<div class="pp ${q.cls}"><span class="chip">${esc(q.chip)}</span><p class="t3">${esc(q.text)}</p></div>`; }).join('') : `<p class="t3">${esc(g.text)}</p>`}
       <div class="ws">${st ? dot('3h', st.u3h) + dot('1D', st.d1) + dot('7m', st.y7) + dot('9m', st.y9) + dot('3m 21/47', st.s3) : ''}</div>
-      ${R && R.sigs.length ? `<div class="sg">${Date.now() - R.last < 20 * MIN ? 'Today' : 'Last session'}: ${R.sigs.map(x => `${hm(x.t)} ${x.side > 0 ? 'long' : 'short'}`).join(' · ')}</div>` : ''}
+      ${R && R.sigs.length ? `<div class="sg">${Date.now() - R.last < 20 * MIN ? 'Today' : 'Last session'}: ${R.sigs.map(x => `${hm(x.t)} ${x.pt} ${x.side > 0 ? 'long' : 'short'}`).join(' · ')}</div>` : ''}
       ${flash[s] ? `<button type="button" class="btn seen" data-seen="${s}">Seen</button>` : ''}</article>`;
   }).join('');
 }
@@ -95,10 +102,10 @@ function checkAlarms() {
     if (seenSig[s] === undefined) { seenSig[s] = k; return; } if (k > seenSig[s]) { seenSig[s] = k; flash[s] = true; ring(); } });
 }
 // ---- the option record
-let per = localStorage.getItem('nsb.mcxp2.per') || 'week', off = 0;
+let per = localStorage.getItem('nsb.mcxp2.per') || 'week', off = 0, pat = localStorage.getItem('nsb.mcxp2.pat') || 'all';
 function trades() {
   if (!BOOK) return [];
-  return ORDER.flatMap(s => (BOOK.products[s] && BOOK.products[s].trades || []).map(t => ({ ...t, s }))).filter(t => t.status === 'closed').sort((a, b) => a.t < b.t ? 1 : -1);
+  return ORDER.flatMap(s => (BOOK.products[s] && BOOK.products[s].trades || []).map(t => ({ ...t, s }))).filter(t => t.status === 'closed' && (pat === 'all' || t.pattern === pat)).sort((a, b) => a.t < b.t ? 1 : -1);
 }
 function bounds() {
   const now = Date.now(); if (per === 'all') return [0, Infinity, 'All trades'];
@@ -113,11 +120,14 @@ function record() {
   const by = {}; T.forEach(t => { (by[t.s] = by[t.s] || []).push(t); });
   const card = (lbl, X) => { const w = X.filter(t => t.rs > 0).length, sum = X.reduce((q, t) => q + t.rs, 0); return `<div class="sc"><b>${esc(lbl)}</b><span class="num ${sum >= 0 ? 'up' : 'down'}">${X.length ? rs(sum) : '–'}</span><span class="mut">${X.length} trades · ${w} won</span></div>`; };
   $('sum').innerHTML = card('All products', T) + ORDER.filter(s => by[s]).map(s => card(MK[s].name, by[s])).join('');
-  $('rows').innerHTML = T.length ? T.map(t => `<div class="r ${t.rs >= 0 ? 'win' : 'loss'}"><span class="num">${dhm(istMs(t.t))}</span><b>${esc(MK[t.s].name)}</b><span class="${t.side === 'long' ? 'up' : 'down'}">${t.side}</span><span>${esc(t.option)}${t.strike_note && t.strike_note !== 'ATM' ? ' <i class="mut">(next strike)</i>' : ''}</span><span class="num">${t.entry} → ${t.exit}</span><span class="mut">${esc(t.why)} · ${hm(istMs(t.out))}</span><span class="num ${t.rs >= 0 ? 'up' : 'down'}">${rs(t.rs)}</span></div>`).join('') : '<p class="mut">No option trades in this period.</p>';
+  document.querySelectorAll('#pat button').forEach(x => x.setAttribute('aria-pressed', x.dataset.q === pat ? 'true' : 'false'));
+  const avg = (X, k) => X.length ? X.reduce((q, t) => q + (t[k] || 0), 0) / X.length : 0;
+  $('stats').innerHTML = T.length ? `Average per trade: MFE <b class="up">+${avg(T, 'mfe_pct').toFixed(1)}%</b> (₹${Math.round(avg(T, 'mfe_rs'))}) · MAE <b class="down">−${avg(T, 'mae_pct').toFixed(1)}%</b> (₹${Math.round(avg(T, 'mae_rs'))}) · held ${Math.round(avg(T, 'mins'))} min` : '';
+  $('rows').innerHTML = T.length ? T.map(t => `<div class="r ${t.rs >= 0 ? 'win' : 'loss'}"><span class="num">${dhm(istMs(t.t))}</span><b>${esc(MK[t.s].name)} <i class="pt">${esc(t.pattern || '3m')}</i></b><span class="${t.side === 'long' ? 'up' : 'down'}">${t.side}</span><span>${esc(t.option)}${t.strike_note && t.strike_note !== 'ATM' ? ' <i class="mut">(next strike)</i>' : ''}</span><span class="num">${t.entry} → ${t.exit}</span><span class="mut">${esc(t.why)} · ${hm(istMs(t.out))} · ${t.mins != null ? t.mins + ' min' : ''}</span><span class="num xm"><span class="up">+${(t.mfe_pct ?? 0).toFixed(1)}%</span> <span class="down">−${(t.mae_pct ?? 0).toFixed(1)}%</span></span><span class="num ${t.rs >= 0 ? 'up' : 'down'}">${rs(t.rs)}</span></div>`).join('') : '<p class="mut">No option trades in this period.</p>';
 }
 function csv() {
   const T = trades(), head = 'time_ist,product,side,future,future_price,option,entry,target,stop,exit_time_ist,exit,exit_reason,costs_rs,net_rs';
-  const L = T.map(t => [t.t, t.s, t.side, t.future, t.fpx, t.option, t.entry, t.target, t.stop, t.out, t.exit, t.why, t.cost, t.rs].join(','));
+  const L = T.map(t => [t.t, t.pattern || '3m', t.s, t.side, t.future, t.fpx, t.option, t.entry, t.target, t.stop, t.out, t.exit, t.why, t.mins, t.mfe_pct, t.mae_pct, t.mfe_rs, t.mae_rs, t.cost, t.rs].join(','));
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([head + '\n' + L.join('\n')], { type: 'text/csv' })); a.download = 'mcx_pattern2_option_trades.csv'; a.click();
 }
 // ---- start
@@ -126,6 +136,7 @@ async function go() {
   document.addEventListener('click', () => { if (soundOn && (!ac || ac.state !== 'running')) arm(); }, { once: true });
   $('grid').addEventListener('click', e => { const b = e.target.closest('[data-seen]'); if (b) { delete flash[b.dataset.seen]; tiles(); } });
   document.querySelectorAll('#per button').forEach(b => b.onclick = () => { per = b.dataset.p; off = 0; localStorage.setItem('nsb.mcxp2.per', per); record(); });
+  document.querySelectorAll('#pat button').forEach(b => b.onclick = () => { pat = b.dataset.q; localStorage.setItem('nsb.mcxp2.pat', pat); record(); });
   $('prev').onclick = () => { off++; record(); }; $('next').onclick = () => { off = Math.max(0, off - 1); record(); }; $('csv').onclick = csv; sndBtn();
   try { BOOK = await getJson('data/mcxp2/mcxp2.json'); $('foot').textContent = `Option fills from real MCX option minutes (ATM of the day's series, 1 lot, +4% / −8% of the premium or the session end; 0.15% spread a side; Dhan and exchange charges). Updated each morning: today's signals join the record tomorrow. The tiles read the front-month future; in an expiry week the day's options can be written on the next month, so a tile and the record can differ by a signal there. Built ${BOOK.built}.`; record(); } catch (e) { $('rows').textContent = 'The option record did not load.'; }
   await loadSaved(); compute(); tiles();
