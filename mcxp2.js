@@ -61,7 +61,7 @@ function compute() {
 function optHint(s, side, f) {
   const p = BOOK && BOOK.products[s]; if (!p || !p.has_options || !p.strike_step) return 'no option data for this product';
   const k = Math.round(f / p.strike_step) * p.strike_step;
-  return `buy the ATM ${side > 0 ? 'call' : 'put'}: ${s} ${k.toLocaleString('en-IN')} ${side > 0 ? 'CE' : 'PE'}${p.series ? ' · expiry ' + p.series.slice(8, 10) + '/' + p.series.slice(5, 7) : ''}, 1 lot, out at +4% / −8% of the premium`;
+  return `buy the ATM ${side > 0 ? 'call' : 'put'}: ${s} ${k.toLocaleString('en-IN')} ${side > 0 ? 'CE' : 'PE'}${p.series ? ' · expiry ' + p.series.slice(8, 10) + '/' + p.series.slice(5, 7) : ''}, 10 lots, out at +2.5% / −8% of the premium`;
 }
 function stage(s, pt) {
   const R = RES[s]; if (!R) return { cls: 'wait', chip: 'No data', text: 'Not enough saved minutes yet.' };
@@ -138,7 +138,7 @@ async function go() {
   document.querySelectorAll('#per button').forEach(b => b.onclick = () => { per = b.dataset.p; off = 0; localStorage.setItem('nsb.mcxp2.per', per); record(); });
   document.querySelectorAll('#pat button').forEach(b => b.onclick = () => { pat = b.dataset.q; localStorage.setItem('nsb.mcxp2.pat', pat); record(); });
   $('prev').onclick = () => { off++; record(); }; $('next').onclick = () => { off = Math.max(0, off - 1); record(); }; $('csv').onclick = csv; sndBtn();
-  try { BOOK = await getJson('data/mcxp2/mcxp2.json'); $('foot').textContent = `Option fills from real MCX option minutes (ATM of the day's series, 1 lot, +4% / −8% of the premium or the session end; 0.15% spread a side; Dhan and exchange charges). Updated each morning: today's signals join the record tomorrow. The tiles read the front-month future; in an expiry week the day's options can be written on the next month, so a tile and the record can differ by a signal there. Built ${BOOK.built}.`; record(); } catch (e) { $('rows').textContent = 'The option record did not load.'; }
+  try { BOOK = await getJson('data/mcxp2/mcxp2.json'); $('foot').textContent = `Option fills from real MCX option minutes (ATM of the day's series, 10 lots, +2.5% / −8% of the premium or the session end; 0.15% spread a side; Dhan and exchange charges). Updated each morning: today's signals join the record tomorrow. The tiles read the front-month future; in an expiry week the day's options can be written on the next month, so a tile and the record can differ by a signal there. Built ${BOOK.built}.`; record(); } catch (e) { $('rows').textContent = 'The option record did not load.'; }
   await loadSaved(); compute(); tiles();
   const nb = ORDER.filter(s => RES[s] && /ready|signal/.test(stage(s).cls)).length;
   $('hl').textContent = nb ? `${nb} market${nb > 1 ? 's' : ''} close to a signal` : 'No MCX market close to a signal';
