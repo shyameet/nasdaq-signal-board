@@ -1,0 +1,139 @@
+/* Indra Quant Signal Board: MCX Pattern 2 (owner 25/12/2026: "just like pattern 2 page ... a pattern 2 page for mcx products"; "for each signal ...
+   simulate the ATM option ... buy the resulting put or call and track it for a 4% profit or 8% loss on a 1 lot").
+   The rule runs here, in the browser (mcxp2-calc.js), on the board's saved MCX minutes, with the VPS live stream laid over them for the markets it
+   carries (crude oil mini, natural gas mini). The option trades come from the lab each morning (data/mcxp2/mcxp2.json), filled on real option minutes. */
+(() => {
+'use strict';
+const $ = id => document.getElementById(id), ok = v => typeof v === 'number' && isFinite(v), MIN = 60000, DAY = 864e5, A = 3.5 * 3600000;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const MK = { CRUDEOILM: { name: 'Crude oil mini', tick: 0.1, dec: 0 }, NATGASMINI: { name: 'Natural gas mini', tick: 0.1, dec: 1 },
+  GOLDM: { name: 'Gold mini', tick: 1, dec: 0 }, SILVERM: { name: 'Silver mini', tick: 1, dec: 0 }, COPPER: { name: 'Copper', tick: 0.05, dec: 2 } };
+const ORDER = Object.keys(MK), STREAM = ['CRUDEOILM', 'NATGASMINI'];
+const rs = v => (v < 0 ? '−₹' : '+₹') + Math.abs(Math.round(v)).toLocaleString('en-IN');
+const px = (s, v) => ok(v) ? v.toLocaleString('en-IN', { minimumFractionDigits: MK[s].dec, maximumFractionDigits: MK[s].dec }) : '–';
+const fmt = (t, o) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hourCycle: 'h23', ...o }).format(new Date(t));
+const hm = t => fmt(t, { hour: '2-digit', minute: '2-digit' }), dhm = t => fmt(t, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const istMs = s => Date.parse(s.replace(' ', 'T') + '+05:30');
+function sessionEnd(t) {                               // flat 5 minutes before the MCX close: 23:30 IST in US summer time, else 23:55
+  const d0 = Math.floor((t - A) / DAY) * DAY + A; const ny = new Date(d0 + 12 * 3600000);
+  const jan = new Date(Date.UTC(ny.getUTCFullYear(), 0, 1)), off = d => -new Date(d.toLocaleString('en-US', { timeZone: 'America/New_York' })).getTimezoneOffset();
+  const summer = new Date(ny.toLocaleString('en-US', { timeZone: 'America/New_York' })).getTimezoneOffset() !== new Date(jan.toLocaleString('en-US', { timeZone: 'America/New_York' })).getTimezoneOffset();
+  return d0 + (summer ? 14 * 60 + 25 : 14 * 60 + 50) * MIN;
+}
+let F = null, BOOK = null, RES = {}, seenSig = {}, ac = null, soundOn = localStorage.getItem('nsb.mcxp2.sound') !== '0', flash = {};
+// ---- sound (made here; a browser rings only after one click on the page)
+function arm() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) { /* none */ } sndBtn(); }
+function tone(f, at, len, vol) { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f; o.type = 'sine'; g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(vol, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + len); o.connect(g).connect(ac.destination); o.start(at); o.stop(at + len + 0.05); }
+function ring() { if (!soundOn || !ac || ac.state !== 'running') return; const t = ac.currentTime; [0, .35, .7].forEach((d, i) => { tone(880, t + d, .25, .25); tone(1320, t + d + .12, .2, .18); }); }
+function sndBtn() { const b = $('snd'); if (!b) return; const live = ac && ac.state === 'running'; b.textContent = !soundOn ? 'Sound off' : live ? 'Sound on' : 'Click to allow sound'; b.classList.toggle('need', soundOn && !live); b.setAttribute('aria-pressed', soundOn && live ? 'true' : 'false'); }
+// ---- data
+async function getJson(u) { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); }
+async function loadSaved() {
+  const ix = await getJson('data/futures/1m/index.json'), days = (ix.dates || ix).map(String).sort().slice(-9);
+  const files = await Promise.all(days.map(d => getJson(`data/futures/1m/${d}.json`).catch(() => null)));
+  const daily = {}; await Promise.all(ORDER.map(async s => { try { const j = await getJson(`data/swing/${s}.json`); daily[s] = (j['1440'] || []).map(r => [r[0] * 1000, r[4]]); } catch (e) { daily[s] = []; } }));
+  const rows = {}; ORDER.forEach(s => rows[s] = new Map());
+  files.forEach(f => { if (f) ORDER.forEach(s => (f[s] || []).forEach(r => rows[s].set(r[0] * 1000, r))); });
+  F = { rows, daily };
+}
+function series(s) {
+  const by = new Map(F.rows[s]);
+  if (STREAM.includes(s) && window.NsbLive) NsbLive.bars(s).forEach(b => { if (ok(b.c)) by.set(b.t, [b.t / 1000, b.o, b.h, b.l, b.c]); });
+  const a = [...by.entries()].sort((x, y) => x[0] - y[0]);
+  // the forming minute is not a closed bar: leave it out of the rule
+  const now = Date.now(), m = { t: [], o: [], h: [], l: [], c: [] };
+  a.forEach(([t, r]) => { if (t + MIN <= now) { m.t.push(t); m.o.push(r[1]); m.h.push(r[2]); m.l.push(r[3]); m.c.push(r[4]); } });
+  return m;
+}
+function compute() {
+  ORDER.forEach(s => {
+    const m = series(s); if (m.t.length < 600) { RES[s] = null; return; }
+    const r = MCXP2.compute(m, { anchor: A, daily: F.daily[s], tgt: 0.0005, stp: 0.005, tick: MK[s].tick, flatMin: 0, noNewMin: 30, sessionEnd });
+    const n = m.t.length - 1, st = r.state[n], today = Math.floor((m.t[n] - A) / DAY);
+    const sigs = []; for (let i = 0; i <= n; i++) if (r.sig[i] && Math.floor((m.t[i] - A) / DAY) === today) sigs.push({ t: m.t[i] + MIN, side: r.sig[i], f: m.c[i] });
+    RES[s] = { m, st, last: m.t[n] + MIN, price: m.c[n], sigs, live: STREAM.includes(s) && window.NsbLive && NsbLive.bars(s).length > 0 };
+  });
+}
+// ---- tiles
+function optHint(s, side, f) {
+  const p = BOOK && BOOK.products[s]; if (!p || !p.has_options || !p.strike_step) return 'no option data for this product';
+  const k = Math.round(f / p.strike_step) * p.strike_step;
+  return `buy the ATM ${side > 0 ? 'call' : 'put'}: ${s} ${k.toLocaleString('en-IN')} ${side > 0 ? 'CE' : 'PE'}${p.series ? ' · expiry ' + p.series.slice(8, 10) + '/' + p.series.slice(5, 7) : ''}, 1 lot, out at +4% / −8% of the premium`;
+}
+function stage(s) {
+  const R = RES[s]; if (!R) return { cls: 'wait', chip: 'No data', text: 'Not enough saved minutes yet.' };
+  const { st } = R, tk = MK[s].tick, gap = Math.round(Math.abs(st.f3 - st.s3) / tk);
+  const recent = R.sigs.length && R.last - R.sigs[R.sigs.length - 1].t < 15 * MIN ? R.sigs[R.sigs.length - 1] : null;
+  if (recent) return { cls: 'signal ' + (recent.side > 0 ? 'long' : 'short'), chip: recent.side > 0 ? 'LONG signal' : 'SHORT signal', text: `${hm(recent.t)} IST at ${px(s, recent.f)}: ${optHint(s, recent.side, recent.f)}.` };
+  if (st.bear) {
+    if (st.s3 > 0 && st.f3 > st.s3) return { cls: 'ready short', chip: 'Ready: short', text: `Every wave is bearish and the 3m 21/47 is blue. A short fires when the 3m 8/47 closes below it (${gap} ticks away).` };
+    if (st.s3 > 0) return { cls: 'trend short', chip: 'Short trend', text: 'The 3m 8/47 is already below the blue 21/47: the next short needs it back above first.' };
+    return { cls: 'trend short', chip: 'Short trend', text: 'The 3m 21/47 is yellow (below 0): no short setup until it turns blue.' };
+  }
+  if (st.bull) {
+    if (st.s3 < 0 && st.f3 < st.s3) return { cls: 'ready long', chip: 'Ready: long', text: `Every wave is bullish and the 3m 21/47 is yellow. A long fires when the 3m 8/47 closes above it (${gap} ticks away).` };
+    if (st.s3 < 0) return { cls: 'trend long', chip: 'Long trend', text: 'The 3m 8/47 is already above the yellow 21/47: the next long needs it back below first.' };
+    return { cls: 'trend long', chip: 'Long trend', text: 'The 3m 21/47 is blue (above 0): no long setup until it turns yellow.' };
+  }
+  return { cls: 'wait', chip: 'No trend', text: 'The 3h, 1D, 7m and 9m waves do not all agree.' };
+}
+const dot = (lbl, v) => `<span class="w ${ok(v) ? (v > 0 ? 'pos' : 'neg') : ''}" title="${lbl} ${ok(v) ? (v > 0 ? 'above 0' : 'below 0') : 'n/a'}">${lbl}</span>`;
+function tiles() {
+  $('grid').innerHTML = ORDER.map(s => {
+    const R = RES[s], g = stage(s), st = R && R.st, fl = flash[s] ? ' flash' : '';
+    const age = R ? (R.live ? 'live' : `saved minutes to ${dhm(R.last)}`) : '';
+    return `<article class="t ${g.cls}${fl}" data-s="${s}"><div class="t1"><b>${esc(MK[s].name)}</b><span>${s}</span><span class="nop">${esc(age)}</span></div>
+      <div class="t2"><span class="chip">${g.chip}</span><span class="num big">${R ? px(s, R.price) : '–'}</span></div>
+      <p class="t3">${esc(g.text)}</p>
+      <div class="ws">${st ? dot('3h', st.u3h) + dot('1D', st.d1) + dot('7m', st.y7) + dot('9m', st.y9) + dot('3m 21/47', st.s3) : ''}</div>
+      ${R && R.sigs.length ? `<div class="sg">${Date.now() - R.last < 20 * MIN ? 'Today' : 'Last session'}: ${R.sigs.map(x => `${hm(x.t)} ${x.side > 0 ? 'long' : 'short'}`).join(' · ')}</div>` : ''}
+      ${flash[s] ? `<button type="button" class="btn seen" data-seen="${s}">Seen</button>` : ''}</article>`;
+  }).join('');
+}
+function checkAlarms() {
+  ORDER.forEach(s => { const R = RES[s]; if (!R || !R.live || !R.sigs.length) return; const k = R.sigs[R.sigs.length - 1].t;
+    if (seenSig[s] === undefined) { seenSig[s] = k; return; } if (k > seenSig[s]) { seenSig[s] = k; flash[s] = true; ring(); } });
+}
+// ---- the option record
+let per = localStorage.getItem('nsb.mcxp2.per') || 'week', off = 0;
+function trades() {
+  if (!BOOK) return [];
+  return ORDER.flatMap(s => (BOOK.products[s] && BOOK.products[s].trades || []).map(t => ({ ...t, s }))).filter(t => t.status === 'closed').sort((a, b) => a.t < b.t ? 1 : -1);
+}
+function bounds() {
+  const now = Date.now(); if (per === 'all') return [0, Infinity, 'All trades'];
+  const d = new Date(fmt(now, { year: 'numeric', month: '2-digit', day: '2-digit' }).split('/').reverse().join('-') + 'T00:00:00+05:30').getTime();
+  if (per === 'day') { const a = d - off * DAY; return [a, a + DAY, fmt(a, { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })]; }
+  const wd = (new Date(d + 5.5 * 3600000).getUTCDay() + 6) % 7, a = d - wd * DAY - off * 7 * DAY; return [a, a + 7 * DAY, 'Week of ' + fmt(a, { day: '2-digit', month: '2-digit', year: 'numeric' })];
+}
+function record() {
+  const [a, b, lbl] = bounds(), T = trades().filter(t => { const x = istMs(t.t); return x >= a && x < b; });
+  $('when').textContent = lbl; document.querySelectorAll('#per button').forEach(x => x.setAttribute('aria-pressed', x.dataset.p === per ? 'true' : 'false'));
+  $('nav').hidden = per === 'all';
+  const by = {}; T.forEach(t => { (by[t.s] = by[t.s] || []).push(t); });
+  const card = (lbl, X) => { const w = X.filter(t => t.rs > 0).length, sum = X.reduce((q, t) => q + t.rs, 0); return `<div class="sc"><b>${esc(lbl)}</b><span class="num ${sum >= 0 ? 'up' : 'down'}">${X.length ? rs(sum) : '–'}</span><span class="mut">${X.length} trades · ${w} won</span></div>`; };
+  $('sum').innerHTML = card('All products', T) + ORDER.filter(s => by[s]).map(s => card(MK[s].name, by[s])).join('');
+  $('rows').innerHTML = T.length ? T.map(t => `<div class="r ${t.rs >= 0 ? 'win' : 'loss'}"><span class="num">${dhm(istMs(t.t))}</span><b>${esc(MK[t.s].name)}</b><span class="${t.side === 'long' ? 'up' : 'down'}">${t.side}</span><span>${esc(t.option)}${t.strike_note && t.strike_note !== 'ATM' ? ' <i class="mut">(next strike)</i>' : ''}</span><span class="num">${t.entry} → ${t.exit}</span><span class="mut">${esc(t.why)} · ${hm(istMs(t.out))}</span><span class="num ${t.rs >= 0 ? 'up' : 'down'}">${rs(t.rs)}</span></div>`).join('') : '<p class="mut">No option trades in this period.</p>';
+}
+function csv() {
+  const T = trades(), head = 'time_ist,product,side,future,future_price,option,entry,target,stop,exit_time_ist,exit,exit_reason,costs_rs,net_rs';
+  const L = T.map(t => [t.t, t.s, t.side, t.future, t.fpx, t.option, t.entry, t.target, t.stop, t.out, t.exit, t.why, t.cost, t.rs].join(','));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([head + '\n' + L.join('\n')], { type: 'text/csv' })); a.download = 'mcx_pattern2_option_trades.csv'; a.click();
+}
+// ---- start
+async function go() {
+  $('snd').onclick = () => { if (!ac || ac.state !== 'running') { arm(); } else { soundOn = !soundOn; localStorage.setItem('nsb.mcxp2.sound', soundOn ? '1' : '0'); sndBtn(); } };
+  document.addEventListener('click', () => { if (soundOn && (!ac || ac.state !== 'running')) arm(); }, { once: true });
+  $('grid').addEventListener('click', e => { const b = e.target.closest('[data-seen]'); if (b) { delete flash[b.dataset.seen]; tiles(); } });
+  document.querySelectorAll('#per button').forEach(b => b.onclick = () => { per = b.dataset.p; off = 0; localStorage.setItem('nsb.mcxp2.per', per); record(); });
+  $('prev').onclick = () => { off++; record(); }; $('next').onclick = () => { off = Math.max(0, off - 1); record(); }; $('csv').onclick = csv; sndBtn();
+  try { BOOK = await getJson('data/mcxp2/mcxp2.json'); $('foot').textContent = `Option fills from real MCX option minutes (ATM of the day's series, 1 lot, +4% / −8% of the premium or the session end; 0.15% spread a side; Dhan and exchange charges). Updated each morning: today's signals join the record tomorrow. The tiles read the front-month future; in an expiry week the day's options can be written on the next month, so a tile and the record can differ by a signal there. Built ${BOOK.built}.`; record(); } catch (e) { $('rows').textContent = 'The option record did not load.'; }
+  await loadSaved(); compute(); tiles();
+  const nb = ORDER.filter(s => RES[s] && /ready|signal/.test(stage(s).cls)).length;
+  $('hl').textContent = nb ? `${nb} market${nb > 1 ? 's' : ''} close to a signal` : 'No MCX market close to a signal';
+  if (window.NsbLive) NsbLive.start('Live prices', () => STREAM, () => ({ want: STREAM }));
+  setInterval(() => { compute(); checkAlarms(); tiles(); const n = ORDER.filter(s => RES[s] && /ready|signal/.test(stage(s).cls)).length; $('hl').textContent = n ? `${n} market${n > 1 ? 's' : ''} close to a signal` : 'No MCX market close to a signal'; }, 5000);
+  setInterval(async () => { try { await loadSaved(); } catch (e) { /* next time */ } }, 15 * MIN);
+}
+go();
+})();
