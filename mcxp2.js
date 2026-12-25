@@ -8,7 +8,7 @@ const $ = id => document.getElementById(id), ok = v => typeof v === 'number' && 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const MK = { CRUDEOILM: { name: 'Crude oil mini', tick: 0.1, dec: 0 }, NATGASMINI: { name: 'Natural gas mini', tick: 0.1, dec: 1 },
   GOLDM: { name: 'Gold mini', tick: 1, dec: 0 }, SILVERM: { name: 'Silver mini', tick: 1, dec: 0 }, COPPER: { name: 'Copper', tick: 0.05, dec: 2 } };
-const ORDER = Object.keys(MK), STREAM = ['CRUDEOILM', 'NATGASMINI'];
+const ORDER = ['CRUDEOILM', 'NATGASMINI'], STREAM = ['CRUDEOILM', 'NATGASMINI'];   // owner 25/12: "only focus on crude and natgas for now"
 const rs = v => (v < 0 ? '−₹' : '+₹') + Math.abs(Math.round(v)).toLocaleString('en-IN');
 const px = (s, v) => ok(v) ? v.toLocaleString('en-IN', { minimumFractionDigits: MK[s].dec, maximumFractionDigits: MK[s].dec }) : '–';
 const fmt = (t, o) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hourCycle: 'h23', ...o }).format(new Date(t));
