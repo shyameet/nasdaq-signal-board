@@ -4,23 +4,26 @@
    carries (crude oil mini, natural gas mini). The option trades come from the lab each morning (data/mcxp2/mcxp2.json), filled on real option minutes. */
 (() => {
 'use strict';
-const $ = id => document.getElementById(id), ok = v => typeof v === 'number' && isFinite(v), MIN = 60000, DAY = 864e5, A = 3.5 * 3600000;
+const CFG = window.P2CFG || { kind: 'mcx' }, NSE = CFG.kind === 'nse';     // one script, two pages: MCX (crude, natgas) and NSE (Nifty, Reliance, HDFC Bank)
+const $ = id => document.getElementById(id), ok = v => typeof v === 'number' && isFinite(v), MIN = 60000, DAY = 864e5, A = (NSE ? 3.75 : 3.5) * 3600000;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const MK = { CRUDEOILM: { name: 'Crude oil mini', tick: 0.1, dec: 0 }, NATGASMINI: { name: 'Natural gas mini', tick: 0.1, dec: 1 },
+const MK = NSE ? { NIFTY: { name: 'Nifty 50', tick: 0.05, dec: 2 }, RELIANCE: { name: 'Reliance', tick: 0.05, dec: 2 }, HDFCBANK: { name: 'HDFC Bank', tick: 0.05, dec: 2 } }
+  : { CRUDEOILM: { name: 'Crude oil mini', tick: 0.1, dec: 0 }, NATGASMINI: { name: 'Natural gas mini', tick: 0.1, dec: 1 },
   GOLDM: { name: 'Gold mini', tick: 1, dec: 0 }, SILVERM: { name: 'Silver mini', tick: 1, dec: 0 }, COPPER: { name: 'Copper', tick: 0.05, dec: 2 } };
-const ORDER = ['CRUDEOILM', 'NATGASMINI'], STREAM = ['CRUDEOILM', 'NATGASMINI'];   // owner 25/12: "only focus on crude and natgas for now"
+const ORDER = NSE ? ['NIFTY', 'RELIANCE', 'HDFCBANK'] : ['CRUDEOILM', 'NATGASMINI'], STREAM = ORDER.slice();   // owner 25/12: "only focus on crude and natgas for now"
 const rs = v => (v < 0 ? '−₹' : '+₹') + Math.abs(Math.round(v)).toLocaleString('en-IN');
 const px = (s, v) => ok(v) ? v.toLocaleString('en-IN', { minimumFractionDigits: MK[s].dec, maximumFractionDigits: MK[s].dec }) : '–';
 const fmt = (t, o) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hourCycle: 'h23', ...o }).format(new Date(t));
 const hm = t => fmt(t, { hour: '2-digit', minute: '2-digit' }), dhm = t => fmt(t, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const istMs = s => Date.parse(s.replace(' ', 'T') + '+05:30');
-function sessionEnd(t) {                               // flat 5 minutes before the MCX close: 23:30 IST in US summer time, else 23:55
+function sessionEnd(t) {
+  if (NSE) return Math.floor((t - A) / DAY) * DAY + A + (6 * 60 + 15) * MIN;     // NSE: 09:15-15:30 IST (flat 15:25, see flatMin)                               // flat 5 minutes before the MCX close: 23:30 IST in US summer time, else 23:55
   const d0 = Math.floor((t - A) / DAY) * DAY + A; const ny = new Date(d0 + 12 * 3600000);
   const jan = new Date(Date.UTC(ny.getUTCFullYear(), 0, 1)), off = d => -new Date(d.toLocaleString('en-US', { timeZone: 'America/New_York' })).getTimezoneOffset();
   const summer = new Date(ny.toLocaleString('en-US', { timeZone: 'America/New_York' })).getTimezoneOffset() !== new Date(jan.toLocaleString('en-US', { timeZone: 'America/New_York' })).getTimezoneOffset();
   return d0 + (summer ? 14 * 60 + 25 : 14 * 60 + 50) * MIN;
 }
-let F = null, BOOK = null, RES = {}, seenSig = {}, ac = null, soundOn = localStorage.getItem('nsb.mcxp2.sound') !== '0', flash = {};
+let F = null, BOOK = null, RES = {}, seenSig = {}, ac = null, soundOn = localStorage.getItem((NSE ? 'nsb.nsep2.' : 'nsb.mcxp2.') + 'sound') !== '0', flash = {};
 // ---- sound (made here; a browser rings only after one click on the page)
 function arm() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) { /* none */ } sndBtn(); }
 function tone(f, at, len, vol) { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f; o.type = 'sine'; g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(vol, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + len); o.connect(g).connect(ac.destination); o.start(at); o.stop(at + len + 0.05); }
@@ -29,8 +32,8 @@ function sndBtn() { const b = $('snd'); if (!b) return; const live = ac && ac.st
 // ---- data
 async function getJson(u) { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); }
 async function loadSaved() {
-  const ix = await getJson('data/futures/1m/index.json'), days = (ix.dates || ix).map(String).sort().slice(-9);
-  const files = await Promise.all(days.map(d => getJson(`data/futures/1m/${d}.json`).catch(() => null)));
+  const DIR = NSE ? 'data/india/1m' : 'data/futures/1m', ix = await getJson(`${DIR}/index.json`), days = (ix.dates || ix).map(String).sort().slice(NSE ? -12 : -9);
+  const files = await Promise.all(days.map(d => getJson(`${DIR}/${d}.json`).catch(() => null)));
   const daily = {}; await Promise.all(ORDER.map(async s => { try { const j = await getJson(`data/swing/${s}.json`); daily[s] = (j['1440'] || []).map(r => [r[0] * 1000, r[4]]); } catch (e) { daily[s] = []; } }));
   const rows = {}; ORDER.forEach(s => rows[s] = new Map());
   files.forEach(f => { if (f) ORDER.forEach(s => (f[s] || []).forEach(r => rows[s].set(r[0] * 1000, r))); });
@@ -47,21 +50,22 @@ function series(s) {
 }
 function compute() {
   ORDER.forEach(s => {
-    const m = series(s); if (m.t.length < 600) { RES[s] = null; return; }
+    const m = series(s); if (m.t.length < (NSE ? 300 : 600)) { RES[s] = null; return; }
     const n = m.t.length - 1, today = Math.floor((m.t[n] - A) / DAY), out = {};
     for (const pt of ['3m', '2m']) {
-      const r = MCXP2.compute(m, { pattern: pt, anchor: A, daily: F.daily[s], tgt: 0.0005, stp: 0.005, tick: MK[s].tick, flatMin: 0, noNewMin: 30, sessionEnd });
+      const r = MCXP2.compute(m, { pattern: pt, anchor: A, daily: F.daily[s], tgt: 0.0005, stp: 0.005, tick: MK[s].tick, flatMin: NSE ? 5 : 0, noNewMin: 30, sessionEnd });
       const sigs = []; for (let i = 0; i <= n; i++) if (r.sig[i] && Math.floor((m.t[i] - A) / DAY) === today) sigs.push({ t: m.t[i] + MIN, side: r.sig[i], f: m.c[i], pt });
       out[pt] = { st: r.state[n], sigs };
     }
-    RES[s] = { m, st: out['3m'].st, P: out, sigs: out['3m'].sigs.concat(out['2m'].sigs).sort((a, b) => a.t - b.t), last: m.t[n] + MIN, price: m.c[n], live: STREAM.includes(s) && window.NsbLive && NsbLive.bars(s).length > 0 };
+    RES[s] = { m, st: out['3m'].st, P: out, sigs: out['3m'].sigs.concat(out['2m'].sigs).sort((a, b) => a.t - b.t), last: m.t[n] + MIN, price: m.c[n], live: STREAM.includes(s) && window.NsbLive && NsbLive.bars(s).length > 0 && Date.now() - (m.t[n] + MIN) < 5 * MIN };
   });
 }
 // ---- tiles
 function optHint(s, side, f) {
   const p = BOOK && BOOK.products[s]; if (!p || !p.has_options || !p.strike_step) return 'no option data for this product';
+  const ex = p.series ? (p.series.length > 7 ? p.series.slice(8, 10) + '/' + p.series.slice(5, 7) : p.series) : '';
   const k = Math.round(f / p.strike_step) * p.strike_step;
-  return `buy the ATM ${side > 0 ? 'call' : 'put'}: ${s} ${k.toLocaleString('en-IN')} ${side > 0 ? 'CE' : 'PE'}${p.series ? ' · expiry ' + p.series.slice(8, 10) + '/' + p.series.slice(5, 7) : ''}, 10 lots, out at +3% / −6% of the premium`;
+  return `buy the ATM ${side > 0 ? 'call' : 'put'}: ${s} ${k.toLocaleString('en-IN')} ${side > 0 ? 'CE' : 'PE'}${ex ? ' · expiry ' + ex : ''}, 10 lots, out at +3% / −6% of the premium`;
 }
 function stage(s, pt) {
   const R = RES[s]; if (!R) return { cls: 'wait', chip: 'No data', text: 'Not enough saved minutes yet.' };
@@ -102,7 +106,7 @@ function checkAlarms() {
     if (seenSig[s] === undefined) { seenSig[s] = k; return; } if (k > seenSig[s]) { seenSig[s] = k; flash[s] = true; ring(); } });
 }
 // ---- the option record
-let per = localStorage.getItem('nsb.mcxp2.per') || 'week', off = 0, pat = localStorage.getItem('nsb.mcxp2.pat') || 'all';
+let per = localStorage.getItem((NSE ? 'nsb.nsep2.' : 'nsb.mcxp2.') + 'per') || 'week', off = 0, pat = localStorage.getItem((NSE ? 'nsb.nsep2.' : 'nsb.mcxp2.') + 'pat') || 'all';
 function trades() {
   if (!BOOK) return [];
   return ORDER.flatMap(s => (BOOK.products[s] && BOOK.products[s].trades || []).map(t => ({ ...t, s }))).filter(t => t.status === 'closed' && (pat === 'all' || t.pattern === pat)).sort((a, b) => a.t < b.t ? 1 : -1);
@@ -128,22 +132,22 @@ function record() {
 function csv() {
   const T = trades(), head = 'time_ist,product,side,future,future_price,option,entry,target,stop,exit_time_ist,exit,exit_reason,costs_rs,net_rs';
   const L = T.map(t => [t.t, t.pattern || '3m', t.s, t.side, t.future, t.fpx, t.option, t.entry, t.target, t.stop, t.out, t.exit, t.why, t.mins, t.mfe_pct, t.mae_pct, t.mfe_rs, t.mae_rs, t.cost, t.rs].join(','));
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([head + '\n' + L.join('\n')], { type: 'text/csv' })); a.download = 'mcx_pattern2_option_trades.csv'; a.click();
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([head + '\n' + L.join('\n')], { type: 'text/csv' })); a.download = NSE ? 'nse_pattern2_option_trades.csv' : 'mcx_pattern2_option_trades.csv'; a.click();
 }
 // ---- start
 async function go() {
-  $('snd').onclick = () => { if (!ac || ac.state !== 'running') { arm(); } else { soundOn = !soundOn; localStorage.setItem('nsb.mcxp2.sound', soundOn ? '1' : '0'); sndBtn(); } };
+  $('snd').onclick = () => { if (!ac || ac.state !== 'running') { arm(); } else { soundOn = !soundOn; localStorage.setItem((NSE ? 'nsb.nsep2.' : 'nsb.mcxp2.') + 'sound', soundOn ? '1' : '0'); sndBtn(); } };
   document.addEventListener('click', () => { if (soundOn && (!ac || ac.state !== 'running')) arm(); }, { once: true });
   $('grid').addEventListener('click', e => { const b = e.target.closest('[data-seen]'); if (b) { delete flash[b.dataset.seen]; tiles(); } });
-  document.querySelectorAll('#per button').forEach(b => b.onclick = () => { per = b.dataset.p; off = 0; localStorage.setItem('nsb.mcxp2.per', per); record(); });
-  document.querySelectorAll('#pat button').forEach(b => b.onclick = () => { pat = b.dataset.q; localStorage.setItem('nsb.mcxp2.pat', pat); record(); });
+  document.querySelectorAll('#per button').forEach(b => b.onclick = () => { per = b.dataset.p; off = 0; localStorage.setItem((NSE ? 'nsb.nsep2.' : 'nsb.mcxp2.') + 'per', per); record(); });
+  document.querySelectorAll('#pat button').forEach(b => b.onclick = () => { pat = b.dataset.q; localStorage.setItem((NSE ? 'nsb.nsep2.' : 'nsb.mcxp2.') + 'pat', pat); record(); });
   $('prev').onclick = () => { off++; record(); }; $('next').onclick = () => { off = Math.max(0, off - 1); record(); }; $('csv').onclick = csv; sndBtn();
-  try { BOOK = await getJson('data/mcxp2/mcxp2.json'); $('foot').textContent = `Option fills from real MCX option minutes (ATM of the day's series, 10 lots, +3% / −6% of the premium or the session end; 0.15% spread a side; Dhan and exchange charges). Updated each morning: today's signals join the record tomorrow. The tiles read the front-month future; in an expiry week the day's options can be written on the next month, so a tile and the record can differ by a signal there. Built ${BOOK.built}.`; record(); } catch (e) { $('rows').textContent = 'The option record did not load.'; }
+  try { BOOK = await getJson(NSE ? 'data/nsep2/nsep2.json' : 'data/mcxp2/mcxp2.json'); $('foot').textContent = `${NSE ? 'Option fills from the board\'s saved NSE option minutes (ATM of the nearest series, 10 lots, +3% / −6% of the premium or 15:25 IST; 0.15% spread a side; Dhan, STT and exchange charges). Nifty from 15/10, Reliance and HDFC Bank from 11/11.' : 'Option fills from real MCX option minutes (ATM of the day\'s series, 10 lots, +3% / −6% of the premium or the session end; 0.15% spread a side; Dhan and exchange charges).'} Updated each morning: today's signals join the record tomorrow. ${NSE ? '' : 'The tiles read the front-month future; in an expiry week the day\'s options can be written on the next month, so a tile and the record can differ by a signal there.'} Built ${BOOK.built}.`; record(); } catch (e) { $('rows').textContent = 'The option record did not load.'; }
   await loadSaved(); compute(); tiles();
   const nb = ORDER.filter(s => RES[s] && /ready|signal/.test(stage(s).cls)).length;
-  $('hl').textContent = nb ? `${nb} market${nb > 1 ? 's' : ''} close to a signal` : 'No MCX market close to a signal';
+  $('hl').textContent = nb ? `${nb} market${nb > 1 ? 's' : ''} close to a signal` : (NSE ? 'No NSE market close to a signal' : 'No MCX market close to a signal');
   if (window.NsbLive) NsbLive.start('Live prices', () => STREAM, () => ({ want: STREAM }));
-  setInterval(() => { compute(); checkAlarms(); tiles(); const n = ORDER.filter(s => RES[s] && /ready|signal/.test(stage(s).cls)).length; $('hl').textContent = n ? `${n} market${n > 1 ? 's' : ''} close to a signal` : 'No MCX market close to a signal'; }, 5000);
+  setInterval(() => { compute(); checkAlarms(); tiles(); const n = ORDER.filter(s => RES[s] && /ready|signal/.test(stage(s).cls)).length; $('hl').textContent = n ? `${n} market${n > 1 ? 's' : ''} close to a signal` : (NSE ? 'No NSE market close to a signal' : 'No MCX market close to a signal'); }, 5000);
   setInterval(async () => { try { await loadSaved(); } catch (e) { /* next time */ } }, 15 * MIN);
 }
 go();
