@@ -44,7 +44,7 @@
       <div class="row"><span>Last 20 trades <b class="num ${p.last20 >= 0 ? 'up' : 'down'}">${usd(p.last20)}</b></span><span>Random twins <b class="num">${usd(p.twins20)}</b></span></div>
       ${spark(p.line)}
       <div class="halves">${Object.entries(p.halves).map(([h, v]) => `<span>${esc(h)} <span class="num ${v.always >= 0 ? 'up' : 'down'}">${usd(v.always)}</span></span>`).join('')}</div>
-      <div class="row"><span>${p.micros} micros, stop $${p.stop.toLocaleString('en-US')}</span><span>${p.trades} trades</span><span>to ${DMY(p.data_to)}</span></div>
+      <div class="row"><span>${p.micros} micro${p.micros === 1 ? '' : 's'}, ${p.stop ? 'stop $' + p.stop.toLocaleString('en-US') : 'no stop, out at 15:35 ET'}</span><span>${p.trades} trades</span><span>to ${DMY(p.data_to)}</span></div>
       ${fitLine(p.fit)}</article>`).join('');
   }
   go();
