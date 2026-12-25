@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>India Pattern 2 · Indra Quant Signal Board</title>
-<meta name="description" content="Pattern 2 on the Nifty 50, Reliance and HDFC Bank: which one is about to signal, the ATM option it buys, and every option trade by day and week.">
+<meta name="description" content="Pattern 2 on the Nifty 50: whether it is about to signal, the ATM option it buys, and every option trade by day and week.">
 <meta name="theme-color" content="#0a0d12">
 <link rel="stylesheet" href="appbar.css?v=2">
 <link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
@@ -132,14 +132,14 @@
 <main>
   <section class="sec">
     <div class="head"><div><h1 id="hl">Loading NSE minutes…</h1>
-      <p class="lede">Pattern 2 on the Nifty 50 index and the Reliance and HDFC Bank shares, live, 09:15-15:30 IST. 3m: the 3h, 1D, 7m and 9m waves agree, and the 3m 8/47 crosses the 3m 21/47 through its coloured side (short: the 21/47 blue, long: yellow) at a 3-minute close. 2m: the same, with the 2m 8/21 crossing the 2m 21/47 at a 2-minute close and the 3m 21/47 already on the trade's side. Each signal buys the ATM option of the day's series: a call on a long, a put on a short, 10 lots, out at +3% or −6% of the premium or at 15:25 IST; no new trade after 15:00.</p></div>
+      <p class="lede">Pattern 2 on the Nifty 50, live, 09:15-15:30 IST: the 3h, 1D, 7m and 9m waves agree, and the 3m 8/47 crosses the 3m 21/47 through its coloured side (short: the 21/47 blue, long: yellow) at a 3-minute close. Each signal buys the ATM option of the nearest weekly series, a call on a long, a put on a short, 10 lots: stop −6% of the premium; once it is up 6%, the stop follows 3% under its best price; no fixed target; out by 15:25 IST, no new trade after 15:00.</p></div>
       <div class="ctl"><button type="button" class="btn need" id="snd" aria-pressed="false">Click to allow sound</button></div></div>
     <div class="grid" id="grid" aria-live="polite"></div>
   </section>
   <section class="sec" aria-labelledby="trh">
     <header><h2 id="trh">Option trades</h2>
       <div class="seg" role="group" aria-label="Period" id="per"><button type="button" data-p="day">Day</button><button type="button" data-p="week">Week</button><button type="button" data-p="all">All</button></div>
-      <div class="seg" role="group" aria-label="Pattern" id="pat"><button type="button" data-q="all">Both</button><button type="button" data-q="3m">3m</button><button type="button" data-q="2m">2m</button></div>
+      <div class="seg" role="group" aria-label="Pattern" id="pat" hidden></div>
       <div class="nav" id="nav"><button type="button" class="btn" id="prev" aria-label="Earlier">‹</button><b id="when"></b><button type="button" class="btn" id="next" aria-label="Later">›</button></div>
       <button type="button" class="btn" id="csv" style="margin-left:auto">Download CSV</button></header>
     <div class="sum" id="sum"></div>

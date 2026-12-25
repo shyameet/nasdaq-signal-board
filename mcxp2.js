@@ -10,7 +10,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 const MK = NSE ? { NIFTY: { name: 'Nifty 50', tick: 0.05, dec: 2 }, RELIANCE: { name: 'Reliance', tick: 0.05, dec: 2 }, HDFCBANK: { name: 'HDFC Bank', tick: 0.05, dec: 2 } }
   : { CRUDEOILM: { name: 'Crude oil mini', tick: 0.1, dec: 0 }, NATGASMINI: { name: 'Natural gas mini', tick: 0.1, dec: 1 },
   GOLDM: { name: 'Gold mini', tick: 1, dec: 0 }, SILVERM: { name: 'Silver mini', tick: 1, dec: 0 }, COPPER: { name: 'Copper', tick: 0.05, dec: 2 } };
-const ORDER = NSE ? ['NIFTY', 'RELIANCE', 'HDFCBANK'] : ['CRUDEOILM', 'NATGASMINI'], STREAM = ORDER.slice();   // owner 25/12: "only focus on crude and natgas for now"
+const ORDER = NSE ? ['NIFTY'] : ['CRUDEOILM', 'NATGASMINI'], STREAM = ORDER.slice(), PATS = NSE ? ['3m'] : ['3m', '2m'];   // owner 25/12: India = Nifty, 3m only   // owner 25/12: "only focus on crude and natgas for now"
 const rs = v => (v < 0 ? '−₹' : '+₹') + Math.abs(Math.round(v)).toLocaleString('en-IN');
 const px = (s, v) => ok(v) ? v.toLocaleString('en-IN', { minimumFractionDigits: MK[s].dec, maximumFractionDigits: MK[s].dec }) : '–';
 const fmt = (t, o) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hourCycle: 'h23', ...o }).format(new Date(t));
@@ -52,12 +52,12 @@ function compute() {
   ORDER.forEach(s => {
     const m = series(s); if (m.t.length < (NSE ? 300 : 600)) { RES[s] = null; return; }
     const n = m.t.length - 1, today = Math.floor((m.t[n] - A) / DAY), out = {};
-    for (const pt of ['3m', '2m']) {
+    for (const pt of PATS) {
       const r = MCXP2.compute(m, { pattern: pt, anchor: A, daily: F.daily[s], tgt: 0.0005, stp: 0.005, tick: MK[s].tick, flatMin: NSE ? 5 : 0, noNewMin: 30, sessionEnd });
       const sigs = []; for (let i = 0; i <= n; i++) if (r.sig[i] && Math.floor((m.t[i] - A) / DAY) === today) sigs.push({ t: m.t[i] + MIN, side: r.sig[i], f: m.c[i], pt });
       out[pt] = { st: r.state[n], sigs };
     }
-    RES[s] = { m, st: out['3m'].st, P: out, sigs: out['3m'].sigs.concat(out['2m'].sigs).sort((a, b) => a.t - b.t), last: m.t[n] + MIN, price: m.c[n], live: STREAM.includes(s) && window.NsbLive && NsbLive.bars(s).length > 0 && Date.now() - (m.t[n] + MIN) < 5 * MIN };
+    RES[s] = { m, st: out['3m'].st, P: out, sigs: PATS.flatMap(q => out[q].sigs).sort((a, b) => a.t - b.t), last: m.t[n] + MIN, price: m.c[n], live: STREAM.includes(s) && window.NsbLive && NsbLive.bars(s).length > 0 && Date.now() - (m.t[n] + MIN) < 5 * MIN };
   });
 }
 // ---- tiles
@@ -65,11 +65,11 @@ function optHint(s, side, f) {
   const p = BOOK && BOOK.products[s]; if (!p || !p.has_options || !p.strike_step) return 'no option data for this product';
   const ex = p.series ? (p.series.length > 7 ? p.series.slice(8, 10) + '/' + p.series.slice(5, 7) : p.series) : '';
   const k = Math.round(f / p.strike_step) * p.strike_step;
-  return `buy the ATM ${side > 0 ? 'call' : 'put'}: ${s} ${k.toLocaleString('en-IN')} ${side > 0 ? 'CE' : 'PE'}${ex ? ' · expiry ' + ex : ''}, 10 lots, out at +3% / −6% of the premium`;
+  return `buy the ATM ${side > 0 ? 'call' : 'put'}: ${s} ${k.toLocaleString('en-IN')} ${side > 0 ? 'CE' : 'PE'}${ex ? ' · expiry ' + ex : ''}, 10 lots, ${NSE ? 'stop −6% of the premium, then a stop 3% under its best price once it is up 6%' : 'out at +3% / −6% of the premium'}`;
 }
 function stage(s, pt) {
   const R = RES[s]; if (!R) return { cls: 'wait', chip: 'No data', text: 'Not enough saved minutes yet.' };
-  if (!pt) { const a = stage(s, '3m'), b = stage(s, '2m'), rank = c => /signal/.test(c) ? 3 : /ready/.test(c) ? 2 : /trend/.test(c) ? 1 : 0; return rank(b.cls) > rank(a.cls) ? b : a; }
+  if (!pt) { const a = stage(s, '3m'), b = NSE ? a : stage(s, '2m'), rank = c => /signal/.test(c) ? 3 : /ready/.test(c) ? 2 : /trend/.test(c) ? 1 : 0; return rank(b.cls) > rank(a.cls) ? b : a; }
   const X = R.P[pt], st = { ...X.st, f3: X.st.fx, s3: X.st.sx }, tk = MK[s].tick, gap = Math.round(Math.abs(st.f3 - st.s3) / tk), L = pt === '2m' ? '2m 8/21' : '3m 8/47', S = pt === '2m' ? '2m 21/47' : '3m 21/47';
   const need3 = pt === '2m' ? (st.bear ? X.st.s3 < 0 : X.st.s3 > 0) : true;
   const recent = X.sigs.length && R.last - X.sigs[X.sigs.length - 1].t < 15 * MIN ? X.sigs[X.sigs.length - 1] : null;
@@ -95,7 +95,7 @@ function tiles() {
     const age = R ? (R.live ? 'live' : `saved minutes to ${dhm(R.last)}`) : '';
     return `<article class="t ${g.cls}${fl}" data-s="${s}"><div class="t1"><b>${esc(MK[s].name)}</b><span>${s}</span><span class="nop">${esc(age)}</span></div>
       <div class="t2"><span class="num big">${R ? px(s, R.price) : '–'}</span></div>
-      ${R ? ['3m', '2m'].map(pt => { const q = stage(s, pt); return `<div class="pp ${q.cls}"><span class="chip">${esc(q.chip)}</span><p class="t3">${esc(q.text)}</p></div>`; }).join('') : `<p class="t3">${esc(g.text)}</p>`}
+      ${R ? PATS.map(pt => { const q = stage(s, pt); return `<div class="pp ${q.cls}"><span class="chip">${esc(q.chip)}</span><p class="t3">${esc(q.text)}</p></div>`; }).join('') : `<p class="t3">${esc(g.text)}</p>`}
       <div class="ws">${st ? dot('3h', st.u3h) + dot('1D', st.d1) + dot('7m', st.y7) + dot('9m', st.y9) + dot('3m 21/47', st.s3) : ''}</div>
       ${R && R.sigs.length ? `<div class="sg">${Date.now() - R.last < 20 * MIN ? 'Today' : 'Last session'}: ${R.sigs.map(x => `${hm(x.t)} ${x.pt} ${x.side > 0 ? 'long' : 'short'}`).join(' · ')}</div>` : ''}
       ${flash[s] ? `<button type="button" class="btn seen" data-seen="${s}">Seen</button>` : ''}</article>`;
@@ -106,7 +106,7 @@ function checkAlarms() {
     if (seenSig[s] === undefined) { seenSig[s] = k; return; } if (k > seenSig[s]) { seenSig[s] = k; flash[s] = true; ring(); } });
 }
 // ---- the option record
-let per = localStorage.getItem((NSE ? 'nsb.nsep2.' : 'nsb.mcxp2.') + 'per') || 'week', off = 0, pat = localStorage.getItem((NSE ? 'nsb.nsep2.' : 'nsb.mcxp2.') + 'pat') || 'all';
+let per = localStorage.getItem((NSE ? 'nsb.nsep2.' : 'nsb.mcxp2.') + 'per') || 'week', off = 0, pat = NSE ? 'all' : (localStorage.getItem('nsb.mcxp2.pat') || 'all');
 function trades() {
   if (!BOOK) return [];
   return ORDER.flatMap(s => (BOOK.products[s] && BOOK.products[s].trades || []).map(t => ({ ...t, s }))).filter(t => t.status === 'closed' && (pat === 'all' || t.pattern === pat)).sort((a, b) => a.t < b.t ? 1 : -1);
@@ -142,7 +142,7 @@ async function go() {
   document.querySelectorAll('#per button').forEach(b => b.onclick = () => { per = b.dataset.p; off = 0; localStorage.setItem((NSE ? 'nsb.nsep2.' : 'nsb.mcxp2.') + 'per', per); record(); });
   document.querySelectorAll('#pat button').forEach(b => b.onclick = () => { pat = b.dataset.q; localStorage.setItem((NSE ? 'nsb.nsep2.' : 'nsb.mcxp2.') + 'pat', pat); record(); });
   $('prev').onclick = () => { off++; record(); }; $('next').onclick = () => { off = Math.max(0, off - 1); record(); }; $('csv').onclick = csv; sndBtn();
-  try { BOOK = await getJson(NSE ? 'data/nsep2/nsep2.json' : 'data/mcxp2/mcxp2.json'); $('foot').textContent = `${NSE ? 'Option fills from the board\'s saved NSE option minutes (ATM of the nearest series, 10 lots, +3% / −6% of the premium or 15:25 IST; 0.15% spread a side; Dhan, STT and exchange charges). Nifty from 15/10, Reliance and HDFC Bank from 11/11.' : 'Option fills from real MCX option minutes (ATM of the day\'s series, 10 lots, +3% / −6% of the premium or the session end; 0.15% spread a side; Dhan and exchange charges).'} Updated each morning: today's signals join the record tomorrow. ${NSE ? '' : 'The tiles read the front-month future; in an expiry week the day\'s options can be written on the next month, so a tile and the record can differ by a signal there.'} Built ${BOOK.built}.`; record(); } catch (e) { $('rows').textContent = 'The option record did not load.'; }
+  try { BOOK = await getJson(NSE ? 'data/nsep2/nsep2.json' : 'data/mcxp2/mcxp2.json'); $('foot').textContent = `${NSE ? 'Option fills from the board\'s saved NSE option minutes (ATM of the nearest weekly series, 10 lots of 65; stop −6% of the premium, then a stop 3% under its best price once it is up 6%, no fixed target; out by 15:25 IST; 0.15% spread a side; Dhan, STT and exchange charges). Record from January 2026: the lab\'s Nifty option minutes to 14/10, the board\'s after.' : 'Option fills from real MCX option minutes (ATM of the day\'s series, 10 lots, +3% / −6% of the premium or the session end; 0.15% spread a side; Dhan and exchange charges).'} Updated each morning: today's signals join the record tomorrow. ${NSE ? '' : 'The tiles read the front-month future; in an expiry week the day\'s options can be written on the next month, so a tile and the record can differ by a signal there.'} Built ${BOOK.built}.`; record(); } catch (e) { $('rows').textContent = 'The option record did not load.'; }
   await loadSaved(); compute(); tiles();
   const nb = ORDER.filter(s => RES[s] && /ready|signal/.test(stage(s).cls)).length;
   $('hl').textContent = nb ? `${nb} market${nb > 1 ? 's' : ''} close to a signal` : (NSE ? 'No NSE market close to a signal' : 'No MCX market close to a signal');
