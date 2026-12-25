@@ -123,16 +123,79 @@ function record() {
   $('nav').hidden = per === 'all';
   const by = {}; T.forEach(t => { (by[t.s] = by[t.s] || []).push(t); });
   const card = (lbl, X) => { const w = X.filter(t => t.rs > 0).length, sum = X.reduce((q, t) => q + t.rs, 0); return `<div class="sc"><b>${esc(lbl)}</b><span class="num ${sum >= 0 ? 'up' : 'down'}">${X.length ? rs(sum) : '–'}</span><span class="mut">${X.length} trades · ${w} won</span></div>`; };
-  $('sum').innerHTML = card('All products', T) + ORDER.filter(s => by[s]).map(s => card(MK[s].name, by[s])).join('');
+  $('sum').innerHTML = (ORDER.length > 1 ? card('All products', T) : '') + ORDER.filter(s => by[s]).map(s => card(MK[s].name, by[s])).join('');
   document.querySelectorAll('#pat button').forEach(x => x.setAttribute('aria-pressed', x.dataset.q === pat ? 'true' : 'false'));
   const avg = (X, k) => X.length ? X.reduce((q, t) => q + (t[k] || 0), 0) / X.length : 0;
   $('stats').innerHTML = T.length ? `Average per trade: MFE <b class="up">+${avg(T, 'mfe_pct').toFixed(1)}%</b> (₹${Math.round(avg(T, 'mfe_rs'))}) · MAE <b class="down">−${avg(T, 'mae_pct').toFixed(1)}%</b> (₹${Math.round(avg(T, 'mae_rs'))}) · held ${Math.round(avg(T, 'mins'))} min` : '';
-  $('rows').innerHTML = T.length ? T.map(t => `<div class="r ${t.rs >= 0 ? 'win' : 'loss'}"><span class="num">${dhm(istMs(t.t))}</span><b>${esc(MK[t.s].name)} <i class="pt">${esc(t.pattern || '3m')}</i></b><span class="${t.side === 'long' ? 'up' : 'down'}">${t.side}</span><span>${esc(t.option)}${t.strike_note && t.strike_note !== 'ATM' ? ' <i class="mut">(next strike)</i>' : ''}</span><span class="num">${t.entry} → ${t.exit}</span><span class="mut">${esc(t.why)} · ${hm(istMs(t.out))} · ${t.mins != null ? t.mins + ' min' : ''}</span><span class="num xm"><span class="up">+${(t.mfe_pct ?? 0).toFixed(1)}%</span> <span class="down">−${(t.mae_pct ?? 0).toFixed(1)}%</span></span><span class="num ${t.rs >= 0 ? 'up' : 'down'}">${rs(t.rs)}</span></div>`).join('') : '<p class="mut">No option trades in this period.</p>';
+  $('rows').innerHTML = T.length ? T.map(t => `<div class="r ${t.rs >= 0 ? 'win' : 'loss'}${NSE ? ' pick' : ''}${CHSEL && CHSEL.t === t.t ? ' on' : ''}" data-t="${esc(t.t)}" data-s="${t.s}"><span class="num">${dhm(istMs(t.t))}</span><b>${esc(MK[t.s].name)} <i class="pt">${esc(t.pattern || '3m')}</i></b><span class="${t.side === 'long' ? 'up' : 'down'}">${t.side}</span><span>${esc(t.option)}${t.strike_note && t.strike_note !== 'ATM' ? ' <i class="mut">(next strike)</i>' : ''}</span><span class="num">${t.entry} → ${t.exit}</span><span class="mut">${esc(t.why)} · ${hm(istMs(t.out))} · ${t.mins != null ? t.mins + ' min' : ''}</span><span class="num xm"><span class="up">+${(t.mfe_pct ?? 0).toFixed(1)}%</span> <span class="down">−${(t.mae_pct ?? 0).toFixed(1)}%</span></span><span class="num ${t.rs >= 0 ? 'up' : 'down'}">${rs(t.rs)}</span></div>`).join('') : '<p class="mut">No option trades in this period.</p>';
 }
 function csv() {
   const T = trades(), head = 'time_ist,product,side,future,future_price,option,entry,target,stop,exit_time_ist,exit,exit_reason,costs_rs,net_rs';
   const L = T.map(t => [t.t, t.pattern || '3m', t.s, t.side, t.future, t.fpx, t.option, t.entry, t.target, t.stop, t.out, t.exit, t.why, t.mins, t.mfe_pct, t.mae_pct, t.mfe_rs, t.mae_rs, t.cost, t.rs].join(','));
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([head + '\n' + L.join('\n')], { type: 'text/csv' })); a.download = NSE ? 'nse_pattern2_option_trades.csv' : 'mcx_pattern2_option_trades.csv'; a.click();
+}
+// ---- charts (India page, owner 25/12: "have the charts just like u have for pattern 2 and also include the relevant options chart ... with the bracket info
+// along side the nifty 50 chart"): the Nifty 1m chart with the rule's waves and marks for the chosen trade's day, and that trade's option with its bracket
+let CHSEL = null, CHN = null, CHO = null; const DAYS = new Map(), IST = 19800;
+const sec = ms => Math.floor(ms / 1000) + IST;
+function lwOpts(h, axis) {
+  return { autoSize: true, layout: { background: { type: 'solid', color: 'transparent' }, textColor: '#8d99ab', fontSize: 11, attributionLogo: false },
+    grid: { vertLines: { color: 'rgba(255,255,255,.04)' }, horzLines: { color: 'rgba(255,255,255,.05)' } }, crosshair: { mode: 0 },
+    rightPriceScale: { borderVisible: false, minimumWidth: 78 }, timeScale: { visible: axis, timeVisible: true, secondsVisible: false, borderVisible: false, rightOffset: 4 },
+    handleScale: { axisPressedMouseMove: { time: true, price: false } } };
+}
+function niftyCharts() {
+  if (CHN) return CHN; const LW = window.LightweightCharts, ids = ['cN-main', 'cN-w1', 'cN-w2', 'cN-w3'], C = ids.map((id, i) => LW.createChart($(id), lwOpts(0, i === 3)));
+  const line = (c, w) => c.addLineSeries({ lineWidth: w || 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+  CHN = { C, candles: C[0].addCandlestickSeries({ upColor: '#3FBF7F', downColor: '#E8604C', borderVisible: false, wickUpColor: '#3FBF7F', wickDownColor: '#E8604C', priceLineVisible: false }),
+    h3: line(C[1]), d1: line(C[1], 3), y7: line(C[2]), y9: line(C[2], 3), f3: line(C[3]), s3: line(C[3], 3) };
+  [C[1], C[2], C[3]].forEach(c => c.addLineSeries({ color: 'rgba(255,255,255,.25)', lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false }).setData([]));
+  let busy = false; C.forEach(a => a.timeScale().subscribeVisibleLogicalRangeChange(r => { if (busy || !r) return; busy = true; C.forEach(b => { if (b !== a) b.timeScale().setVisibleLogicalRange(r); }); busy = false; }));
+  return CHN;
+}
+let DAYJ = null;
+async function drawNifty(s, day, tr) {
+  if (!DAYJ) DAYJ = getJson('data/nsep2/days.json'); const J = await DAYJ, R = J.days[day];
+  if (!R) { $('chnote').textContent = 'No Nifty minutes saved for this day.'; $('cN').hidden = true; return; }
+  $('cN').hidden = false; $('chnote').textContent = '';
+  const X = niftyCharts(), P = (r, k, up, dn) => (r[k] === null ? { time: r[0] + IST } : { time: r[0] + IST, value: r[k], color: r[k] > 0 ? up : dn });
+  X.candles.setData(R.map(r => ({ time: r[0] + IST, open: r[1], high: r[2], low: r[3], close: r[4] })));
+  X.h3.setData(R.map(r => P(r, 5, '#ffffff', '#9c27b0'))); X.d1.setData(R.map(r => P(r, 6, '#ffffff', '#9c27b0')));
+  X.y7.setData(R.map(r => P(r, 7, '#2962ff', '#ffeb3b'))); X.y9.setData(R.map(r => P(r, 8, '#2962ff', '#ffeb3b')));
+  X.f3.setData(R.map(r => P(r, 9, '#b8b8b8', '#9c27b0'))); X.s3.setData(R.map(r => P(r, 10, '#2962ff', '#ffeb3b')));
+  const T = (BOOK && BOOK.products[s] ? BOOK.products[s].trades : []).filter(x => x.status === 'closed' && x.t.slice(0, 10) === day), mk = [];
+  R.forEach(r => { if (r[11]) mk.push({ time: r[0] + IST, position: r[11] > 0 ? 'belowBar' : 'aboveBar', shape: r[11] > 0 ? 'arrowUp' : 'arrowDown', color: '#D4A437', text: r[11] > 0 ? 'P2 long' : 'P2 short' }); });
+  T.forEach(x => { const on = tr && x.t === tr.t; mk.push({ time: sec(istMs(x.out) - MIN), position: 'inBar', shape: 'circle', color: x.rs >= 0 ? '#3FBF7F' : '#E8604C', text: (on ? '▶ ' : '') + 'out ' + rs(x.rs) }); });
+  mk.sort((p, q) => p.time - q.time); X.candles.setMarkers(mk);
+  X.C.forEach(c => c.timeScale().fitContent());
+  $('chday').textContent = `${day.split('-').reverse().join('/')} · ${T.length} option trade${T.length === 1 ? '' : 's'} that day · gold arrows = the rule's signals (a signal while a trade is open is not taken)`;
+}
+function drawOption(tr) {
+  const LW = window.LightweightCharts;
+  if (!CHO) { const c = LW.createChart($('cO'), lwOpts(0, true)); CHO = { c, k: c.addCandlestickSeries({ upColor: '#3FBF7F', downColor: '#E8604C', borderVisible: false, wickUpColor: '#3FBF7F', wickDownColor: '#E8604C', priceLineVisible: false }),
+    stop: c.addLineSeries({ lineWidth: 2, lineType: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }), lines: [] }; }
+  CHO.lines.forEach(l => CHO.k.removePriceLine(l)); CHO.lines = [];
+  const B = (tr.ob || []).map(r => ({ time: r[0] + IST, open: r[1], high: r[2], low: r[3], close: r[4] })), t0 = sec(istMs(tr.t) - MIN), t1 = sec(istMs(tr.out) - MIN);
+  CHO.k.setData(B);
+  const pl = (price, color, title, style) => CHO.lines.push(CHO.k.createPriceLine({ price, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true, title }));
+  pl(tr.entry, '#E8E6E1', 'entry', 0); pl(tr.stop, '#E8604C', 'stop −6%', 2); if (tr.act) pl(tr.act, '#A5A29B', 'trail starts +6%', 1); pl(tr.exit, tr.rs >= 0 ? '#3FBF7F' : '#E8604C', 'exit', 0);
+  // the stop as it stood each minute: −6% until the option is up 6%, then 3% under its best price (moves from the minute after the new best)
+  let stp = tr.stop, peak = tr.entry, S = [];
+  B.forEach(b => { if (b.time <= t0 || b.time > t1) return; S.push({ time: b.time, value: +stp.toFixed(2), color: stp > tr.stop ? '#D4A437' : '#E8604C' }); peak = Math.max(peak, b.high); if (tr.act && peak >= tr.act) stp = Math.max(stp, tr.entry * (1 + peak / tr.entry - 1 - (tr.trail || 0.03))); });
+  CHO.stop.setData(S);
+  CHO.k.setMarkers([{ time: t0, position: 'belowBar', shape: 'arrowUp', color: '#E8E6E1', text: `in ${tr.entry}` }, { time: t1, position: 'aboveBar', shape: 'arrowDown', color: tr.rs >= 0 ? '#3FBF7F' : '#E8604C', text: `out ${tr.exit}` }]);
+  CHO.c.timeScale().fitContent();
+  const best = Math.max(tr.entry, ...(tr.ob || []).filter(r => r[0] + IST > t0 && r[0] + IST <= t1).map(r => r[2]));
+  $('otitle').textContent = `${tr.option.replace(/ (\d{4})-(\d\d)-(\d\d)$/, ' · expiry $3/$2')} · ${tr.side === 'long' ? 'bought on a long signal' : 'bought on a short signal'} · ${dhm(istMs(tr.t))}`;
+  $('binfo').innerHTML = [['Entry', `₹${tr.entry} at ${hm(istMs(tr.t))}`], ['Stop −6%', `₹${tr.stop}`], ['Trailing starts', tr.act ? `₹${tr.act} (+6%), then 3% under the best price` : '–'],
+    ['Best price', `₹${best.toFixed(2)} (+${((best / tr.entry - 1) * 100).toFixed(1)}%)`], ['Exit', `₹${tr.exit} at ${hm(istMs(tr.out))} · ${esc(tr.why)}`], ['Held', `${tr.mins} min`],
+    ['MFE / MAE', `<span class="up">+${tr.mfe_pct}%</span> / <span class="down">−${tr.mae_pct}%</span>`], ['Net (10 lots, after costs)', `<b class="${tr.rs >= 0 ? 'up' : 'down'}">${rs(tr.rs)}</b>`]]
+    .map(([k, v]) => `<div><span class="mut">${k}</span><span class="num">${v}</span></div>`).join('');
+}
+async function showTrade(s, t) {
+  const tr = (BOOK.products[s].trades || []).find(x => x.t === t); if (!tr) return; CHSEL = tr;
+  document.querySelectorAll('#rows [data-t]').forEach(r => r.classList.toggle('on', r.dataset.t === t));
+  drawOption(tr); try { await drawNifty(s, tr.t.slice(0, 10), tr); } catch (e) { $('chnote').textContent = 'The Nifty chart could not load.'; }
 }
 // ---- start
 async function go() {
@@ -144,6 +207,7 @@ async function go() {
   $('prev').onclick = () => { off++; record(); }; $('next').onclick = () => { off = Math.max(0, off - 1); record(); }; $('csv').onclick = csv; sndBtn();
   try { BOOK = await getJson(NSE ? 'data/nsep2/nsep2.json' : 'data/mcxp2/mcxp2.json'); $('foot').textContent = `${NSE ? 'Option fills from real Nifty option minutes (ATM of the nearest weekly series, 10 lots of 65; stop −6% of the premium, then a stop 3% under its best price once it is up 6%, no fixed target; out by 15:25 IST; 0.15% spread a side; Dhan, STT and exchange charges). Record from January 2026: the lab\'s Nifty option minutes to 14/10, the board\'s after.' : 'Option fills from real MCX option minutes (ATM of the day\'s series, 10 lots, +3% / −6% of the premium or the session end; 0.15% spread a side; Dhan and exchange charges).'} Updated each morning: today's signals join the record tomorrow. ${NSE ? '' : 'The tiles read the front-month future; in an expiry week the day\'s options can be written on the next month, so a tile and the record can differ by a signal there.'} Built ${BOOK.built}.`; record(); } catch (e) { $('rows').textContent = 'The option record did not load.'; }
   await loadSaved(); compute(); tiles();
+  if (NSE && window.LightweightCharts) { $('rows').addEventListener('click', e => { const r = e.target.closest('[data-t]'); if (r) showTrade(r.dataset.s, r.dataset.t); }); const L = trades()[0]; if (L) showTrade(L.s, L.t); }
   const nb = ORDER.filter(s => RES[s] && /ready|signal/.test(stage(s).cls)).length;
   $('hl').textContent = nb ? `${nb} market${nb > 1 ? 's' : ''} close to a signal` : (NSE ? 'No NSE market close to a signal' : 'No MCX market close to a signal');
   if (window.NsbLive) NsbLive.start('Live prices', () => STREAM, () => ({ want: STREAM }));

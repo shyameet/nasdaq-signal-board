@@ -16,6 +16,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
 <script src="install.js?v=2"></script>
 <script src="live.js?v=9"></script>
+<script src="lightweight-charts.js"></script>
+<script src="chartkit.js?v=4"></script>
 <script>window.P2CFG = { kind: "nse" };</script>
 <script src="mcxp2-calc.js?v=1" defer></script>
 <script src="mcxp2.js?v=1" defer></script>
@@ -122,7 +124,7 @@
   main { grid-template-columns: minmax(0, 1fr); } .r > * { min-width: 0; overflow-wrap: anywhere; }
   .r .num:last-child { text-align: right; } @media (max-width: 1100px) { .r { grid-template-columns: 1fr 1fr 1fr; } }
   .foot, .lede { color: var(--faint); font-size: 12.5px; max-width: 1000px; } .lede { color: var(--muted); font-size: 14px; }
-</style>
+.ch .ch-h{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}.ch .cv{position:relative;width:100%}.ch .pl{font-size:12px;color:var(--muted,#8d99ab);margin:6px 0 2px}.ch .oh{font-size:14px;margin:16px 0 6px}.ch .binfo{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px 16px;margin-top:10px}.ch .binfo div{display:flex;flex-direction:column;gap:2px;font-size:13px}.r.pick{cursor:pointer}.r.pick:hover{background:rgba(255,255,255,.04)}.r.on{outline:1px solid var(--accent,#5b8cff);outline-offset:-1px}</style>
 </head>
 <body>
 <header class="topbar">
@@ -135,6 +137,19 @@
       <p class="lede">Pattern 2 on the Nifty 50, live, 09:15-15:30 IST: the 3h, 1D, 7m and 9m waves agree, and the 3m 8/47 crosses the 3m 21/47 through its coloured side (short: the 21/47 blue, long: yellow) at a 3-minute close. Each signal buys the ATM option of the nearest weekly series, a call on a long, a put on a short, 10 lots: stop −6% of the premium; once it is up 6%, the stop follows 3% under its best price; no fixed target; out by 15:25 IST, no new trade after 15:00.</p></div>
       <div class="ctl"><button type="button" class="btn need" id="snd" aria-pressed="false">Click to allow sound</button></div></div>
     <div class="grid" id="grid" aria-live="polite"></div>
+  </section>
+  <section class="sec ch" aria-labelledby="chh" data-kit>
+    <div class="ch-h"><h2 id="chh">Charts: what happened on a trade</h2><span class="mut" id="chday"></span></div>
+    <p class="mut ch-hint">Click any trade in the list below to see it. Top: the Nifty 50 that day with the rule's waves. Bottom: the option that was bought, with its bracket.</p>
+    <p class="mut" id="chnote"></p>
+    <div id="cN"><div class="cv" id="cN-main" style="height:320px"></div>
+      <div class="pl">3h (thin) and 1D (thick) waves, EMA 5-8: white above 0, purple below</div><div class="cv" id="cN-w1" style="height:78px"></div>
+      <div class="pl">7m (thin) and 9m (thick) waves, EMA 21-47: blue above 0, yellow below</div><div class="cv" id="cN-w2" style="height:78px"></div>
+      <div class="pl">3m 8/47 (thin) and 21/47 (thick): the signal is the 8/47 crossing the 21/47 while it is blue (short) or yellow (long)</div><div class="cv" id="cN-w3" style="height:96px"></div></div>
+    <h3 class="oh" id="otitle"></h3>
+    <div class="cv" id="cO" style="height:280px"></div>
+    <p class="pl">Option minutes. White line = entry; red dashed = the −6% stop; grey dotted = +6%, where trailing starts; the step line is the stop as it stood each minute (red, then gold once it trails 3% under the best price).</p>
+    <div class="binfo" id="binfo"></div>
   </section>
   <section class="sec" aria-labelledby="trh">
     <header><h2 id="trh">Option trades</h2>
