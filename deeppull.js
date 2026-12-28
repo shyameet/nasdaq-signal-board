@@ -7,13 +7,12 @@
 const $ = id => document.getElementById(id), ok = v => typeof v === 'number' && isFinite(v);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // target ticks = the first of every target tracked (TPS); name, tick, $ per point of the size, size, target ticks, stop ticks, decimals, fee, what the bracket is in words
-const MK = { MNQ: ['Micro Nasdaq', 0.25, 20, '10 MNQ', 48, 398, 2, 22], MCL: ['Micro crude oil', 0.01, 2000, '20 MCL', 120, 100, 2, 34.4], NG: ['Natural gas', 0.001, 20000, '2 NG', 12, 100, 3, 8.44], MGC: ['Micro gold', 0.1, 100, '10 MGC', 24, 199, 1, 22], MYM: ['Micro Dow', 1, 5, '10 MYM', 48, 398, 0, 22] };
+const MK = { MNQ: ['Micro Nasdaq', 0.25, 20, '10 MNQ', 48, 398, 2, 22], MES: ['Micro S&P 500', 0.25, 100, '20 MES', 8, 80, 2, 44], MGC: ['Micro gold', 0.1, 200, '20 MGC', 10, 100, 1, 44], MYM: ['Micro Dow', 1, 10, '20 MYM', 20, 200, 0, 44] };
 const DOC = {
   MNQ: 'Strategy document: 10 MNQ, 16 of 16 deep trades won, <b>+$3,840</b>. Tested about two weeks, no fees.',
-  MCL: { 120: 'Strategy document, on 2 CL: 7 of 10 won, <b>+$10,800</b>, largest drawdown $2,760.', 12: 'Strategy document, on 2 CL: 26 of 29 won, <b>+$240</b>.', 14: 'Strategy document, on 2 CL: 25 of 28 won, <b>+$1,000</b>.' },
-  NG: { 12: 'Strategy document, on 2 NG: 21 of 22 won, <b>+$3,040</b>, largest drawdown $2,160.', 14: 'Strategy document, on 2 NG: 19 of 21 won, <b>+$1,320</b>.' },
-  MGC: 'Gold is not in the strategy document. The target and stop are the Nasdaq card’s dollars.', MYM: 'The Dow is not in the strategy document. The target and stop are the Nasdaq card’s dollars.' };
-const TPS = { MCL: [120, 12, 14], NG: [12, 14] };
+  MES: 'The S&P is not in the strategy document. The $2,000 stop is provisional.', MGC: 'Gold is not in the strategy document. The $2,000 stop is provisional.',
+  MYM: 'The Dow is not in the strategy document. The $2,000 stop is provisional.' };
+const TPS = {};
 const ORDER = Object.keys(MK), dec = s => MK[s][6], STREAM = ORDER;
 const px = (s, v) => ok(v) ? v.toLocaleString('en-US', { minimumFractionDigits: dec(s), maximumFractionDigits: dec(s) }) : '–';
 const usd = v => (v < 0 ? '−$' : '+$') + Math.abs(Math.round(v)).toLocaleString('en-US');
@@ -87,7 +86,7 @@ function head(s, v) {
   const st = stageOf(s, v), f = flash[s], sd = f && f.kind === 'signal' ? f.side : v.pos ? v.pos.side : v.side, m1 = v.tf['1'], z = ok(v.m1) ? v.m1 : m1[0] - m1[1];
   const pip = (n, y, up) => `<span class="pip${y ? ' y' : ''}" style="--c:var(--${up ? 'up' : 'down'})" title="${n}: ${y ? 'agrees' : 'does not agree yet'}"><i></i>${n}</span>`;
   const pips = Object.entries(v.checks).map(([k, y]) => pip(k + 'm', y, y ? v.side > 0 : v.tf[k][0] - v.tf[k][1] > 0)).join('') + pip('1m', !!v.saw && !!v.al, z > 0);
-  return [`t ${st} ${sd > 0 ? 'long' : 'short'}${f ? ' f-' + f.kind : ''}`, `<div class="t1"><b>${s}</b><span>${MK[s][0]}</span>${ok(v.price) ? `<span class="num">${px(s, v.price)}</span>` : '<span class="nop">no live price</span>'}</div>`,
+  return [`t ${st} ${sd > 0 ? 'long' : 'short'}${f ? ' f-' + f.kind : ''}`, `<div class="t1"><b>${s}</b><span>${esc(MK[s][0])}</span>${ok(v.price) ? `<span class="num">${px(s, v.price)}</span>` : '<span class="nop">no live price</span>'}</div>`,
     `<div class="t2"><span class="chip">${trial && trial.s === s ? 'Test' : NAME[st]}</span>${v.al || v.pos || (f && f.kind === 'signal') ? `<span class="dir">${sd > 0 ? 'Long' : 'Short'}</span>` : ''}${f && f.kind === 'signal' ? `<button type="button" class="seen" data-seen="${s}">Seen</button>` : `<span class="pips">${pips}</span>`}</div>`, say(s, v, st)];
 }
 function foot(s) {
@@ -158,7 +157,7 @@ async function show(d, focus) {
 // the target shown on each card, laid over what the watcher sent
 const pick = (s, v) => { const x = (v.var || {})[tpOf(s)]; return x ? { ...v, pos: x.pos, stage: x.stage } : v; };
 let RAW = null, R0 = null;
-const sift = () => { if (R0) T = { ...R0, trades: R0.trades.filter(d => d.tp === tpOf(d.sym)) }; };
+const sift = () => { if (R0) T = { ...R0, trades: R0.trades.filter(d => MK[d.sym] && d.tp === tpOf(d.sym)) }; };
 function setTp(s, n) { mem.set('tp.' + s, n); was = null; if (LOCAL && RAW) S = { ...RAW, mk: Object.fromEntries(Object.entries(RAW.mk).map(([k, v]) => [k, pick(k, v)])) }; else if (S0) lay(); sift(); if (CH[s]) CH[s].key = ''; paint(); record(); drawAll(); }
 
 // ---- alarms: what changed since the last look (nothing rings for what was already there when the page opened)
@@ -215,8 +214,8 @@ function record() {
   const by = per === 'week' ? [0, 1, 2, 3, 4].map(n => ({ k: dayName(plus(at, n)).slice(0, 3), ...sum(L.filter(d => d.session === plus(at, n))) })) : ORDER.map(s => ({ k: s, ...sum(L.filter(d => d.sym === s)) }));
   $('sum').innerHTML = `<div class="net"><p>Net after fees</p><strong class="${q.n ? q.net < 0 ? 'down' : 'up' : 'mut'}">${q.n ? usd(q.net) : '$0'}</strong><p>${q.n ? `${q.n} trade${q.n > 1 ? 's' : ''}: ${q.won} won, ${q.n - q.won} lost` : 'No trades closed'}${open && per !== 'all' && i === keys.length - 1 ? `, ${open} open` : ''}</p></div><div class="by${per === 'week' ? ' w' : ''}">${bars(by)}</div>`;
   $('rows').innerHTML = L.length ? L.slice().reverse().map(d => `<button type="button" class="r" data-t="${d.sym}|${d.t}" style="--k:var(--${d.net > 0 ? 'up' : 'down'})"><b>${esc(d.sym)}</b><span class="${d.side > 0 ? 'up' : 'down'}">${d.side > 0 ? 'Long' : 'Short'}</span><span class="in"><small>In</small> <span class="num">${px(d.sym, d.entry)}</span> <small>${dhm(d.t)}</small></span><span class="ex"><small>Out</small> <span class="num">${px(d.sym, d.exit)}</span> <small>${dhm(d.t_exit)}</small></span><span class="ho"><small>${{ target: 'Target', stop: 'Stop', time: 'End of day' }[d.how]}, worst −$${Math.round(d.worst).toLocaleString('en-US')}</small></span><span class="res ${d.net > 0 ? 'up' : 'down'}">${usd(d.net)}</span></button>`).join('') : `<p class="empty">No closed trades ${per === 'week' ? 'this week' : 'on this day'} yet. They appear here as soon as they close.</p>`;
-  $('foot').textContent = `The rule: the 5, 7 and 9 minute MACDs (12, 26, 9) are all above zero and above their signal lines, the 1 minute MACD dips below zero and closes back above it. Shorts are the mirror. One trade per trend and one at a time per market, in at the candle's close, flat at 15:35 New York. Fees taken off, no slippage. MCL and NG show the target picked on their card; the totals count only that one. Press a trade to see it on the chart.`;
-  $('foot2').textContent = 'These are simulated trades. The targets were picked on about two weeks of prices, so the document’s own results do not prove an edge. With the small targets, one stop costs as much as eight to ten wins.';
+  $('foot').textContent = `The rule: the 5, 7 and 9 minute MACDs (12, 26, 9) are all above zero and above their signal lines, the 1 minute MACD dips below zero and closes back above it. Shorts are the mirror. One trade per trend and one at a time per market, in at the candle's close, flat at 15:35 New York. Fees taken off, no slippage. Press a trade to see it on the chart.`;
+  $('foot2').textContent = 'These are simulated trades. The targets were picked on about two weeks of prices, so the document’s own results do not prove an edge. After fees, one stop costs as much as about nine wins on MNQ and thirteen on MES, MGC and MYM.';
 }
 async function getTrades() { try { const j = await getJson('trades.json'); if (!j.trades) return; if (tn >= 0 && j.trades.length > tn) { const d = j.trades.slice().sort((a, b) => a.booked - b.booked).pop(); if (d.tp === tpOf(d.sym)) alarm('exit', d.sym, d.side, d.net); } tn = j.trades.length; R0 = j; sift(); record(); paint(); drawAll(); } catch (e) { /* next time */ } }
 function csv() {
