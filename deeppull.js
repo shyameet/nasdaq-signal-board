@@ -6,18 +6,21 @@
 'use strict';
 const $ = id => document.getElementById(id), ok = v => typeof v === 'number' && isFinite(v);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-// name, tick, $ per point of the size, size, target ticks, stop ticks, decimals, fee, what the bracket is in words
-const MK = { MNQ: ['Micro Nasdaq', 0.25, 20, '10 MNQ', 48, 398, 2, 22], MCL: ['Micro crude oil', 0.01, 1000, '10 MCL', 120, 100, 2, 17.2], NG: ['Natural gas', 0.001, 10000, '1 NG', 12, 100, 3, 4.22], MGC: ['Micro gold', 0.1, 100, '10 MGC', 24, 199, 1, 22], MYM: ['Micro Dow', 1, 5, '10 MYM', 48, 398, 0, 22] };
+// target ticks = the first of every target tracked (TPS); name, tick, $ per point of the size, size, target ticks, stop ticks, decimals, fee, what the bracket is in words
+const MK = { MNQ: ['Micro Nasdaq', 0.25, 20, '10 MNQ', 48, 398, 2, 22], MCL: ['Micro crude oil', 0.01, 2000, '20 MCL', 120, 100, 2, 34.4], NG: ['Natural gas', 0.001, 20000, '2 NG', 12, 100, 3, 8.44], MGC: ['Micro gold', 0.1, 100, '10 MGC', 24, 199, 1, 22], MYM: ['Micro Dow', 1, 5, '10 MYM', 48, 398, 0, 22] };
 const DOC = {
   MNQ: 'Strategy document: 10 MNQ, 16 of 16 deep trades won, <b>+$3,840</b>. Tested about two weeks, no fees.',
-  MCL: 'Strategy document, on 2 CL: 7 of 10 won, <b>+$10,800</b>, largest drawdown $2,760. This card uses 10 MCL, the same size as the 1 CL it recommends.',
-  NG: 'Strategy document, on 2 NG: 21 of 22 won, <b>+$3,040</b>, largest drawdown $2,160. This card uses the 1 NG it recommends.',
+  MCL: { 120: 'Strategy document, on 2 CL: 7 of 10 won, <b>+$10,800</b>, largest drawdown $2,760.', 12: 'Strategy document, on 2 CL: 26 of 29 won, <b>+$240</b>.', 14: 'Strategy document, on 2 CL: 25 of 28 won, <b>+$1,000</b>.' },
+  NG: { 12: 'Strategy document, on 2 NG: 21 of 22 won, <b>+$3,040</b>, largest drawdown $2,160.', 14: 'Strategy document, on 2 NG: 19 of 21 won, <b>+$1,320</b>.' },
   MGC: 'Gold is not in the strategy document. The target and stop are the Nasdaq card’s dollars.', MYM: 'The Dow is not in the strategy document. The target and stop are the Nasdaq card’s dollars.' };
+const TPS = { MCL: [120, 12, 14], NG: [12, 14] };
 const ORDER = Object.keys(MK), dec = s => MK[s][6], STREAM = ORDER;
 const px = (s, v) => ok(v) ? v.toLocaleString('en-US', { minimumFractionDigits: dec(s), maximumFractionDigits: dec(s) }) : '–';
 const usd = v => (v < 0 ? '−$' : '+$') + Math.abs(Math.round(v)).toLocaleString('en-US');
 const LOCAL = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) && !/[?&]site\b/.test(location.search);
 const mem = { get(k, d) { try { return localStorage.getItem('nsb.dp.' + k) ?? d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('nsb.dp.' + k, v); } catch (e) { /* not kept */ } } };
+// the target a card shows: each one is its own book of trades, kept side by side by the watcher
+const tpOf = s => { const a = TPS[s]; if (!a) return MK[s][4]; const v = +mem.get('tp.' + s, a[0]); return a.includes(v) ? v : a[0]; };
 // times follow the top bar's NY ET / IST switch
 const zone = () => { try { return localStorage.getItem('nsb.rdx.tz') === 'IST' ? 'IST' : 'ET'; } catch (e) { return 'ET'; } };
 const TZ = { ET: 'America/New_York', IST: 'Asia/Kolkata' }, fc = {};
@@ -88,9 +91,10 @@ function head(s, v) {
     `<div class="t2"><span class="chip">${trial && trial.s === s ? 'Test' : NAME[st]}</span>${v.al || v.pos || (f && f.kind === 'signal') ? `<span class="dir">${sd > 0 ? 'Long' : 'Short'}</span>` : ''}${f && f.kind === 'signal' ? `<button type="button" class="seen" data-seen="${s}">Seen</button>` : `<span class="pips">${pips}</span>`}</div>`, say(s, v, st)];
 }
 function foot(s) {
-  const m = MK[s], tp = m[4] * m[1] * m[2], sl = m[5] * m[1] * m[2], need = (sl + m[7]) / (tp + sl) * 100, L = T ? T.trades.filter(d => d.sym === s) : [], q = sum(L);
-  return [`<b>${m[3]}</b><span>Target <b class="num">${ptsWord(s, m[4])}</b> (+$${Math.round(tp).toLocaleString('en-US')})</span><span>Stop <b class="num">${ptsWord(s, m[5])}</b> (−$${Math.round(sl).toLocaleString('en-US')})</span><span>Breaks even at ${need.toFixed(0)}% wins</span>`,
-    `<p>This page since ${short(T && T.trades.length ? T.trades[0].session : '2026-12-28')}: ${q.n ? `${q.won} of ${q.n} won, <b class="${q.net < 0 ? 'down' : 'up'}">${usd(q.net)}</b> after fees.` : 'no closed trades yet.'}</p><p>${DOC[s]}</p>`];
+  const m = MK[s], n = tpOf(s), tp = n * m[1] * m[2], sl = m[5] * m[1] * m[2], need = (sl + m[7]) / (tp + sl) * 100, L = T ? T.trades.filter(d => d.sym === s) : [], q = sum(L);
+  const pick = TPS[s] ? `<span class="seg tp" role="group" aria-label="Target">${TPS[s].map(x => `<button type="button" data-tp="${s}|${x}" aria-pressed="${x === n}">${x >= 100 ? ptsWord(s, x) + ' points' : x + ' ticks'}</button>`).join('')}</span>` : '';
+  return [`${pick}<b>${m[3]}</b><span>Target <b class="num">${ptsWord(s, n)}</b> (+$${Math.round(tp).toLocaleString('en-US')})</span><span>Stop <b class="num">${ptsWord(s, m[5])}</b> (−$${Math.round(sl).toLocaleString('en-US')})</span><span>Breaks even at ${need.toFixed(0)}% wins</span>`,
+    `<p>This page since ${short(T && T.trades.length ? T.trades[0].session : '2026-12-28')}: ${q.n ? `${q.won} of ${q.n} won, <b class="${q.net < 0 ? 'down' : 'up'}">${usd(q.net)}</b> after fees.` : 'no closed trades yet.'}</p><p>${typeof DOC[s] === "string" ? DOC[s] : DOC[s][n]}</p>`];
 }
 function headline(L) {
   const by = k => L.filter(([, v]) => v.stage === k), nm = a => list(a.map(([s, v]) => `${s} ${(v.pos ? v.pos.side : v.side) > 0 ? 'long' : 'short'}`)), sg = L.filter(([s]) => flash[s] && flash[s].kind === 'signal' && !(trial && trial.s === s)), tr = by('trade'), cr = by('crossing'), rd = by('ready'), on = by('trend');
@@ -123,14 +127,14 @@ function makeChart(s, el) {
 const point = (tk, start, r) => { const t = start + r[0] * 60; return [{ time: t, open: r[1] * tk, high: r[2] * tk, low: r[3] * tk, close: r[4] * tk }, { time: t, value: r[5], color: r[5] > 0 ? '#2bb68a' : '#f0555f' }, { time: t, value: r[6] ? 1 : 0, color: r[6] > 0 ? 'rgba(43,182,138,.13)' : r[6] < 0 ? 'rgba(240,85,95,.13)' : 'transparent' }]; };
 function draw(s, focus) {
   const h = CH[s]; if (!h || !S) return; const d = view || S.session, D = DAY[d]; if (!D || !D.mk[s]) { if (h.fit !== d) { h.k.setData([]); h.m.setData([]); h.tr.setData([]); } return; }
-  const X = D.mk[s], tk = MK[s][1], v = S.mk[s], pos = !view && v && v.pos && v.pos.t >= D.start ? v.pos : null, L = (T ? T.trades : []).filter(x => x.sym === s && x.session === d), ex = !view && v && v.tail ? v.tail : [], n = X.r.length, key = [d, n, n && X.r[n - 1][0], L.length, pos && pos.t, ex.length, zone()].join();
+  const X = D.mk[s], sel = tpOf(s), tk = MK[s][1], v = S.mk[s], pos = !view && v && v.pos && v.pos.t >= D.start ? v.pos : null, L = (T ? T.trades : []).filter(x => x.sym === s && x.session === d), ex = !view && v && v.tail ? v.tail : [], n = X.r.length, key = [d, sel, n, n && X.r[n - 1][0], L.length, pos && pos.t, ex.length, zone()].join();
   if (h.key !== key) {
     h.key = key; const P = X.r.map(r => point(tk, D.start, r)); let last = n ? X.r[n - 1][0] : -1; for (const r of ex) if (r[0] > last) { P.push(point(tk, D.start, r)); last = r[0]; }
     h.k.setData(P.map(p => p[0])); h.m.setData(P.map(p => p[1])); h.tr.setData(P.map(p => p[2])); h.last = P.length ? P[P.length - 1][0].time : 0;
     const M = []; const bar = t => { const e = Math.floor(t / 60) * 60; return e; };        // entries sit on the candle that signalled (closed at t), exits on the candle that reached the price
     for (const x of L) { M.push({ time: bar(x.t) - 60, position: x.side > 0 ? 'belowBar' : 'aboveBar', shape: x.side > 0 ? 'arrowUp' : 'arrowDown', color: x.side > 0 ? '#2bb68a' : '#f0555f', text: x.side > 0 ? 'Long' : 'Short', size: 1.6 }); M.push({ time: bar(x.t_exit), position: x.side > 0 ? 'aboveBar' : 'belowBar', shape: 'circle', color: x.net > 0 ? '#2bb68a' : '#f0555f', text: usd(x.net), size: 1 }); }
     if (pos) M.push({ time: bar(pos.t) - 60, position: pos.side > 0 ? 'belowBar' : 'aboveBar', shape: pos.side > 0 ? 'arrowUp' : 'arrowDown', color: '#f2b33d', text: `${pos.side > 0 ? 'Long' : 'Short'}, open`, size: 1.6 });
-    for (const [t, sd, , kind] of X.sk || []) if (kind === 'skipped') M.push({ time: bar(t) - 60, position: sd > 0 ? 'belowBar' : 'aboveBar', shape: 'square', color: '#8d99ab', size: .8 });
+    for (const [t, sd, , kind, tp] of X.sk || []) if (kind === 'skipped' && (tp || sel) === sel) M.push({ time: bar(t) - 60, position: sd > 0 ? 'belowBar' : 'aboveBar', shape: 'square', color: '#8d99ab', size: .8 });
     h.k.setMarkers(M.sort((a, b) => a.time - b.time));
     for (const q of h.seg) h.c.removeSeries(q); h.seg = [];
     const seg = (a, b, p, col, out) => { const q = h.c.addLineSeries({ color: col, lineWidth: 1, lineStyle: 2, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false, ...(out ? { autoscaleInfoProvider: () => null } : {}) }); q.setData(b > a ? [{ time: a, value: p }, { time: b, value: p }] : [{ time: a, value: p }]); h.seg.push(q); };
@@ -151,6 +155,12 @@ async function show(d, focus) {
   if (focus) $('grid').querySelector(`[data-s="${focus.sym}"]`).scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 
+// the target shown on each card, laid over what the watcher sent
+const pick = (s, v) => { const x = (v.var || {})[tpOf(s)]; return x ? { ...v, pos: x.pos, stage: x.stage } : v; };
+let RAW = null, R0 = null;
+const sift = () => { if (R0) T = { ...R0, trades: R0.trades.filter(d => d.tp === tpOf(d.sym)) }; };
+function setTp(s, n) { mem.set('tp.' + s, n); was = null; if (LOCAL && RAW) S = { ...RAW, mk: Object.fromEntries(Object.entries(RAW.mk).map(([k, v]) => [k, pick(k, v)])) }; else if (S0) lay(); sift(); if (CH[s]) CH[s].key = ''; paint(); record(); drawAll(); }
+
 // ---- alarms: what changed since the last look (nothing rings for what was already there when the page opened)
 function changes(n) {
   const cur = {}; for (const [s, v] of Object.entries(n.mk)) cur[s] = { st: v.stage, side: v.side, pos: v.pos ? v.pos.t : 0, sig: v.sig || 0 };
@@ -166,17 +176,17 @@ async function getJson(name) {
   let err; for (const f of FAR) { const [u, headers] = f(name); try { const r = await fetch(u, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', headers }); if (r.ok) return await r.json(); err = r.status; } catch (e) { err = e; } } throw err;
 }
 let S0 = null, dayAt = 0;
-function over(s, v0) {      // the site: the watcher's closed candles, carried on with the live stream since then
+function over(s, v1) { const v0 = pick(s, v1);      // the site: the watcher's closed candles, carried on with the live stream since then
   const m = MK[s], L = window.NsbLive ? NsbLive.bars(s) : [], none = { ...v0, price: NaN, fb: null, m1: v0.tf['1'][0] - v0.tf['1'][1] }; if (!L.length) return none;
   const last = L[L.length - 1], from = (v0.tf['1'][3] - 60) * 1000; if (L[0].t > from || last.t < from || !ok(last.c) || Math.abs(last.c / v0.price - 1) > .012) return none;   // not enough candles, or another contract month
-  return DeepPull.run(v0, L, { tick: m[1], tp: m[4], sl: m[5] }, Date.now());
+  return DeepPull.run(v0, L, { tick: m[1], tp: tpOf(s), sl: m[5] }, Date.now());
 }
 const lay = () => { if (!S0) return; const mk = {}; for (const [s, v] of Object.entries(S0.mk)) mk[s] = over(s, v); const j = { ...S0, mk }; changes(j); S = j; paint(); drawAll(); };
 let sess = null;
 async function getState() {
   try {
     const j = await getJson('state.json'); if (!j.mk) throw 0; lastOk = Date.now();
-    if (LOCAL) { for (const v of Object.values(j.mk)) { const x = v.tf['1'], c = x[4]; v.m1 = c === null ? x[0] - x[1] : x[0] + (c - x[0]) * 2 / 13 - x[1] - (c - x[1]) * 2 / 27; } changes(j); S = j; paint(); }
+    if (LOCAL) { for (const v of Object.values(j.mk)) { const x = v.tf['1'], c = x[4]; v.m1 = c === null ? x[0] - x[1] : x[0] + (c - x[0]) * 2 / 13 - x[1] - (c - x[1]) * 2 / 27; } RAW = j; const q = { ...j, mk: Object.fromEntries(Object.entries(j.mk).map(([k, v]) => [k, pick(k, v)])) }; changes(q); S = q; paint(); }
     else { const nw = !S0 || j.at > S0.at; if (!S0 || j.at >= S0.at) S0 = j; if (nw && (Date.now() - dayAt > 540000 || tn !== j.tn)) { dayAt = Date.now(); await loadDay(j.session, true); } lay(); if (tn !== j.tn) getTrades(); }
     if (sess !== S.session) { const first = sess === null; sess = S.session; await loadDay(sess); if (first || per !== 'all') { at = null; } record(); }
     drawAll();
@@ -205,13 +215,13 @@ function record() {
   const by = per === 'week' ? [0, 1, 2, 3, 4].map(n => ({ k: dayName(plus(at, n)).slice(0, 3), ...sum(L.filter(d => d.session === plus(at, n))) })) : ORDER.map(s => ({ k: s, ...sum(L.filter(d => d.sym === s)) }));
   $('sum').innerHTML = `<div class="net"><p>Net after fees</p><strong class="${q.n ? q.net < 0 ? 'down' : 'up' : 'mut'}">${q.n ? usd(q.net) : '$0'}</strong><p>${q.n ? `${q.n} trade${q.n > 1 ? 's' : ''}: ${q.won} won, ${q.n - q.won} lost` : 'No trades closed'}${open && per !== 'all' && i === keys.length - 1 ? `, ${open} open` : ''}</p></div><div class="by${per === 'week' ? ' w' : ''}">${bars(by)}</div>`;
   $('rows').innerHTML = L.length ? L.slice().reverse().map(d => `<button type="button" class="r" data-t="${d.sym}|${d.t}" style="--k:var(--${d.net > 0 ? 'up' : 'down'})"><b>${esc(d.sym)}</b><span class="${d.side > 0 ? 'up' : 'down'}">${d.side > 0 ? 'Long' : 'Short'}</span><span class="in"><small>In</small> <span class="num">${px(d.sym, d.entry)}</span> <small>${dhm(d.t)}</small></span><span class="ex"><small>Out</small> <span class="num">${px(d.sym, d.exit)}</span> <small>${dhm(d.t_exit)}</small></span><span class="ho"><small>${{ target: 'Target', stop: 'Stop', time: 'End of day' }[d.how]}, worst −$${Math.round(d.worst).toLocaleString('en-US')}</small></span><span class="res ${d.net > 0 ? 'up' : 'down'}">${usd(d.net)}</span></button>`).join('') : `<p class="empty">No closed trades ${per === 'week' ? 'this week' : 'on this day'} yet. They appear here as soon as they close.</p>`;
-  $('foot').textContent = `The rule: the 5, 7 and 9 minute MACDs (12, 26, 9) are all above zero and above their signal lines, the 1 minute MACD dips below zero and closes back above it. Shorts are the mirror. One trade per trend and one at a time per market, in at the candle's close, flat at 15:35 New York. Fees taken off, no slippage. Press a trade to see it on the chart.`;
-  $('foot2').textContent = 'These are simulated trades. The targets were picked on about two weeks of prices, so the document’s own results do not prove an edge. One stop costs about as much as nine wins on MNQ, NG, MGC and MYM.';
+  $('foot').textContent = `The rule: the 5, 7 and 9 minute MACDs (12, 26, 9) are all above zero and above their signal lines, the 1 minute MACD dips below zero and closes back above it. Shorts are the mirror. One trade per trend and one at a time per market, in at the candle's close, flat at 15:35 New York. Fees taken off, no slippage. MCL and NG show the target picked on their card; the totals count only that one. Press a trade to see it on the chart.`;
+  $('foot2').textContent = 'These are simulated trades. The targets were picked on about two weeks of prices, so the document’s own results do not prove an edge. With the small targets, one stop costs as much as eight to ten wins.';
 }
-async function getTrades() { try { const j = await getJson('trades.json'); if (!j.trades) return; if (tn >= 0 && j.trades.length > tn) { const d = j.trades.slice().sort((a, b) => a.booked - b.booked).pop(); alarm('exit', d.sym, d.side, d.net); } tn = j.trades.length; T = j; record(); paint(); drawAll(); } catch (e) { /* next time */ } }
+async function getTrades() { try { const j = await getJson('trades.json'); if (!j.trades) return; if (tn >= 0 && j.trades.length > tn) { const d = j.trades.slice().sort((a, b) => a.booked - b.booked).pop(); if (d.tp === tpOf(d.sym)) alarm('exit', d.sym, d.side, d.net); } tn = j.trades.length; R0 = j; sift(); record(); paint(); drawAll(); } catch (e) { /* next time */ } }
 function csv() {
-  const C = ['session', 'sym', 'side', 'in_time_utc', 'entry', 'target', 'stop', 'out_time_utc', 'exit', 'how', 'gross_usd', 'net_usd', 'best_usd', 'worst_usd', 'source'], iso = t => new Date(t * 1000).toISOString().slice(0, 19).replace('T', ' ');
-  const rows = (T ? T.trades : []).map(d => [d.session, d.sym, d.side > 0 ? 'long' : 'short', iso(d.t), d.entry, d.target, d.stop, iso(d.t_exit), d.exit, d.how, d.gross, d.net, d.best, d.worst, d.src]);
+  const C = ['session', 'sym', 'target_ticks', 'side', 'in_time_utc', 'entry', 'target', 'stop', 'out_time_utc', 'exit', 'how', 'gross_usd', 'net_usd', 'best_usd', 'worst_usd', 'source'], iso = t => new Date(t * 1000).toISOString().slice(0, 19).replace('T', ' ');
+  const rows = (R0 ? R0.trades : []).map(d => [d.session, d.sym, d.tp, d.side > 0 ? 'long' : 'short', iso(d.t), d.entry, d.target, d.stop, iso(d.t_exit), d.exit, d.how, d.gross, d.net, d.best, d.worst, d.src]);
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([[C, ...rows].map(r => r.join(',')).join('\r\n')], { type: 'text/csv' })); a.download = `macd_pullback_trades_${today()}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
@@ -220,6 +230,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.seen) seen(b.dataset.seen);
   else if (b.dataset.t) { const [s, t] = b.dataset.t.split('|'), d = T.trades.find(x => x.sym === s && x.t === +t); if (d) show(d.session, d); }
+  else if (b.dataset.tp) { const [s, n] = b.dataset.tp.split('|'); setTp(s, +n); }
   else if (b.id === 'back') show(null);
   else if (b.id === 'snd') { if (soundOn && armed()) { soundOn = false; mem.set('sound', '0'); sndBtn(); } else { soundOn = true; mem.set('sound', '1'); const p = arm(); if (p) p.then(() => play('ready')); } }
   else if (b.dataset.try) { const p = arm() || Promise.resolve(); soundOn = true; p.then(() => { sndBtn(); if (b.dataset.try === 'exit') { play('win'); setTimeout(() => play('loss'), 1300); return; } const f = $('grid').querySelector('[data-s]'); if (!f) return; const s = f.dataset.s, v = S.mk[s]; if (b.dataset.try === 'signal') { trial = { s }; setTimeout(() => { if (trial && trial.s === s) seen(s); }, 15000); } alarm(b.dataset.try, s, v.side); f.scrollIntoView({ block: 'center', behavior: 'smooth' }); }); }

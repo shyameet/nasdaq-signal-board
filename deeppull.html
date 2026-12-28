@@ -17,8 +17,8 @@
 <script src="install.js?v=2"></script>
 <script src="live.js?v=9"></script>
 <script src="lightweight-charts.js"></script>
-<script src="deeppull-calc.js?v=1"></script>
-<script src="deeppull.js?v=1" defer></script>
+<script src="deeppull-calc.js?v=2"></script>
+<script src="deeppull.js?v=2" defer></script>
 <script src="clock.js?v=1" defer></script>
 <style>
   :root {
@@ -78,6 +78,7 @@
   @media (prefers-reduced-motion: reduce) { .t.f-signal, .t.f-ready { animation-duration: 3s; animation-timing-function: ease-in-out; } }
 
   .br { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--muted); font-size: 12.5px; } .br b { color: var(--text); font-weight: 600; }
+  .br { align-items: center; } .seg.tp button { min-height: 28px; padding: 3px 11px; font-size: 12.5px; }
   .cht { position: relative; height: 330px; margin: 0 -6px; } .cht > div { position: absolute; inset: 0; }
   .key { position: absolute; z-index: 3; left: 8px; bottom: 98px; color: var(--muted); font-size: 11.5px; pointer-events: none; inset: auto auto 98px 8px !important; }
   .doc { border-top: 1px solid var(--line); padding-top: 9px; color: var(--muted); font-size: 13px; } .doc b { color: var(--text); font-weight: 600; } .doc p { margin: 0; } .doc p + p { margin-top: 3px; }
