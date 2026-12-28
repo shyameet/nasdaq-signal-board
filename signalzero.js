@@ -54,7 +54,7 @@ function alarm(kind, s, side, net, t) {
 }
 function seen(s) { delete flash[s]; if (trial && trial.s === s) trial = null; if (!ringing()) { clearInterval(ring); ring = null; } title(); paint(); }
 let tick = 0;
-function title() { const f = Object.entries(flash).find(([, x]) => x.kind === 'signal'); document.title = f && (tick & 1) ? `● ${f[0]} ${f[1].side < 0 ? 'SHORT' : 'LONG'}` : 'MACD Pullback · Indra Quant Signal Board'; }
+function title() { const f = Object.entries(flash).find(([, x]) => x.kind === 'signal'); document.title = f && (tick & 1) ? `● ${f[0]} ${f[1].side < 0 ? 'SHORT' : 'LONG'}` : 'MACD 45/9/3 · Indra Quant Signal Board'; }
 setInterval(() => { tick++; for (const [s, f] of Object.entries(flash)) if (Date.now() > f.until) delete flash[s]; title(); }, 1000);
 
 // ---- the cards
