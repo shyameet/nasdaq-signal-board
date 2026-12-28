@@ -184,7 +184,7 @@ const lay = () => { if (!S0) return; const mk = {}; for (const [s, v] of Object.
 let sess = null;
 async function getState() {
   try {
-    const j = await getJson('state.json'); if (!j.mk) throw 0; lastOk = Date.now();
+    const j = await getJson('state.json'); if (!j.mk) throw 0; for (const k of Object.keys(j.mk)) if (!MK[k]) delete j.mk[k]; lastOk = Date.now();   // a market this copy of the page does not know is left out
     if (LOCAL) { for (const v of Object.values(j.mk)) { const x = v.tf['1'], c = x[4]; v.m1 = c === null ? x[0] - x[1] : x[0] + (c - x[0]) * 2 / 13 - x[1] - (c - x[1]) * 2 / 27; } RAW = j; const q = { ...j, mk: Object.fromEntries(Object.entries(j.mk).map(([k, v]) => [k, pick(k, v)])) }; changes(q); S = q; paint(); }
     else { const nw = !S0 || j.at > S0.at; if (!S0 || j.at >= S0.at) S0 = j; if (nw && (Date.now() - dayAt > 540000 || tn !== j.tn)) { dayAt = Date.now(); await loadDay(j.session, true); } lay(); if (tn !== j.tn) getTrades(); }
     if (sess !== S.session) { const first = sess === null; sess = S.session; await loadDay(sess); if (first || per !== 'all') { at = null; } record(); }
