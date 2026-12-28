@@ -7,10 +7,10 @@
 const $ = id => document.getElementById(id), ok = v => typeof v === 'number' && isFinite(v);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // target ticks = the first of every target tracked (TPS); name, tick, $ per point of the size, size, target ticks, stop ticks, decimals, fee, what the bracket is in words
-const MK = { MNQ: ['Micro Nasdaq', 0.25, 20, '10 MNQ', 48, 398, 2, 22], MES: ['Micro S&P 500', 0.25, 100, '20 MES', 8, 80, 2, 44], MGC: ['Micro gold', 0.1, 200, '20 MGC', 10, 100, 1, 44], MYM: ['Micro Dow', 1, 10, '20 MYM', 20, 200, 0, 44] };
+const MK = { MNQ: ['Micro Nasdaq', 0.25, 20, '10 MNQ', 48, 398, 2, 22], MES: ['Micro S&P 500', 0.25, 100, '20 MES', 8, 80, 2, 44], MYM: ['Micro Dow', 1, 10, '20 MYM', 20, 200, 0, 44], M2K: ['Micro Russell 2000', 0.1, 100, '20 M2K', 20, 200, 1, 44] };
 const DOC = {
   MNQ: 'Strategy document: 10 MNQ, 16 of 16 deep trades won, <b>+$3,840</b>. Tested about two weeks, no fees.',
-  MES: 'The S&P is not in the strategy document. The $2,000 stop is provisional.', MGC: 'Gold is not in the strategy document. The $2,000 stop is provisional.',
+  MES: 'The S&P is not in the strategy document. The $2,000 stop is provisional.', M2K: 'The Russell is not in the strategy document. The $2,000 stop is provisional.',
   MYM: 'The Dow is not in the strategy document. The $2,000 stop is provisional.' };
 const TPS = {};
 const ORDER = Object.keys(MK), dec = s => MK[s][6], STREAM = ORDER;
@@ -215,7 +215,7 @@ function record() {
   $('sum').innerHTML = `<div class="net"><p>Net after fees</p><strong class="${q.n ? q.net < 0 ? 'down' : 'up' : 'mut'}">${q.n ? usd(q.net) : '$0'}</strong><p>${q.n ? `${q.n} trade${q.n > 1 ? 's' : ''}: ${q.won} won, ${q.n - q.won} lost` : 'No trades closed'}${open && per !== 'all' && i === keys.length - 1 ? `, ${open} open` : ''}</p></div><div class="by${per === 'week' ? ' w' : ''}">${bars(by)}</div>`;
   $('rows').innerHTML = L.length ? L.slice().reverse().map(d => `<button type="button" class="r" data-t="${d.sym}|${d.t}" style="--k:var(--${d.net > 0 ? 'up' : 'down'})"><b>${esc(d.sym)}</b><span class="${d.side > 0 ? 'up' : 'down'}">${d.side > 0 ? 'Long' : 'Short'}</span><span class="in"><small>In</small> <span class="num">${px(d.sym, d.entry)}</span> <small>${dhm(d.t)}</small></span><span class="ex"><small>Out</small> <span class="num">${px(d.sym, d.exit)}</span> <small>${dhm(d.t_exit)}</small></span><span class="ho"><small>${{ target: 'Target', stop: 'Stop', time: 'End of day' }[d.how]}, worst −$${Math.round(d.worst).toLocaleString('en-US')}</small></span><span class="res ${d.net > 0 ? 'up' : 'down'}">${usd(d.net)}</span></button>`).join('') : `<p class="empty">No closed trades ${per === 'week' ? 'this week' : 'on this day'} yet. They appear here as soon as they close.</p>`;
   $('foot').textContent = `The rule: the 5, 7 and 9 minute MACDs (12, 26, 9) are all above zero and above their signal lines, the 1 minute MACD dips below zero and closes back above it. Shorts are the mirror. One trade per trend and one at a time per market, in at the candle's close, flat at 15:35 New York. Fees taken off, no slippage. Press a trade to see it on the chart.`;
-  $('foot2').textContent = 'These are simulated trades. The targets were picked on about two weeks of prices, so the document’s own results do not prove an edge. After fees, one stop costs as much as about nine wins on MNQ and thirteen on MES, MGC and MYM.';
+  $('foot2').textContent = 'These are simulated trades. The targets were picked on about two weeks of prices, so the document’s own results do not prove an edge. After fees, one stop costs as much as about nine wins on MNQ and thirteen on MES, MYM and M2K.';
 }
 async function getTrades() { try { const j = await getJson('trades.json'); if (!j.trades) return; if (tn >= 0 && j.trades.length > tn) { const d = j.trades.slice().sort((a, b) => a.booked - b.booked).pop(); if (d.tp === tpOf(d.sym)) alarm('exit', d.sym, d.side, d.net); } tn = j.trades.length; R0 = j; sift(); record(); paint(); drawAll(); } catch (e) { /* next time */ } }
 function csv() {
