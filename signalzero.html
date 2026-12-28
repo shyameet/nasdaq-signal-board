@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>MACD 45/9/3 · Indra Quant Signal Board</title>
-<meta name="description" content="Six futures markets on one rule: the 45 and 9 minute MACDs agree, the 3 minute signal line crosses zero. Every trade marked on the chart.">
+<meta name="description" content="Five futures markets on one rule: the 45 and 9 minute MACDs agree, the 3 minute signal line crosses zero. Every trade marked on the chart.">
 <meta name="theme-color" content="#0a0d12">
 <link rel="stylesheet" href="appbar.css?v=2">
 <link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
@@ -18,7 +18,7 @@
 <script src="live.js?v=9"></script>
 <script src="lightweight-charts.js"></script>
 <script src="signalzero-calc.js?v=1"></script>
-<script src="signalzero.js?v=2" defer></script>
+<script src="signalzero.js?v=3" defer></script>
 <script src="clock.js?v=1" defer></script>
 <style>
   :root {
@@ -92,7 +92,7 @@
   .nav { display: inline-flex; align-items: center; gap: 6px; } .nav .btn { padding: 6px 11px; } .nav b { min-width: 170px; text-align: center; font-weight: 600; } .btn:disabled { opacity: .35; cursor: default; }
   .sum { display: grid; grid-template-columns: minmax(230px, 1fr) minmax(0, 3fr); gap: 12px; }
   .net { display: grid; align-content: center; gap: 2px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 13px; background: var(--tile); } .net strong { font: 600 34px/1.15 var(--font-num); letter-spacing: -.02em; } .net p { margin: 0; color: var(--muted); }
-  .by { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); } .by.w { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .by { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); } .by.w { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .b { display: grid; grid-template-rows: 74px auto auto; gap: 4px; justify-items: center; min-width: 0; font-size: 12.5px; } .b .col { position: relative; width: 100%; max-width: 46px; height: 74px; } .b .col::before { content: ""; position: absolute; left: -30%; right: -30%; top: var(--z); height: 1px; background: var(--line-strong); } .b .col i { position: absolute; left: 0; right: 0; border-radius: 3px; background: var(--k); } .b span { color: var(--muted); } .b .num { font-size: 12.5px; white-space: nowrap; }
   .rows { display: grid; gap: 6px; } .r { font: inherit; color: inherit; text-align: left; width: 100%; display: grid; grid-template-columns: 64px 62px 1.2fr 1.2fr 1.1fr minmax(92px, auto); gap: 4px 14px; align-items: center; padding: 10px 14px; border: 1px solid var(--line); border-left: 3px solid var(--k); border-radius: 9px; background: var(--surface); } .r b { font-weight: 600; } .r .res { justify-self: end; font: 600 15px var(--font-num); } .r small { color: var(--muted); font-size: 12.5px; }
   .empty { margin: 0; padding: 22px 18px; border: 1px dashed var(--line-strong); border-radius: 11px; color: var(--muted); }
@@ -105,7 +105,7 @@
 <body>
 <header class="topbar">
   <a class="brand" href="replay.html" title="Indra Quant Signal Board"><img class="iq-lock" src="brand/iq_lockup.svg" alt="Indra Quant" height="24"></a>
-  <nav class="tabs" aria-label="Pages"><a href="replay.html">Nasdaq</a><a href="india-replay.html">India</a><a href="commodities.html">Commodities</a><a href="perps.html">Perps</a><a href="weekend-gap.html">Weekend Gap</a><a href="compare.html">Compare</a><a href="paper.html">Paper</a><a href="rdx.html">RDX</a><a href="pattern2.html">Pattern 2</a><a href="deeppull.html" title="MACD deep pullback: MNQ, MES, MYM and M2K, every trade marked">MACD Pullback</a><a aria-current="page" href="signalzero.html" title="45 / 9 / 3 MACD signal-zero: MNQ, MES, MGC, MCL, MYM and M2K, every trade marked">MACD 45/9/3</a><a href="nsep2.html" title="India Pattern 2: the 3m rule on the Nifty 50, with the ATM option it buys and a trailing stop">India P2</a><a href="gcdxy.html">GC:DXY</a><a href="garden.html" title="Edge Garden: every strategy in simulation, what is blooming, what is fading">Garden</a><a href="stars.html">Stars</a><a href="nextday.html">Next Day</a><a href="dayguide.html">Day Guide</a><a href="liveplan.html">Live Plan</a></nav>
+  <nav class="tabs" aria-label="Pages"><a href="replay.html">Nasdaq</a><a href="india-replay.html">India</a><a href="commodities.html">Commodities</a><a href="perps.html">Perps</a><a href="weekend-gap.html">Weekend Gap</a><a href="compare.html">Compare</a><a href="paper.html">Paper</a><a href="rdx.html">RDX</a><a href="pattern2.html">Pattern 2</a><a href="deeppull.html" title="MACD deep pullback: MNQ, MES, MYM and M2K, every trade marked">MACD Pullback</a><a aria-current="page" href="signalzero.html" title="45 / 9 / 3 MACD signal-zero: MNQ, MES, MGC, MYM and M2K, every trade marked">MACD 45/9/3</a><a href="nsep2.html" title="India Pattern 2: the 3m rule on the Nifty 50, with the ATM option it buys and a trailing stop">India P2</a><a href="gcdxy.html">GC:DXY</a><a href="garden.html" title="Edge Garden: every strategy in simulation, what is blooming, what is fading">Garden</a><a href="stars.html">Stars</a><a href="nextday.html">Next Day</a><a href="dayguide.html">Day Guide</a><a href="liveplan.html">Live Plan</a></nav>
 </header>
 <main>
   <section class="sec">

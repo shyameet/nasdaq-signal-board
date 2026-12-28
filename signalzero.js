@@ -7,9 +7,9 @@ const $ = id => document.getElementById(id), ok = v => typeof v === 'number' && 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // target ticks = the first of every target tracked (TPS); name, tick, $ per point of the size, size, target ticks, stop ticks, decimals, fee, what the bracket is in words
 const MK = { MNQ: ['Micro Nasdaq', 0.25, 20, '10 MNQ', 40, 398, 2, 22], MES: ['Micro S&P 500', 0.25, 50, '10 MES', 16, 159, 2, 22], MGC: ['Micro gold', 0.1, 100, '10 MGC', 20, 199, 1, 22],
-  MCL: ['Micro crude oil', 0.01, 1500, '15 MCL', 13, 133, 2, 25.8], MYM: ['Micro Dow', 1, 7.5, '15 MYM', 27, 265, 0, 33], M2K: ['Micro Russell 2000', 0.1, 75, '15 M2K', 27, 265, 1, 33] };
+  MYM: ['Micro Dow', 1, 7.5, '15 MYM', 27, 265, 0, 33], M2K: ['Micro Russell 2000', 0.1, 75, '15 M2K', 27, 265, 1, 33] };
 const doc = (w, p, dd) => `Strategy document, 14 to 28 Dec: ${w} won, <b>${p}</b> before fees, largest drawdown ${dd}.`;
-const DOC = { MNQ: doc('11 of 11', '+$2,200', '$755'), MES: doc('14 of 14', '+$2,800', '$488'), MGC: doc('20 of 21', '+$2,010', '$2,580'), MCL: doc('14 of 16', '−$1,260', '$3,000'), MYM: doc('13 of 14', '+$645', '$2,235'), M2K: doc('17 of 17', '+$3,503', '$1,793') };
+const DOC = { MNQ: doc('11 of 11', '+$2,200', '$755'), MES: doc('14 of 14', '+$2,800', '$488'), MGC: doc('20 of 21', '+$2,010', '$2,580'), MYM: doc('13 of 14', '+$645', '$2,235'), M2K: doc('17 of 17', '+$3,503', '$1,793') };
 const TPS = {};
 const ORDER = Object.keys(MK), dec = s => MK[s][6], STREAM = ORDER;
 const px = (s, v) => ok(v) ? v.toLocaleString('en-US', { minimumFractionDigits: dec(s), maximumFractionDigits: dec(s) }) : '–';
