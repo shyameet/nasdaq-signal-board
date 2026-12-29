@@ -15,7 +15,7 @@ const lineAt = (s, v) => { const k = MK[s][1]; return (v.side > 0 ? Math.ceil(v.
 const px = (s, v) => ok(v) ? v.toLocaleString('en-US', { minimumFractionDigits: dec(s), maximumFractionDigits: dec(s) }) : '–';
 const usd = v => (v < 0 ? '−$' : '+$') + Math.abs(Math.round(v)).toLocaleString('en-US');
 const LOCAL = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) && !/[?&]site\b/.test(location.search);
-const STREAM = ['MNQ', 'MES', 'MYM', 'M2K', 'MGC', 'SIL', 'NG'];
+const STREAM = ['MNQ', 'MES', 'MYM', 'M2K', 'MGC', 'SIL', 'NG', 'HO'];
 const mem = { get(k, d) { try { return localStorage.getItem('nsb.p2.' + k) ?? d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('nsb.p2.' + k, v); } catch (e) { /* not kept */ } } };
 // times follow the top bar's NY ET / IST switch
 const zone = () => { try { return localStorage.getItem('nsb.rdx.tz') === 'IST' ? 'IST' : 'ET'; } catch (e) { return 'ET'; } };
