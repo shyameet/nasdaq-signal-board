@@ -1,68 +1,68 @@
 {
- "asof": "2026-12-29",
- "created": "2026-12-29T22:20:50Z",
+ "asof": "2026-12-30",
+ "created": "2026-12-30T22:21:31Z",
  "window_nights": 10,
  "rule": "enter: top 8 on 2 reviews running; leave: below 15 or not liquid; at most 2 swaps a review; 10 names, equal weight; score = 10-night sync with MNQ",
  "members": [
   {
    "tk": "AAOI",
    "coin": "xyz:AAOI",
-   "sync": 0.849,
-   "rank": 3
+   "sync": 0.865,
+   "rank": 4
   },
   {
    "tk": "MRVL",
    "coin": "xyz:MRVL",
-   "sync": 0.854,
-   "rank": 2
+   "sync": 0.873,
+   "rank": 3
   },
   {
    "tk": "AMD",
    "coin": "xyz:AMD",
-   "sync": 0.86,
+   "sync": 0.883,
    "rank": 1
   },
   {
    "tk": "NBIS",
    "coin": "xyz:NBIS",
-   "sync": 0.827,
-   "rank": 12
+   "sync": 0.852,
+   "rank": 11
   },
   {
    "tk": "INTC",
    "coin": "xyz:INTC",
-   "sync": 0.831,
+   "sync": 0.855,
    "rank": 10
   },
   {
    "tk": "BE",
    "coin": "xyz:BE",
-   "sync": 0.843,
-   "rank": 6
+   "sync": 0.874,
+   "rank": 2
   },
   {
    "tk": "NVDA",
    "coin": "xyz:NVDA",
-   "sync": 0.831,
-   "rank": 11
+   "sync": 0.852,
+   "rank": 13
   },
   {
    "tk": "IREN",
    "coin": "xyz:IREN",
-   "sync": 0.832,
-   "rank": 9
+   "sync": 0.856,
+   "rank": 6
   },
   {
    "tk": "DELL",
    "coin": "xyz:DELL",
-   "sync": 0.845,
-   "rank": 4
+   "sync": 0.864,
+   "rank": 5
   },
   {
    "tk": "AVGO",
    "coin": "xyz:AVGO",
-   "sync": 0.843,
-   "rank": 5
+   "sync": 0.836,
+   "rank": 15
   }
  ],
  "weights": {
@@ -79,38 +79,38 @@
  },
  "challengers": [
   {
-   "tk": "WDC",
-   "coin": "xyz:WDC",
-   "sync": 0.84,
-   "rank": 7,
-   "streak": 1
-  },
-  {
    "tk": "ORCL",
    "coin": "xyz:ORCL",
-   "sync": 0.836,
+   "sync": 0.856,
+   "rank": 7,
+   "streak": 2
+  },
+  {
+   "tk": "WDC",
+   "coin": "xyz:WDC",
+   "sync": 0.855,
    "rank": 8,
-   "streak": 1
+   "streak": 2
   },
   {
    "tk": "CRWV",
    "coin": "xyz:CRWV",
-   "sync": 0.826,
-   "rank": 13,
-   "streak": 0
-  },
-  {
-   "tk": "SNDK",
-   "coin": "xyz:SNDK",
-   "sync": 0.822,
-   "rank": 14,
+   "sync": 0.855,
+   "rank": 9,
    "streak": 0
   },
   {
    "tk": "TSM",
    "coin": "xyz:TSM",
-   "sync": 0.818,
-   "rank": 15,
+   "sync": 0.852,
+   "rank": 12,
+   "streak": 0
+  },
+  {
+   "tk": "SNDK",
+   "coin": "xyz:SNDK",
+   "sync": 0.848,
+   "rank": 14,
    "streak": 0
   }
  ],

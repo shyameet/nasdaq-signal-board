@@ -1,0 +1,316 @@
+{
+ "asof": "2026-12-30",
+ "created": "2026-12-30T22:21:31Z",
+ "window_nights": 10,
+ "rule": "enter: top 8 on 2 reviews running; leave: below 15 or not liquid; at most 2 swaps a review; 10 names, equal weight; score = 10-night sync with MNQ",
+ "members": [
+  {
+   "tk": "AAOI",
+   "coin": "xyz:AAOI",
+   "sync": 0.865,
+   "rank": 4
+  },
+  {
+   "tk": "MRVL",
+   "coin": "xyz:MRVL",
+   "sync": 0.873,
+   "rank": 3
+  },
+  {
+   "tk": "AMD",
+   "coin": "xyz:AMD",
+   "sync": 0.883,
+   "rank": 1
+  },
+  {
+   "tk": "NBIS",
+   "coin": "xyz:NBIS",
+   "sync": 0.852,
+   "rank": 11
+  },
+  {
+   "tk": "INTC",
+   "coin": "xyz:INTC",
+   "sync": 0.855,
+   "rank": 10
+  },
+  {
+   "tk": "BE",
+   "coin": "xyz:BE",
+   "sync": 0.874,
+   "rank": 2
+  },
+  {
+   "tk": "NVDA",
+   "coin": "xyz:NVDA",
+   "sync": 0.852,
+   "rank": 13
+  },
+  {
+   "tk": "IREN",
+   "coin": "xyz:IREN",
+   "sync": 0.856,
+   "rank": 6
+  },
+  {
+   "tk": "DELL",
+   "coin": "xyz:DELL",
+   "sync": 0.864,
+   "rank": 5
+  },
+  {
+   "tk": "AVGO",
+   "coin": "xyz:AVGO",
+   "sync": 0.836,
+   "rank": 15
+  }
+ ],
+ "weights": {
+  "AAOI": 0.0,
+  "MRVL": 0.00642,
+  "AMD": 0.0358,
+  "NBIS": 0.0,
+  "INTC": 0.01367,
+  "BE": 0.0,
+  "NVDA": 0.05643,
+  "IREN": 0.0,
+  "DELL": 0.0,
+  "AVGO": 0.03129
+ },
+ "challengers": [
+  {
+   "tk": "ORCL",
+   "coin": "xyz:ORCL",
+   "sync": 0.856,
+   "rank": 7,
+   "streak": 2
+  },
+  {
+   "tk": "WDC",
+   "coin": "xyz:WDC",
+   "sync": 0.855,
+   "rank": 8,
+   "streak": 2
+  },
+  {
+   "tk": "CRWV",
+   "coin": "xyz:CRWV",
+   "sync": 0.855,
+   "rank": 9,
+   "streak": 0
+  },
+  {
+   "tk": "TSM",
+   "coin": "xyz:TSM",
+   "sync": 0.852,
+   "rank": 12,
+   "streak": 0
+  },
+  {
+   "tk": "SNDK",
+   "coin": "xyz:SNDK",
+   "sync": 0.848,
+   "rank": 14,
+   "streak": 0
+  }
+ ],
+ "log": [
+  {
+   "night": "2026-11-05",
+   "out": [
+    "AAOI"
+   ],
+   "inn": [
+    "NBIS"
+   ],
+   "applies_from": "2026-11-06"
+  },
+  {
+   "night": "2026-11-10",
+   "out": [
+    "NVDA"
+   ],
+   "inn": [
+    "DELL"
+   ],
+   "applies_from": "2026-11-11"
+  },
+  {
+   "night": "2026-11-12",
+   "out": [
+    "AMD"
+   ],
+   "inn": [
+    "WDC"
+   ],
+   "applies_from": "2026-11-13"
+  },
+  {
+   "night": "2026-11-23",
+   "out": [
+    "AVGO"
+   ],
+   "inn": [
+    "LITE"
+   ],
+   "applies_from": "2026-11-24"
+  },
+  {
+   "night": "2026-11-25",
+   "out": [
+    "NBIS"
+   ],
+   "inn": [
+    "ORCL"
+   ],
+   "applies_from": "2026-11-26"
+  },
+  {
+   "night": "2026-11-27",
+   "out": [
+    "DELL"
+   ],
+   "inn": [
+    "AVGO"
+   ],
+   "applies_from": "2026-11-30"
+  },
+  {
+   "night": "2026-11-30",
+   "out": [
+    "SNDK",
+    "WDC"
+   ],
+   "inn": [
+    "RKLB",
+    "AMD"
+   ],
+   "applies_from": "2026-12-01"
+  },
+  {
+   "night": "2026-12-03",
+   "out": [
+    "MU"
+   ],
+   "inn": [
+    "CRWV"
+   ],
+   "applies_from": "2026-12-04"
+  },
+  {
+   "night": "2026-12-09",
+   "out": [
+    "AVGO"
+   ],
+   "inn": [
+    "NBIS"
+   ],
+   "applies_from": "2026-12-10"
+  },
+  {
+   "night": "2026-12-15",
+   "out": [
+    "CRWV"
+   ],
+   "inn": [
+    "DELL"
+   ],
+   "applies_from": "2026-12-16"
+  },
+  {
+   "night": "2026-12-16",
+   "out": [
+    "ORCL"
+   ],
+   "inn": [
+    "PLTR"
+   ],
+   "applies_from": "2026-12-17"
+  },
+  {
+   "night": "2026-12-18",
+   "out": [
+    "RKLB"
+   ],
+   "inn": [
+    "IREN"
+   ],
+   "applies_from": "2026-12-21"
+  },
+  {
+   "night": "2026-12-24",
+   "out": [
+    "ARM",
+    "LITE"
+   ],
+   "inn": [
+    "AAOI",
+    "NVDA"
+   ],
+   "applies_from": "2026-12-25"
+  },
+  {
+   "night": "2026-12-28",
+   "out": [
+    "PLTR"
+   ],
+   "inn": [
+    "AVGO"
+   ],
+   "applies_from": "2026-12-29"
+  }
+ ],
+ "universe": 41,
+ "not_liquid": [
+  "ARM",
+  "AMAT",
+  "QCOM",
+  "ASML",
+  "LITE",
+  "CRWD"
+ ],
+ "note": "Written by review_daily.py (rdx-quant-lab Backtest/mnq_pull/signalboard). Applies from the next 18:00 ET open.",
+ "scores": {
+  "NVDA": 0.8515,
+  "AAPL": 0.5548,
+  "GOOGL": 0.8106,
+  "MSFT": 0.7309,
+  "META": 0.7135,
+  "AMZN": 0.7566,
+  "MU": 0.8281,
+  "AMD": 0.8832,
+  "TSM": 0.8524,
+  "INTC": 0.8545,
+  "SPCX": 0.7661,
+  "TSLA": 0.8119,
+  "AVGO": 0.8364,
+  "MRVL": 0.8726,
+  "ARM": 0.8584,
+  "AMAT": 0.7963,
+  "QCOM": 0.7864,
+  "ASML": 0.7809,
+  "WDC": 0.8548,
+  "LITE": 0.857,
+  "PLTR": 0.7972,
+  "CRWD": 0.7399,
+  "NBIS": 0.8524,
+  "CRWV": 0.8546,
+  "RKLB": 0.8081,
+  "ORCL": 0.8558,
+  "SNDK": 0.8479,
+  "DELL": 0.8641,
+  "IREN": 0.8562,
+  "BE": 0.8736,
+  "AAOI": 0.865,
+  "NET": 0.7428,
+  "SKHX": 0.7575,
+  "SMSN": 0.7713,
+  "KIOXIA": 0.7374,
+  "CXMT": 0.6817,
+  "ANT": 0.7359,
+  "ZHIPU": 0.7154,
+  "MINIMAX": 0.6718,
+  "ANTH": 0.7376,
+  "OAI": 0.5528
+ }
+}
