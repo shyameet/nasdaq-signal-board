@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
 <script src="install.js?v=2"></script>
 <script src="live.js?v=9"></script>
-<script src="analytics.js?v=1" defer></script>
+<script src="analytics.js?v=2" defer></script>
 <script src="clock.js?v=1" defer></script>
 <style>
   :root { color-scheme: dark; --bg: #0a0d12; --surface: #0e131a; --tile: #121922; --tile-2: #161e29; --line: #1c2430; --line-strong: #283240; --text: #e8eef6; --muted: #98a4b6; --faint: #7a879b; --up: #2bb68a; --down: #f0555f; --accent: #5b8cff; --warn: #f2b33d; --p2: #5b8cff; --mb: #e08a3c; --sz: #b07be0;
@@ -35,7 +35,7 @@
   .head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 24px; }
   .conn { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; } .conn i { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); } .conn.ok i { background: var(--up); } .conn.bad { color: var(--down); } .conn.bad i { background: var(--down); }
   .bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px 12px; padding: 9px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
-  .seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); } .seg button { min-height: 34px; padding: 4px 13px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-weight: 500; font-size: 13.5px; } .seg button[aria-pressed="true"] { background: var(--tile-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .seg { justify-self: start; display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); } .seg button { min-height: 34px; padding: 4px 13px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-weight: 500; font-size: 13.5px; } .seg button[aria-pressed="true"] { background: var(--tile-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
   .box { padding: 14px 16px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); }
   .k { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; } .k > div { padding: 13px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--tile); } .k span { display: block; color: var(--muted); font-size: 13px; } .k strong { display: block; font: 600 24px/1.3 var(--font-num); letter-spacing: -.02em; } .k small { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
   .c3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; } .c2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -52,8 +52,11 @@
   select, input[type=number] { min-height: 40px; padding: 4px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--tile); font-size: 16px; } input[type=number] { width: 100px; } .ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; color: var(--muted); font-size: 13.5px; } .ctl label { display: inline-flex; align-items: center; gap: 7px; }
   .ev { display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; gap: 2px 14px; padding: 10px 0; border-top: 1px solid var(--line); align-items: baseline; } .ev:first-child { border-top: 0; } .ev small { color: var(--muted); font-size: 13px; } .btn { justify-self: start; min-height: 38px; padding: 6px 14px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--tile); font-weight: 500; font-size: 13.5px; }
   #tip { position: fixed; z-index: 20; display: none; max-width: 270px; padding: 8px 11px; border: 1px solid var(--line-strong); border-radius: 8px; background: #05070a; font-size: 13px; line-height: 1.45; pointer-events: none; }
-  @media (max-width: 1000px) { .k { grid-template-columns: repeat(3, minmax(0, 1fr)); } .c3, .c2 { grid-template-columns: minmax(0, 1fr); } }
-  @media (max-width: 700px) { main { padding: 14px 12px 40px; gap: 28px; } h1 { font-size: 22px; } .k { grid-template-columns: repeat(2, minmax(0, 1fr)); } .k strong { font-size: 20px; } .tabs { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; } .tabs a { white-space: nowrap; flex: none; } .cmp { grid-template-columns: minmax(0, 1fr); } .box { padding: 12px; } .seg button { padding: 4px 10px; } .rw { grid-template-columns: minmax(0, 1fr) 80px; gap: 4px 10px; } .rw .bb { grid-column: 1 / -1; grid-row: 2; height: 10px; } .bar { position: static; } .ev { grid-template-columns: minmax(0, 1fr) auto; } .ev span { grid-column: 1 / -1; grid-row: 2; } .ev small { white-space: nowrap; } .ev small.d { grid-column: 1 / -1; } }
+  .c4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; } .lev { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; } .lev > div { padding: 11px 13px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); } .lev > div.on { border-color: var(--accent); } .lev b { display: block; font-size: 14px; font-weight: 600; } .lev small { display: block; margin: 1px 0 8px; color: var(--muted); font-size: 12.5px; line-height: 1.4; } .lev select { width: 100%; min-height: 38px; font-size: 14.5px; } .chs { display: flex; flex-wrap: wrap; gap: 5px; } .chs button { min-height: 32px; padding: 2px 9px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--tile); font: 500 12.5px var(--font-num); } .chs button[aria-pressed="true"] { border-color: var(--down); color: var(--down); text-decoration: line-through; }
+  .xx { width: 100%; font-size: 13.5px; } .xx td, .xx th { padding: 4px 0 4px 6px; border: 0; white-space: nowrap; } .xx td:first-child, .xx th:first-child { padding-left: 0; color: var(--muted); position: static; white-space: normal; background: none; } #xt td:last-child, #xt th:last-child { text-align: left; font-family: var(--font-ui); white-space: normal; min-width: 230px; color: var(--muted); }
+  .mk { display: flex; flex-wrap: wrap; gap: 7px; } .mk span { padding: 5px 10px; border: 1px solid var(--line-strong); border-radius: 8px; font-size: 13.5px; } .mk span.off { border-color: var(--down); } .mk span.full { border-color: var(--up); } .mk small { color: var(--muted); }
+  @media (max-width: 1000px) { .c4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lev { grid-template-columns: repeat(2, minmax(0, 1fr)); } .k { grid-template-columns: repeat(3, minmax(0, 1fr)); } .c3, .c2 { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 700px) { .c4, .lev { grid-template-columns: minmax(0, 1fr); } main { padding: 14px 12px 40px; gap: 28px; } h1 { font-size: 22px; } .k { grid-template-columns: repeat(2, minmax(0, 1fr)); } .k strong { font-size: 20px; } .tabs { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; } .tabs a { white-space: nowrap; flex: none; } .cmp { grid-template-columns: minmax(0, 1fr); } .box { padding: 12px; } .seg button { padding: 4px 10px; } .rw { grid-template-columns: minmax(0, 1fr) 80px; gap: 4px 10px; } .rw .bb { grid-column: 1 / -1; grid-row: 2; height: 10px; } .bar { position: static; } .ev { grid-template-columns: minmax(0, 1fr) auto; } .ev span { grid-column: 1 / -1; grid-row: 2; } .ev small { white-space: nowrap; } .ev small.d { grid-column: 1 / -1; } }
 </style>
 </head>
 <body>
@@ -68,6 +71,16 @@
     <div class="k" id="kpi"></div>
   </section>
   <section><h2>Open now</h2><div id="open"></div></section>
+  <section id="improve"><h2>How to improve them</h2><p id="xh"></p>
+    <div class="seg" id="xp" role="group" aria-label="Set of changes"></div>
+    <div class="lev" id="xl"></div>
+    <div class="c4" id="xc"></div>
+    <div class="box"><div class="key"><span><i style="background:#98a4b6"></i>as is</span><span><i style="background:var(--up)"></i>with the changes</span></div><svg id="xq" height="250" role="img" aria-label="Net result as is and with the changes"></svg></div>
+    <div class="box"><h3>Days these rules had not seen</h3><p id="xf"></p></div>
+    <div class="box sc"><h3>Each change on its own</h3><table id="xt"></table></div>
+    <div class="c2"><div class="box"><h3>Time in the trade: close it or stay in?</h3><p style="margin-bottom:6px">Trades still open at each mark. The bar shows what staying in added or cost against closing right there.</p><div id="xm"></div></div>
+    <div style="display:grid;gap:12px;align-content:start"><div class="box"><h3>By market</h3><div class="sc"><table id="xs"></table></div></div><div class="box"><h3>Suggested rules right now</h3><div id="xn"></div></div></div></div>
+    <p id="xw"></p></section>
   <section><h2>What the trades say</h2><ul class="in" id="ins"></ul></section>
   <section><h2>The three patterns side by side</h2><div class="c3" id="pat"></div>
     <div class="box"><div class="key" id="eqk"></div><svg id="eq" height="260" role="img" aria-label="Net result adding up, trade by trade"></svg></div></section>
