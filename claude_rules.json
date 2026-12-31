@@ -1,0 +1,91 @@
+{
+ "versions": [
+  {
+   "v": 1,
+   "made": 1798704435,
+   "from": 1799017200.0,
+   "session": "2027-01-04",
+   "by": "Claude",
+   "title": "Survive first",
+   "why": "On the boards' seven sessions from 21 to 30 December, the winners were many and small and the few losers were about ten times larger. These rules go after the losers: leave slow trades, rest a market after a loss, never fight an open trade, earn full size, and never risk more than the account can lose.",
+   "changes": [
+    {
+     "rule": "Time limit",
+     "from": "none",
+     "to": "4 hours",
+     "why": "Trades still open after four hours finished worse, as a group, than closing them there."
+    },
+    {
+     "rule": "Sin bin",
+     "from": "none",
+     "to": "one paper win to return",
+     "why": "Losses came in runs. A resting market keeps trading on paper and has to win once before I use it again."
+    },
+    {
+     "rule": "No fighting",
+     "from": "the boards may be long and short at once",
+     "to": "never against an open trade, across both accounts",
+     "why": "One side always pays for the other, and firms forbid it."
+    },
+    {
+     "rule": "Size",
+     "from": "always full",
+     "to": "half, full after three paper wins in a row",
+     "why": "Smaller while a market has not shown anything yet."
+    },
+    {
+     "rule": "Room",
+     "from": "none",
+     "to": "open stops never above 50% of what is left",
+     "why": "The accounts end when they touch their limit, so one bad hour must not be enough."
+    },
+    {
+     "rule": "Day guard",
+     "from": "none",
+     "to": "80% of a firm's daily limit",
+     "why": "FTMO Pro closes the account at a $1,000 loss in one day."
+    },
+    {
+     "rule": "Account size",
+     "from": "the boards' size",
+     "to": "75% on Topstep 150K, 40% on FTMO Pro 50K",
+     "why": "The largest size that still kept a clear distance to both limits on those days. Natural gas, heating oil and soybean oil trade as one full contract here, which is too big for now."
+    }
+   ],
+   "rules": {
+    "all": {
+     "cut": 240,
+     "bench": 1,
+     "against": 1,
+     "small": 0.5,
+     "full": 1.0,
+     "streak": 3,
+     "room": 0.5,
+     "day": 0.8
+    },
+    "T150": {
+     "size": 0.75
+    },
+    "F50": {
+     "size": 0.4
+    }
+   },
+   "evidence": "Chosen after seeing 21 to 30 December, so that rehearsal flatters me. Only days from 4 January count.",
+   "prev": "",
+   "hash": "bb16e54324542b20"
+  }
+ ],
+ "notes": [
+  {
+   "session": "2027-01-04",
+   "made": 1798704435,
+   "v": 1,
+   "text": "First day of the accounts. Version 1 as written, nothing added.",
+   "watch": [
+    "Whether the four hour limit closes trades that would have come back.",
+    "How often the day guard on the 50K account makes a trade smaller or skips it.",
+    "Markets that start in the sin bin after their last loss."
+   ]
+  }
+ ]
+}
