@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
 <script src="install.js?v=2"></script>
-<script src="model.js?v=3" defer></script>
+<script src="model.js?v=4" defer></script>
 <script src="clock.js?v=1" defer></script>
 <style>
   :root { color-scheme: dark; --bg: #0a0d12; --surface: #0e131a; --tile: #121922; --tile-2: #161e29; --line: #1c2430; --line-strong: #283240; --text: #e8eef6; --muted: #98a4b6; --faint: #7a879b; --up: #2bb68a; --down: #f0555f; --accent: #5b8cff; --warn: #f2b33d; --p2: #5b8cff; --mb: #e08a3c; --sz: #b07be0;
@@ -75,10 +75,11 @@
 <main>
   <section>
     <div class="head"><div><h1 id="hl">Loading the accounts…</h1><p id="hl2"></p></div><span class="conn" id="conn"><i></i><span>Connecting</span></span></div>
-    <div class="seg" id="vw" role="group" aria-label="Period"></div>
     <p id="vn"></p>
-    <div class="c2" id="acc"></div>
   </section>
+  <section><h2>The test: is version 1 better than a coin?</h2><div class="box"><div id="tv"></div><div id="tb"></div></div>
+    <ul class="in"><li><b>Better than a coin</b> only if all of this is true: it makes money after costs, beats at least 95 of 100 coin runs, beats always buying and always selling, and has at least 100 trades. Everything else is <b>not better</b>, and version 1 is dropped.</li><li>The coin takes the same trades at the same time, with the same size, target, stop, time limit and costs. Only buy or sell is random, 1,000 times.</li><li>Trades of one market group on one day turn together, so copies of the same move count once.</li><li>The test follows one copy of every trade at the Topstep 150K size, also when one of my accounts is lost.</li></ul><p id="tf"></p></section>
+  <section><h2>The accounts</h2><div class="c2" id="acc"></div></section>
   <section><h2>Calendar</h2><p id="cp"></p><div id="ca" style="display:grid;gap:14px"></div></section>
   <section><h2>Progress of each account</h2><div class="box" id="pg"></div></section>
   <section><h2>Buying plan</h2><ul class="in"><li>One account every week, on the first session of the week, Topstep 150K and FTMO Futures Pro 50K in turn. The first week has one of each.</li><li>A lost account is replaced in the next session with the same kind.</li><li>I keep buying until a firm’s funded places are full: 5 at Topstep, 3 at FTMO. Neither firm limits how many evaluations run at once. Topstep sells 5 new ones of this kind a month.</li><li>Live accounts: one at Topstep, three at FTMO. While I hold one, that firm gives no new funded account, so I stop buying there.</li></ul></section>
