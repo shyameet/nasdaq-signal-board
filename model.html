@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
 <script src="install.js?v=2"></script>
-<script src="model.js?v=1" defer></script>
+<script src="model.js?v=3" defer></script>
 <script src="clock.js?v=1" defer></script>
 <style>
   :root { color-scheme: dark; --bg: #0a0d12; --surface: #0e131a; --tile: #121922; --tile-2: #161e29; --line: #1c2430; --line-strong: #283240; --text: #e8eef6; --muted: #98a4b6; --faint: #7a879b; --up: #2bb68a; --down: #f0555f; --accent: #5b8cff; --warn: #f2b33d; --p2: #5b8cff; --mb: #e08a3c; --sz: #b07be0;
@@ -62,7 +62,9 @@
   .ru { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; margin: 0; } .ru > div { padding: 9px 0; border-top: 1px solid var(--line); } .ru dt { font-weight: 600; font-size: 14.5px; } .ru dd { margin: 0; color: var(--muted); font-size: 14px; }
   .ver { border-left: 3px solid var(--warn); } .ver.old { border-left-color: var(--line-strong); } .ver h3 { font-size: 17px; margin: 0; } .ver .m { color: var(--muted); font-size: 13px; } .ver table { margin-top: 10px; } .ver td { white-space: normal; vertical-align: top; } .ver td:not(:first-child), .ver th:not(:first-child) { text-align: left; font-family: var(--font-ui); } .ver td:first-child { min-width: 104px; } .ver td:last-child { min-width: 210px; color: var(--muted); }
   #dl td b { font-weight: 600; } .chip { display: inline-block; padding: 1px 8px; border: 1px solid var(--line-strong); border-radius: 6px; font: 500 12.5px var(--font-num); } .tag2 { color: var(--warn); font-weight: 600; }
-  @media (max-width: 700px) { .ru { grid-template-columns: minmax(0, 1fr); } .ac .big { font-size: 25px; } }
+  .pr { display: grid; grid-template-columns: 230px minmax(0, 1fr) 90px; gap: 4px 20px; align-items: center; padding: 11px 0; border-top: 1px solid var(--line); } .pr:first-child { border-top: 0; } .pr small { display: block; color: var(--muted); font-size: 13px; } .pr .v { text-align: right; font-weight: 600; } .pr .tr { margin: 6px 0 9px; }
+  .cal { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; } .cal > span { color: var(--muted); font-size: 12.5px; } .cd { min-height: 92px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 9px; background: var(--tile); } .cd.e { background: transparent; } .cd.ug { border-color: color-mix(in srgb, var(--up) 45%, var(--line)); } .cd.dn { border-color: color-mix(in srgb, var(--down) 55%, var(--line)); } .cd strong { display: block; font: 600 17px/1.35 var(--font-num); } .cd small { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; } .dn_ { color: var(--muted); font: 12px var(--font-num); } .cv { display: block; margin-top: 4px; padding: 2px 6px; border-radius: 5px; background: var(--tile-2); color: var(--text); font-size: 12px; line-height: 1.35; font-weight: 500; } .cv.up { color: var(--up); } .cv.down { color: var(--down); } .cv.pl { background: none; border: 1px dashed var(--line-strong); color: var(--muted); }
+  @media (max-width: 700px) { .pr { grid-template-columns: minmax(0, 1fr) auto; } .pr > div:nth-child(2) { grid-column: 1 / -1; grid-row: 2; } .cal { gap: 3px; } .cd { min-height: 70px; padding: 4px 4px; } .cd strong { font-size: 12.5px; letter-spacing: -.04em; } .cd small { font-size: 10.5px; } .cv { padding: 1px 3px; font-size: 10.5px; } .ru { grid-template-columns: minmax(0, 1fr); } .ac .big { font-size: 25px; } }
 </style>
 </head>
 <body>
@@ -77,11 +79,15 @@
     <p id="vn"></p>
     <div class="c2" id="acc"></div>
   </section>
+  <section><h2>Calendar</h2><p id="cp"></p><div id="ca" style="display:grid;gap:14px"></div></section>
+  <section><h2>Progress of each account</h2><div class="box" id="pg"></div></section>
+  <section><h2>Buying plan</h2><ul class="in"><li>One account every week, on the first session of the week, Topstep 150K and FTMO Futures Pro 50K in turn. The first week has one of each.</li><li>A lost account is replaced in the next session with the same kind.</li><li>I keep buying until a firm’s funded places are full: 5 at Topstep, 3 at FTMO. Neither firm limits how many evaluations run at once. Topstep sells 5 new ones of this kind a month.</li><li>Live accounts: one at Topstep, three at FTMO. While I hold one, that firm gives no new funded account, so I stop buying there.</li></ul></section>
   <section><h2>Day by day against the three patterns</h2><p id="dp"></p><div class="box sc"><table id="dl"></table></div>
     <div class="c2"><div class="box"><h3 id="e1h"></h3><div class="key"><span><i style="background:#e8eef6"></i>Claude's rules</span><span><i style="background:#8a96a8"></i>Boards' rules, same account</span></div><svg id="e1" height="210" role="img" aria-labelledby="e1h"></svg></div><div class="box"><h3 id="e2h"></h3><div class="key"><span><i style="background:#e8eef6"></i>Claude's rules</span><span><i style="background:#8a96a8"></i>Boards' rules, same account</span></div><svg id="e2" height="210" role="img" aria-labelledby="e2h"></svg></div></div></section>
   <section><h2 id="rh">Rules in force</h2><div class="box"><h3>Plan of the day</h3><div id="pl"></div></div><div class="box"><dl class="ru" id="ru"></dl></div><div class="box"><h3>Each market right now</h3><div class="mk" id="mk"></div></div></section>
   <section><h2>Versions</h2><p>A change is written down first and counts from the next session. Old versions stay as they were: each one carries a code made from its text and the version before it, and the <a href="https://github.com/shyameet/nasdaq-signal-board/commits/main/claude_rules.json" rel="noopener">public history</a> shows when it was made. Its effect is the same account, same days, run with and without the change.</p><div id="ve" style="display:grid;gap:14px"></div><div class="box" id="wb"><h3>What each rule is worth since the start</h3><div id="wr"></div></div></section>
   <section><h2>Every decision</h2><p>What each account did with each signal of the boards, and why.</p><div class="seg" id="da" role="group" aria-label="Account"></div><div class="box sc"><table id="de"></table></div><button class="btn" type="button" id="mo" hidden>Show older</button></section>
+  <section><h2>What each firm allows</h2><p>Every trade is cut to these limits, or skipped.</p><div class="box sc ver old" style="border-left-width:1px"><table id="sy" style="margin:0"></table></div></section>
   <section><h2>How this works</h2><p id="how"></p></section>
 </main>
 <div id="tip" role="status"></div>
