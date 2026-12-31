@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pattern Analytics · Indra Quant Signal Board</title>
+<meta name="description" content="Pattern 2, MACD Pullback and MACD 45/9/3 compared live: expected value, profit factor, Sharpe ratio, time of day, markets, brackets and hedging.">
+<meta name="theme-color" content="#0a0d12">
+<link rel="stylesheet" href="appbar.css?v=2">
+<link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="brand/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
+<link rel="manifest" href="brand/site.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<script src="install.js?v=2"></script>
+<script src="live.js?v=9"></script>
+<script src="analytics.js?v=1" defer></script>
+<script src="clock.js?v=1" defer></script>
+<style>
+  :root { color-scheme: dark; --bg: #0a0d12; --surface: #0e131a; --tile: #121922; --tile-2: #161e29; --line: #1c2430; --line-strong: #283240; --text: #e8eef6; --muted: #98a4b6; --faint: #7a879b; --up: #2bb68a; --down: #f0555f; --accent: #5b8cff; --warn: #f2b33d; --p2: #5b8cff; --mb: #e08a3c; --sz: #b07be0;
+    --font-ui: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; --font-num: "IBM Plex Mono", ui-monospace, Consolas, monospace; }
+  * { box-sizing: border-box; min-width: 0; } html { scroll-padding-top: 70px; }
+  body { margin: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--bg); color: var(--text); font: 15px/1.5 var(--font-ui); -webkit-font-smoothing: antialiased; overflow-x: clip; }
+  [hidden] { display: none !important; } button, select, input { font: inherit; color: inherit; } button { cursor: pointer; } :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .num, td, .v { font-family: var(--font-num); font-variant-numeric: tabular-nums; } .up { color: var(--up); } .down { color: var(--down); } .mut { color: var(--muted); }
+  .topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 5px 10px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; } .iq-lock { height: 24px; width: auto; display: block; }
+  .tabs { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+  .tabs a { padding: 4px 9px; border-radius: 6px; color: var(--muted); text-decoration: none; font-size: 12.5px; font-weight: 500; } .tabs a:hover { color: var(--text); } .tabs a[aria-current="page"] { background: var(--tile); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+  main { max-width: 1320px; margin: 0 auto; padding: 18px 16px 56px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 34px; }
+  h1 { margin: 0; font-size: 27px; line-height: 1.25; font-weight: 600; letter-spacing: -.01em; text-wrap: balance; } h2 { margin: 0; font-size: 19px; font-weight: 600; } h3 { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
+  section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; } p { margin: 0; color: var(--muted); max-width: 88ch; } p b { color: var(--text); font-weight: 600; } a { color: var(--accent); }
+  .head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 24px; }
+  .conn { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; } .conn i { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); } .conn.ok i { background: var(--up); } .conn.bad { color: var(--down); } .conn.bad i { background: var(--down); }
+  .bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px 12px; padding: 9px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); } .seg button { min-height: 34px; padding: 4px 13px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-weight: 500; font-size: 13.5px; } .seg button[aria-pressed="true"] { background: var(--tile-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .box { padding: 14px 16px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); }
+  .k { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; } .k > div { padding: 13px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--tile); } .k span { display: block; color: var(--muted); font-size: 13px; } .k strong { display: block; font: 600 24px/1.3 var(--font-num); letter-spacing: -.02em; } .k small { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+  .c3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; } .c2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .pc { border-top: 3px solid var(--c); } .pc dl { display: grid; grid-template-columns: 1fr auto; gap: 5px 10px; margin: 0; } .pc dt { color: var(--muted); font-size: 13.5px; } .pc dd { margin: 0; font: 500 14px var(--font-num); text-align: right; } .pc .big { font: 600 25px/1.3 var(--font-num); margin-bottom: 8px; }
+  ul.in { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; } ul.in li { padding: 10px 14px; border-left: 3px solid var(--c, var(--line-strong)); border-radius: 4px 9px 9px 4px; background: var(--surface); color: var(--muted); } ul.in b { color: var(--text); font-weight: 600; }
+  .rw { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.5fr) 84px; gap: 12px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); } .rw:first-child { border-top: 0; } .rw small { display: block; color: var(--muted); font-size: 12.5px; } .rw .v { text-align: right; font-weight: 600; font-size: 14px; }
+  .bb { position: relative; height: 14px; } .bb::before { content: ""; position: absolute; left: 50%; top: -5px; bottom: -5px; width: 1px; background: var(--line-strong); } .bb i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+  .sc { overflow-x: auto; } table { border-collapse: collapse; width: 100%; font-size: 13.5px; } th { padding: 6px 10px; color: var(--muted); font-weight: 500; text-align: right; white-space: nowrap; font-size: 12.5px; } td { padding: 8px 10px; border-top: 1px solid var(--line); text-align: right; white-space: nowrap; } th:first-child, td:first-child { text-align: left; font-family: var(--font-ui); position: sticky; left: 0; background: var(--surface); }
+  .hm { border-spacing: 2px; border-collapse: separate; min-width: 660px; } .hm td, .hm th { padding: 0; border: 0; text-align: center; } .hm th { padding: 4px 2px; } .hm th:first-child { padding-right: 8px; text-align: right; } .hm button { width: 100%; min-height: 34px; padding: 0 2px; border: 0; border-radius: 4px; font: 500 12.5px var(--font-num); color: #f2f6fb; } .hm button[aria-pressed="true"] { outline: 2px solid #fff; outline-offset: -2px; } .hm .now { box-shadow: inset 0 0 0 2px var(--warn); }
+  .cmp { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; } .cmp > div { padding: 12px 14px; border: 1px solid var(--line); border-radius: 11px; background: var(--tile); } .cmp strong { display: block; font: 600 21px/1.35 var(--font-num); } .cmp span { display: block; color: var(--muted); font-size: 13px; }
+  .key { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--muted); font-size: 13px; } .key i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border-radius: 3px; vertical-align: -1px; }
+  svg { display: block; width: 100%; overflow: visible; } svg text { font: 12px var(--font-num); fill: var(--muted); }
+  .al { padding: 12px 15px; border: 1px solid var(--c); border-radius: 11px; background: color-mix(in srgb, var(--c) 9%, var(--surface)); } .al b { color: var(--text); }
+  select, input[type=number] { min-height: 40px; padding: 4px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--tile); font-size: 16px; } input[type=number] { width: 100px; } .ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; color: var(--muted); font-size: 13.5px; } .ctl label { display: inline-flex; align-items: center; gap: 7px; }
+  .ev { display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; gap: 2px 14px; padding: 10px 0; border-top: 1px solid var(--line); align-items: baseline; } .ev:first-child { border-top: 0; } .ev small { color: var(--muted); font-size: 13px; } .btn { justify-self: start; min-height: 38px; padding: 6px 14px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--tile); font-weight: 500; font-size: 13.5px; }
+  #tip { position: fixed; z-index: 20; display: none; max-width: 270px; padding: 8px 11px; border: 1px solid var(--line-strong); border-radius: 8px; background: #05070a; font-size: 13px; line-height: 1.45; pointer-events: none; }
+  @media (max-width: 1000px) { .k { grid-template-columns: repeat(3, minmax(0, 1fr)); } .c3, .c2 { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 700px) { main { padding: 14px 12px 40px; gap: 28px; } h1 { font-size: 22px; } .k { grid-template-columns: repeat(2, minmax(0, 1fr)); } .k strong { font-size: 20px; } .tabs { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; } .tabs a { white-space: nowrap; flex: none; } .cmp { grid-template-columns: minmax(0, 1fr); } .box { padding: 12px; } .seg button { padding: 4px 10px; } .rw { grid-template-columns: minmax(0, 1fr) 80px; gap: 4px 10px; } .rw .bb { grid-column: 1 / -1; grid-row: 2; height: 10px; } .bar { position: static; } .ev { grid-template-columns: minmax(0, 1fr) auto; } .ev span { grid-column: 1 / -1; grid-row: 2; } .ev small { white-space: nowrap; } .ev small.d { grid-column: 1 / -1; } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="replay.html" title="Indra Quant Signal Board"><img class="iq-lock" src="brand/iq_lockup.svg" alt="Indra Quant" height="24"></a>
+  <nav class="tabs" aria-label="Pages"><a href="replay.html">Nasdaq</a><a href="india-replay.html">India</a><a href="commodities.html">Commodities</a><a href="perps.html">Perps</a><a href="weekend-gap.html">Weekend Gap</a><a href="compare.html">Compare</a><a href="paper.html">Paper</a><a href="rdx.html">RDX</a><a href="pattern2.html">Pattern 2</a><a href="deeppull.html" title="MACD deep pullback: MNQ, MES, MYM and M2K, every trade marked">MACD Pullback</a><a href="signalzero.html" title="45 / 9 / 3 MACD signal-zero: MNQ, MES, MGC, MYM and M2K, every trade marked">MACD 45/9/3</a><a aria-current="page" href="analytics.html" title="Pattern 2, MACD Pullback and MACD 45/9/3 compared: expected value, profit factor, time of day, brackets, hedging">Analytics</a><a href="nsep2.html" title="India Pattern 2: the 3m rule on the Nifty 50, with the ATM option it buys and a trailing stop">India P2</a><a href="gcdxy.html">GC:DXY</a><a href="garden.html" title="Edge Garden: every strategy in simulation, what is blooming, what is fading">Garden</a><a href="stars.html">Stars</a><a href="nextday.html">Next Day</a><a href="dayguide.html">Day Guide</a><a href="liveplan.html">Live Plan</a></nav>
+</header>
+<main>
+  <section>
+    <div class="head"><div><h1 id="hl">Loading the trades…</h1><p id="hl2"></p></div><span class="conn" id="conn"><i></i><span>Connecting</span></span></div>
+    <div class="bar"><div class="seg" id="fw" role="group" aria-label="Pattern"></div><div class="seg" id="fd" role="group" aria-label="Days"></div></div>
+    <div class="k" id="kpi"></div>
+  </section>
+  <section><h2>Open now</h2><div id="open"></div></section>
+  <section><h2>What the trades say</h2><ul class="in" id="ins"></ul></section>
+  <section><h2>The three patterns side by side</h2><div class="c3" id="pat"></div>
+    <div class="box"><div class="key" id="eqk"></div><svg id="eq" height="260" role="img" aria-label="Net result adding up, trade by trade"></svg></div></section>
+  <section><h2>Time of day</h2><p id="tzp"></p><div class="c2"><div class="box" id="tod"></div><div style="display:grid;gap:12px;align-content:start"><div class="box"><h3>Weekday</h3><div id="wd"></div></div><div class="box"><h3>Time in the trade</h3><div id="ho"></div></div></div></div></section>
+  <section><h2>Markets</h2><div class="box sc"><table id="sym"></table></div></section>
+  <section><h2>How far trades go against you and for you</h2><p>MAE is the furthest a trade went against you while it was open. MFE is the furthest it went for you. A winner's MFE stops at its target.</p>
+    <div class="c2"><div class="box"><div class="key"><span><i style="background:var(--up);border-radius:50%"></i>won</span><span><i style="background:var(--down);transform:rotate(45deg) scale(.8)"></i>lost</span><span>up: furthest for (MFE)</span></div><svg id="mm" height="520" role="img" aria-label="Furthest against each trade and furthest for it"></svg></div>
+    <div style="display:grid;gap:12px;align-content:start"><div class="box" id="mfacts"></div><div class="box"><h3>If the stop had been tighter</h3><div id="stops"></div></div></div></div></section>
+  <section><h2>Bracket tester</h2><p id="bkp"></p>
+    <div class="ctl"><div class="seg" id="bw" role="group" aria-label="Pattern for the bracket test"></div><label>Market <select id="bs"></select></label><label>Target $ <input type="number" id="bt" min="10" max="5000" step="10"></label><label>Stop $ <input type="number" id="bx" min="10" max="5000" step="10"></label></div>
+    <div class="cmp" id="cmp"></div><p id="bsay"></p>
+    <div class="box sc"><table class="hm" id="hm"></table></div><p>Each square is the net result of one bracket after fees, for the size on the board. Press one to compare it. The amber frame is the square nearest today's bracket.</p></section>
+  <section><h2>Hedging</h2><p>One account can't hold a contract long and short at once. The same goes for our own rule across related index markets.</p><div class="k" id="hk"></div><div class="c2"><div class="box"><h3>Same contract, both ways</h3><div id="h1"></div></div><div class="box"><h3>Index trades against each other</h3><div id="h2"></div></div></div>
+    <p>Rules: <a href="https://support.lucidtrading.com/en/articles/11404734-prohibited-hedging">Lucid on hedging</a>, <a href="https://help.topstep.com/en/articles/13747047-understanding-hedging">Topstep on hedging</a>.</p></section>
+  <section><h2>How it is worked out</h2><p id="how"></p></section>
+</main>
+<div id="tip" role="status"></div>
+</body>
+</html>
