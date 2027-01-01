@@ -78,7 +78,8 @@ const V = {};
 const histPoint = (t, H, j) => { const value = H && H.v[j], prior = H && H.v[j - 1]; if (!Number.isFinite(value)) return { time: t / 1000 }; const rising = !Number.isFinite(prior) || value >= prior; return { time: t / 1000, value, color: value >= 0 ? (rising ? '#26a69a' : '#1b7169') : (rising ? '#91413f' : '#ef5350') }; };
 class View {
   constructor(k) {
-    this.k = k; this.F = PAGE[k].F; this.q = PAGE[k].cfg; this.cfg = this.q === 'M' && $('R-1')?.hasAttribute('data-momentum') ? { ...X.CFG.M, panes: [{ h: 4, kind: 'pct' }, { h: 1, kind: 'mom' }] } : X.CFG[this.q]; this.dig = this.F.src.dig; this.n0 = 0; this.w = 80; this.touched = false; this.lead = null; this.P = [];
+    this.k = k; this.F = PAGE[k].F; this.q = PAGE[k].cfg; this.cfg = this.q === 'M' && $('R-1')?.hasAttribute('data-momentum') ? { ...X.CFG.M, panes: [{ h: 4, kind: 'pct' }, { h: 1, kind: 'mmacd', tf: 5 }] } : X.CFG[this.q]; this.dig = this.F.src.dig; this.n0 = 0; this.w = 80; this.touched = false; this.lead = null; this.P = [];
+    if (this.q === 'M' && $('R-2')) this.cfg.panes.push({ h: 1, kind: 'mmacd' , tf: 9});
     const last = this.cfg.panes.length - 1;
     this.cfg.panes.forEach((p, i) => {
       const el = $(`${k}-${i}`), ch = LW.createChart(el, opts(i === last, this.cfg.space)), P = { i, p, el, ch, lines: [] }; el.style.flexGrow = p.h; this.P.push(P);
@@ -92,7 +93,7 @@ class View {
       } else {
         // an unseen line on every candle: it keeps the panes' candles in step, holds the 0 line and keeps 0 on the scale, as TradingView does
         P.base = ln('rgba(0,0,0,0)', 1, { priceFormat: pf }); P.base.createPriceLine({ price: 0, color: p.kind === 'four' ? C.zero4 : C.zero, lineWidth: p.kind === 'four' ? 2 : 1, lineStyle: 0, axisLabelVisible: false });
-        if (p.kind === 'sig') p.lines.forEach((l, q) => P.lines.push({ s: ln(l.c[0], l.w, l.step ? { lineType: 1 } : null), val: () => this.N.panes[i][q], f: (H, h) => [H.s[h], H.s[h] > 0 ? l.c[0] : H.s[h] < 0 ? l.c[1] : '#787b86'] }));
+        if (p.kind === 'mmacd') { P.lines.push({ s: ln('#5bc0eb', 2, { lastValueVisible: true }), val: () => this.F.mm[p.tf], f: (H, h) => [H.m[h], '#5bc0eb'] }); P.lines.push({ s: ln('#ff9800', 2, { lastValueVisible: true }), val: () => this.F.mm[p.tf], f: (H, h) => [H.s[h], '#ff9800'] }); } else if (p.kind === 'sig') p.lines.forEach((l, q) => P.lines.push({ s: ln(l.c[0], l.w, l.step ? { lineType: 1 } : null), val: () => this.N.panes[i][q], f: (H, h) => [H.s[h], H.s[h] > 0 ? l.c[0] : H.s[h] < 0 ? l.c[1] : '#787b86'] }));
         else {
           P.lines.push({ s: ln('#787b86', 4), val: () => this.N.panes[i], f: (H, h) => [H.m[h], X.FOUR(H.m[h], H.s[h])] });
           if (p.signal) P.lines.push({ s: ln(C.signal, 2), val: () => this.N.panes[i], f: (H, h) => [H.s[h], C.signal] });
@@ -138,7 +139,7 @@ class View {
     const B = this.C, j = B.t.length - 1, time = B.t[j] / 1000;
     for (const P of this.P) if (P.p.kind === 'mom') P.base.update(histPoint(B.t[j], this.F.mom, j));
     if (!this.pct) this.P[0].base.update({ time, open: B.o[j], high: B.h[j], low: B.l[j], close: B.c[j] });
-    for (const P of this.P) for (const l of P.lines) { const { H, at } = l.val(); if (at[j] >= 0) { const [value, color] = l.f(H, at[j]); if (color !== l.col) this.put(l); else l.s.update({ time, value, color }); } }
+    for (const P of this.P) for (const l of P.lines) { const { H, at } = l.val(); if (P.p.kind === 'mmacd' && at[j] < 0) l.s.update({ time }); if (at[j] >= 0) { const [value, color] = l.f(H, at[j]); if (color !== l.col) this.put(l); else l.s.update({ time, value, color }); } }
     this.last();
   }
   show(r) { for (const P of this.P) P.ch.timeScale().setVisibleLogicalRange(r); }
@@ -186,7 +187,7 @@ class View {
     set(`${this.k}-ohlc`, ['o', 'h', 'l', 'c'].map(q => `${q.toUpperCase()}<span style="color:${col}">${f(B[q][j])}</span>`).join(' '));
     for (const P of this.P.slice(1)) {
       const one = (l, name) => { const { H, at } = l.val(); let q = j; while (q > 0 && at[q] < 0) q--; if (at[q] < 0) return name; const [v, c] = l.f(H, at[q]); return `${name}<b class="t-v" style="color:${c}">${v.toFixed(2)}</b>`; };
-      set(`${this.k}-${P.i}-t`, P.p.kind === 'sig' ? `<span class="nm">MACD signal</span>${P.lines.map((l, q) => `<span>${one(l, P.p.lines[q].tf + 'm')}</span>`).join('')}` : `<span class="nm">MACD ${P.p.tf}m</span>${P.lines.map(l => `<span>${one(l, '')}</span>`).join('')}`);
+      set(`${this.k}-${P.i}-t`, P.p.kind === 'mmacd' ? '<span class="nm">9m MACD of 5m momentum</span><span>' + one(P.lines[0], 'MACD ') + '</span><span>' + one(P.lines[1], 'Signal ') + '</span>' : P.p.kind === 'sig' ? `<span class="nm">MACD signal</span>${P.lines.map((l, q) => `<span>${one(l, P.p.lines[q].tf + 'm')}</span>`).join('')}` : `<span class="nm">MACD ${P.p.tf}m</span>${P.lines.map(l => `<span>${one(l, '')}</span>`).join('')}`);
     }
   }
   at(ms) { const T = this.C.t; let lo = this.n0, hi = T.length - 1; if (!(ms >= T[lo])) return null; while (lo < hi) { const q = (lo + hi + 1) >> 1; if (T[q] <= ms) lo = q; else hi = q - 1; } return ms - T[lo] < this.cfg.tf * MIN ? lo - this.n0 : null; }
@@ -194,8 +195,10 @@ class View {
 
 const both = f => { for (const v of Object.values(V)) f(v); };
 const on = F => Object.values(V).filter(v => v.F === F);   // the charts on a feed
+const mmacd = (F, tf) => { const a = F.S.rows.map((r, j) => ({ t: r.t, o: F.mom.v[j], h: F.mom.v[j], l: F.mom.v[j], c: F.mom.v[j] })), H = X.candles(a, tf, NsbCme), last = [], B = { t: [], end: [], c: [] }; H.of.forEach((k, j) => { last[k] = j; }); for (let k = 0; k < H.t.length; k++) { const j = last[k]; if (Number.isFinite(H.c[k]) && (a[j].t + MIN >= H.end[k] || j === a.length - 1)) { B.t.push(H.t[k]); B.end.push(H.end[k]); B.c.push(H.c[k]); } } X.macd(B); const at = X.points(F.R.M.C, B); if (!Number.isFinite(F.mom.v[a.length - 1])) at[at.length - 1] = -1; return { H: B, at }; };
 function rebuild(F) {
   const s = F.src.series(); if (!s) return; F.S = s; F.R = X.compute(s.rows, s.closed, F.src.cal); F.ses = X.sessions(s.rows, NsbCme); if (F.src.parts) { const L = F.src.lines(); F.pct = X.pct(s.rows, L, NsbCme); F.mom = $('R-1')?.hasAttribute('data-momentum') && X.momentum ? X.momentum(s.rows, L) : null; }
+  F.mm = F.mom ? {5: mmacd(F, 5), 9: mmacd(F, 9)} : null;
   const t1 = s.rows[s.rows.length - 1].t; let k = NsbCme.key(t1); for (let n = 1; n < SHOW;) { k = NsbCme.prev(k); const w = new Date(k + 'T00:00:00Z').getUTCDay(); if (w > 0 && w < 6) n++; }
   const from = Math.max(NsbCme.open(k), s.from || 0); for (const v of on(F)) { v.draw(from); v.legend(); } level(); NsbDraw.redraw();
   const note = F.src.note() || (Date.now() - t1 > 15 * MIN ? `Last minute ${label(t1)}` + (s.bad ? ' · a wrong last print left out' : '') : '');
@@ -203,7 +206,7 @@ function rebuild(F) {
 }
 function tick(F) {
   const c = F.src.cur(), S = F.S; if (!c) return; if (!S || S.rows[S.rows.length - 1].t !== c.t) { F.full(); return; }
-  const b = S.rows[S.rows.length - 1]; b.h = Math.max(b.h, c.h); b.l = Math.min(b.l, c.l); b.c = c.c; F.R.tick(c.c, b.h, b.l); if (F.pct && F.pct.base) F.src.linesNow().forEach((x, q) => { F.pct.v[q][S.rows.length - 1] = (Math.exp(x - F.pct.base[q]) - 1) * 100; }); if (F.mom) F.mom.v[S.rows.length - 1] = X.momentumNow(F.mom, F.src.linesNow()); for (const v of on(F)) { v.tick(); v.legend(); }
+  const b = S.rows[S.rows.length - 1]; b.h = Math.max(b.h, c.h); b.l = Math.min(b.l, c.l); b.c = c.c; F.R.tick(c.c, b.h, b.l); if (F.pct && F.pct.base) F.src.linesNow().forEach((x, q) => { F.pct.v[q][S.rows.length - 1] = (Math.exp(x - F.pct.base[q]) - 1) * 100; }); if (F.mom) F.mom.v[S.rows.length - 1] = X.momentumNow(F.mom, F.src.linesNow()); if (F.mom) F.mm = {5: mmacd(F, 5), 9: mmacd(F, 9)}; for (const v of on(F)) { v.tick(); v.legend(); }
 }
 let lvl = 0;   // one price-scale width down each chart, so its panes line up
 function level() { clearTimeout(lvl); lvl = setTimeout(() => both(v => { const w = Math.max(80, ...v.P.map(P => P.ch.priceScale('right').width())); if (w !== v.w) { v.w = w; for (const P of v.P) P.ch.applyOptions({ rightPriceScale: { minimumWidth: w } }); if (!v.touched) v.newest(); } }), 120); }
