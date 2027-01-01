@@ -2,10 +2,10 @@
    same format and layout and indicators" of his open TradingView MNQ chart): MNQ 2-minute on the left, 1-minute on the right, four
    indicator panes each, in his heights, colours and widths. The maths and his settings: rdxwave-calc.js. The old page's engine, rdx.js,
    stays for the Live Plan page. Each chart scrolls by itself, one cursor runs over both, as on his TradingView. Every line moves with each
-   price; the LD / SD marks come only when a minute closes. */
+   price; the LD / SD marks come only when a minute closes. RDX Chips and RDX Top 5 are this page with another price source: rdxwave-hl.js. */
 (() => {
 'use strict';
-const X = RdxWaveCalc, LW = LightweightCharts, MIN = 60000, SYM = 'MNQ', DIG = 2, SHOW = 5, LOAD = 12;   // sessions drawn; saved days read
+const X = RdxWaveCalc, LW = LightweightCharts, MIN = 60000, SYM = 'MNQ', SHOW = 5, LOAD = 12;   // sessions drawn; saved days read
 const $ = id => document.getElementById(id), ok = v => typeof v === 'number' && isFinite(v);
 const C = { bg: '#0f0f0f', grid: 'rgba(242, 242, 242, 0.06)', text: '#b8b8b8', up: '#089981', dn: '#f23645', cross: '#ffee58', label: '#3a3f49', eth: 'rgb(17, 22, 34)', zero: '#787b86', zero4: '#b8b8b8', signal: '#ff9800' };
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }, stored = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
@@ -17,7 +17,7 @@ function zp(ms, z = TZ) {
   const o = {}; for (const p of f.formatToParts(new Date(ms))) o[p.type] = p.value; return { mo: +o.month - 1, d: +o.day, wd: o.weekday, hh: o.hour, mm: o.minute };
 }
 const label = ms => { const z = zp(ms); return `${z.wd} ${z.d} ${MON[z.mo]} ${z.hh}:${z.mm} ${TZ}`; };
-const rth = ms => { const z = zp(ms, 'ET'), q = +z.hh * 60 + +z.mm; return q >= 570 && q < 975; };   // 09:30 to 16:15 New York; the rest is shaded, as on his chart
+const rth = ms => { const z = zp(ms, 'ET'), q = +z.hh * 60 + +z.mm; return q >= 570 && q < 975 && z.wd !== 'Sat' && z.wd !== 'Sun'; };   // 09:30 to 16:15 New York; the rest is shaded, as on his chart
 
 // ---- data: the saved futures minutes + the VPS stream ------------------------------------------------------------------------------
 async function getJson(u) {
@@ -41,6 +41,16 @@ function series() {
   const k = X.clean(NsbRolls.adjust(SYM, a), Date.now()), cur = NsbLive.cur(SYM), n = k.rows.length;
   return { rows: k.rows, bad: k.bad, closed: n - (cur && cur.t === k.rows[n - 1].t ? 1 : 0) };
 }
+const SRC = window.RdxWaveSource || {   // where the minutes come from: this page's MNQ, or a composite (rdxwave-hl.js)
+  id: SYM, dig: 2, move: 0.25, cal: NsbCme, load, series, draw: () => SYM, cur: () => NsbLive.cur(SYM),
+  note: () => D.miss ? 'A saved day has not loaded, trying again: the lines may be off' : '',
+  async live(tick, full) {
+    NsbLive.on((kind, s) => { if (kind === 'tick') { if (s === SYM) tick(); } else if (!s || s === SYM) full(); });
+    setInterval(() => { if (D.miss) load().then(full).catch(() => {}); }, 15000);
+  },
+  first() { NsbLive.start('VPS live stream (CME)', () => [SYM], () => ({ want: [SYM] })); return NsbLive.ready(2500); },
+};
+const DIG = SRC.dig;
 
 // ---- charts ------------------------------------------------------------------------------------------------------------------------
 const zoned = () => ({ timeScale: { tickMarkFormatter: (t, type) => { const z = zp(t * 1000); return type < 3 ? `${z.d} ${MON[z.mo]}` : `${z.hh}:${z.mm}`; } }, localization: { timeFormatter: t => label(t * 1000) } });
@@ -68,7 +78,7 @@ class View {
       const el = $(`${k}-${i}`), ch = LW.createChart(el, opts(i === last, this.cfg.space)), P = { i, p, el, ch, lines: [] }; el.style.flexGrow = p.h; this.P.push(P);
       const ln = (color, w, x) => ch.addLineSeries({ color, lineWidth: w, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: pf, ...(x || {}) });
       if (!i) {
-        P.base = ch.addCandlestickSeries({ upColor: C.up, downColor: C.dn, borderUpColor: C.up, borderDownColor: C.dn, wickUpColor: C.up, wickDownColor: C.dn, priceLineVisible: false, lastValueVisible: false, priceFormat: { type: 'price', precision: DIG, minMove: 0.25 } });
+        P.base = ch.addCandlestickSeries({ upColor: C.up, downColor: C.dn, borderUpColor: C.up, borderDownColor: C.dn, wickUpColor: C.up, wickDownColor: C.dn, priceLineVisible: false, lastValueVisible: false, priceFormat: { type: 'price', precision: DIG, minMove: SRC.move } });
       } else {
         // an unseen line on every candle: it keeps the panes' candles in step, holds the 0 line and keeps 0 on the scale, as TradingView does
         P.base = ln('rgba(0,0,0,0)', 1, { priceFormat: pf }); P.base.createPriceLine({ price: 0, color: p.kind === 'four' ? C.zero4 : C.zero, lineWidth: p.kind === 'four' ? 2 : 1, lineStyle: 0, axisLabelVisible: false });
@@ -82,7 +92,7 @@ class View {
       }
       P.base.attachPrimitive(new Layer('bottom', (g, c, s, w, h) => this.shade(g, c, w, h)));
     });
-    this.drawing = NsbDraw.add({ id: `rdx:${SYM}:${this.cfg.tf}m`, chart: this.P[0].ch, series: this.P[0].base, el: this.P[0].el, bars: () => this.bars(), tf: () => this.cfg.tf, fmt: v => v.toFixed(DIG), days: 'cme' });
+    this.drawing = NsbDraw.add({ id: `rdx:${SRC.draw()}:${this.cfg.tf}m`, chart: this.P[0].ch, series: this.P[0].base, el: this.P[0].el, bars: () => this.bars(), tf: () => this.cfg.tf, fmt: v => v.toFixed(DIG), days: 'cme' });
     for (const P of this.P.slice(1)) this.drawing.pane(P.ch, P.base);
   }
   get C() { return R[this.k].C; }
@@ -153,14 +163,14 @@ class View {
 
 const both = f => { for (const v of Object.values(V)) f(v); };
 function rebuild() {
-  const s = series(); if (!s) return; S = s; R = X.compute(s.rows, s.closed, NsbCme);
+  const s = SRC.series(); if (!s) return; S = s; R = X.compute(s.rows, s.closed, SRC.cal);
   const t1 = s.rows[s.rows.length - 1].t; let k = NsbCme.key(t1); for (let n = 1; n < SHOW;) { k = NsbCme.prev(k); const w = new Date(k + 'T00:00:00Z').getUTCDay(); if (w > 0 && w < 6) n++; }
-  const from = NsbCme.open(k); both(v => { v.draw(from); v.legend(); }); level(); NsbDraw.redraw();
-  const note = D.miss ? 'A saved day has not loaded, trying again: the lines may be off' : Date.now() - t1 > 15 * MIN ? `Last minute ${label(t1)}` + (s.bad ? ' · a wrong last print left out' : '') : '';
+  const from = Math.max(NsbCme.open(k), s.from || 0); both(v => { v.draw(from); v.legend(); }); level(); NsbDraw.redraw();
+  const note = SRC.note() || (Date.now() - t1 > 15 * MIN ? `Last minute ${label(t1)}` + (s.bad ? ' · a wrong last print left out' : '') : '');
   both(v => { $(`${v.k}-note`).textContent = note; });
 }
 function tick() {
-  const c = NsbLive.cur(SYM); if (!c) return; if (!S || S.rows[S.rows.length - 1].t !== c.t) { full(); return; }
+  const c = SRC.cur(); if (!c) return; if (!S || S.rows[S.rows.length - 1].t !== c.t) { full(); return; }
   const b = S.rows[S.rows.length - 1]; b.h = Math.max(b.h, c.h); b.l = Math.min(b.l, c.l); b.c = c.c; R.tick(c.c, b.h, b.l); both(v => { v.tick(); v.legend(); });
 }
 let lvl = 0;   // one price-scale width down each chart, so its panes line up
@@ -169,6 +179,7 @@ const calm = (fn, ms) => { let due = 0, timer = 0; return () => { if (!timer) ti
 const full = calm(() => rebuild(), 700);
 
 async function start() {
+  await Promise.all([SRC.load(), SRC.first ? SRC.first() : null]);
   NsbDraw.setup({ key: 'nsb.rdxwave.draw', extra: true, when: label });
   V.L = new View('L'); V.R = new View('R');
   both(v => {
@@ -189,14 +200,11 @@ async function start() {
   const zone = z => { TZ = z === 'IST' ? 'IST' : 'ET'; both(v => { for (const P of v.P) P.ch.applyOptions(zoned()); v.legend(); }); };
   window.addEventListener('nsb:tz', e => zone(e.detail)); window.addEventListener('storage', e => { if (e.key === 'nsb.rdx.tz' && e.newValue) zone(e.newValue); });
 
-  NsbLive.start('VPS live stream (CME)', () => [SYM], () => ({ want: [SYM] }));
-  await Promise.all([load(), NsbLive.ready(2500)]);
   rebuild(); $('loading').hidden = true;
   new ResizeObserver(calm(() => both(v => { if (!v.touched) v.newest(); }), 250)).observe(board);
   const move = calm(tick, 330);   // about 3 a second
-  NsbLive.on((kind, s) => { if (kind === 'tick') { if (s === SYM) move(); } else if (!s || s === SYM) full(); });
-  setInterval(() => { load().then(full).catch(() => {}); }, 10 * MIN);
-  setInterval(() => { if (D.miss) load().then(full).catch(() => {}); }, 15000);
+  await SRC.live(move, full);
+  setInterval(() => { SRC.load().then(full).catch(() => {}); }, 10 * MIN);
 }
 window.addEventListener('DOMContentLoaded', () => { start().catch(e => { $('loading-text').textContent = 'Could not load: ' + e.message; console.error(e); }); });
 window.RdxWave = { V, get R() { return R; }, get S() { return S; }, rebuild, tick };   // for checks
