@@ -1,0 +1,203 @@
+/* Indra Quant Signal Board: the RDX page (owner 01/01/2027: "clean up the entire RDX chart and its current indicators ... replicate the
+   same format and layout and indicators" of his open TradingView MNQ chart): MNQ 2-minute on the left, 1-minute on the right, four
+   indicator panes each, in his heights, colours and widths. The maths and his settings: rdxwave-calc.js. The old page's engine, rdx.js,
+   stays for the Live Plan page. Each chart scrolls by itself, one cursor runs over both, as on his TradingView. Every line moves with each
+   price; the LD / SD marks come only when a minute closes. */
+(() => {
+'use strict';
+const X = RdxWaveCalc, LW = LightweightCharts, MIN = 60000, SYM = 'MNQ', DIG = 2, SHOW = 5, LOAD = 12;   // sessions drawn; saved days read
+const $ = id => document.getElementById(id), ok = v => typeof v === 'number' && isFinite(v);
+const C = { bg: '#0f0f0f', grid: 'rgba(242, 242, 242, 0.06)', text: '#b8b8b8', up: '#089981', dn: '#f23645', cross: '#ffee58', label: '#3a3f49', eth: 'rgb(17, 22, 34)', zero: '#787b86', zero4: '#b8b8b8', signal: '#ff9800' };
+const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }, stored = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+const TZS = { ET: 'America/New_York', IST: 'Asia/Kolkata' }, MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+let TZ = (() => { try { return localStorage.getItem('nsb.rdx.tz') === 'IST' ? 'IST' : 'ET'; } catch (e) { return 'ET'; } })();
+const FM = {};
+function zp(ms, z = TZ) {
+  const f = FM[z] || (FM[z] = new Intl.DateTimeFormat('en-GB', { timeZone: TZS[z], month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }));
+  const o = {}; for (const p of f.formatToParts(new Date(ms))) o[p.type] = p.value; return { mo: +o.month - 1, d: +o.day, wd: o.weekday, hh: o.hour, mm: o.minute };
+}
+const label = ms => { const z = zp(ms); return `${z.wd} ${z.d} ${MON[z.mo]} ${z.hh}:${z.mm} ${TZ}`; };
+const rth = ms => { const z = zp(ms, 'ET'), q = +z.hh * 60 + +z.mm; return q >= 570 && q < 975; };   // 09:30 to 16:15 New York; the rest is shaded, as on his chart
+
+// ---- data: the saved futures minutes + the VPS stream ------------------------------------------------------------------------------
+async function getJson(u) {
+  for (let i = 0; ; i++) {
+    try { const r = await fetch(u, { cache: 'no-cache' }); if (r.status === 404) return null; if (!r.ok) throw new Error(`${u}: ${r.status}`); return await r.json(); }
+    catch (e) { if (i >= 2) throw e; await new Promise(z => setTimeout(z, 500 * (i + 1))); }
+  }
+}
+const D = { days: [], files: new Map(), miss: 0 };   // a day that does not come is asked for again until it does (a hole would shift every average)
+async function load() {
+  const [j] = await Promise.all([getJson('data/futures/1m/index.json'), NsbRolls.load()]);
+  const days = ((Array.isArray(j) ? j : j && j.dates) || []).map(String).sort(), want = days.slice(-LOAD), last = want[want.length - 1];
+  let miss = 0;
+  await Promise.all(want.map(async d => { if (D.files.has(d) && d !== last) return; try { const f = await getJson(`data/futures/1m/${d}.json`); if (f) D.files.set(d, f[SYM] || []); else miss++; } catch (e) { miss++; } }));
+  D.days = want; D.miss = miss; if (!want.some(d => D.files.has(d))) throw new Error('no saved prices');
+}
+function series() {
+  const by = new Map(); for (const d of D.days) for (const [t, o, h, l, c] of D.files.get(d) || []) by.set(t * 1000, { t: t * 1000, o, h, l, c });
+  for (const b of NsbLive.bars(SYM)) if (ok(b.c)) by.set(b.t, { t: b.t, o: b.o, h: b.h, l: b.l, c: b.c });
+  const a = [...by.values()].sort((x, y) => x.t - y.t); if (!a.length) return null;
+  const k = X.clean(NsbRolls.adjust(SYM, a), Date.now()), cur = NsbLive.cur(SYM), n = k.rows.length;
+  return { rows: k.rows, bad: k.bad, closed: n - (cur && cur.t === k.rows[n - 1].t ? 1 : 0) };
+}
+
+// ---- charts ------------------------------------------------------------------------------------------------------------------------
+const zoned = () => ({ timeScale: { tickMarkFormatter: (t, type) => { const z = zp(t * 1000); return type < 3 ? `${z.d} ${MON[z.mo]}` : `${z.hh}:${z.mm}`; } }, localization: { timeFormatter: t => label(t * 1000) } });
+const opts = (axis, space) => { const z = zoned(); return {
+  autoSize: true,
+  layout: { background: { type: 'solid', color: C.bg }, textColor: C.text, fontSize: 13, fontFamily: '"IBM Plex Sans", "Segoe UI", sans-serif', attributionLogo: false },
+  grid: { vertLines: { color: C.grid }, horzLines: { color: C.grid } },
+  rightPriceScale: { borderVisible: false, minimumWidth: 80, scaleMargins: { top: 0.1, bottom: 0.08 } },
+  timeScale: { visible: axis, borderVisible: false, timeVisible: true, secondsVisible: false, rightOffset: 10, barSpacing: space, minBarSpacing: 0.05, ...z.timeScale }, localization: z.localization,
+  crosshair: { mode: LW.CrosshairMode.Normal, vertLine: { color: C.cross, style: 2, labelBackgroundColor: C.label }, horzLine: { color: C.cross, style: 2, labelBackgroundColor: C.label } },
+}; };
+class Layer {   // a canvas layer on a pane
+  constructor(z, draw) { this.views = [{ zOrder: () => z, renderer: () => ({ draw: t => t.useMediaCoordinateSpace(s => { if (this.p) draw(s.context, this.p.chart, this.p.series, s.mediaSize.width, s.mediaSize.height); }) }) }]; }
+  attached(p) { this.p = p; } detached() { this.p = null; } paneViews() { return this.views; } updateAllViews() {}
+}
+const pf = { type: 'price', precision: 2, minMove: 0.01 };
+let R = null, S = null, hover = null;   // the numbers, the minutes, the cursor's time (ms)
+const V = {};
+
+class View {
+  constructor(k) {
+    this.k = k; this.cfg = X.CFG[k]; this.n0 = 0; this.w = 80; this.touched = false; this.lead = null; this.P = [];
+    const last = this.cfg.panes.length - 1;
+    this.cfg.panes.forEach((p, i) => {
+      const el = $(`${k}-${i}`), ch = LW.createChart(el, opts(i === last, this.cfg.space)), P = { i, p, el, ch, lines: [] }; el.style.flexGrow = p.h; this.P.push(P);
+      const ln = (color, w, x) => ch.addLineSeries({ color, lineWidth: w, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: pf, ...(x || {}) });
+      if (!i) {
+        P.base = ch.addCandlestickSeries({ upColor: C.up, downColor: C.dn, borderUpColor: C.up, borderDownColor: C.dn, wickUpColor: C.up, wickDownColor: C.dn, priceLineVisible: false, lastValueVisible: false, priceFormat: { type: 'price', precision: DIG, minMove: 0.25 } });
+      } else {
+        // an unseen line on every candle: it keeps the panes' candles in step, holds the 0 line and keeps 0 on the scale, as TradingView does
+        P.base = ln('rgba(0,0,0,0)', 1, { priceFormat: pf }); P.base.createPriceLine({ price: 0, color: p.kind === 'four' ? C.zero4 : C.zero, lineWidth: p.kind === 'four' ? 2 : 1, lineStyle: 0, axisLabelVisible: false });
+        if (p.kind === 'sig') p.lines.forEach((l, q) => P.lines.push({ s: ln(l.c[0], l.w, l.step ? { lineType: 1 } : null), val: () => R[k].panes[i][q], f: (H, h) => [H.s[h], H.s[h] > 0 ? l.c[0] : H.s[h] < 0 ? l.c[1] : '#787b86'] }));
+        else {
+          P.lines.push({ s: ln('#787b86', 4), val: () => R[k].panes[i], f: (H, h) => [H.m[h], X.FOUR(H.m[h], H.s[h])] });
+          if (p.signal) P.lines.push({ s: ln(C.signal, 2), val: () => R[k].panes[i], f: (H, h) => [H.s[h], C.signal] });
+          if (p.cloud) P.base.attachPrimitive(new Layer('bottom', (g, c, s, w) => this.cloud(g, c, s, w, i)));
+          if (p.deep) P.base.attachPrimitive(new Layer('top', (g, c, s, w, h) => this.deep(g, c, h)));
+        }
+      }
+      P.base.attachPrimitive(new Layer('bottom', (g, c, s, w, h) => this.shade(g, c, w, h)));
+    });
+    this.drawing = NsbDraw.add({ id: `rdx:${SYM}:${this.cfg.tf}m`, chart: this.P[0].ch, series: this.P[0].base, el: this.P[0].el, bars: () => this.bars(), tf: () => this.cfg.tf, fmt: v => v.toFixed(DIG), days: 'cme' });
+    for (const P of this.P.slice(1)) this.drawing.pane(P.ch, P.base);
+  }
+  get C() { return R[this.k].C; }
+  get n() { return R ? this.C.t.length - this.n0 : 0; }   // candles on the chart
+  bars() { if (!R) return []; const B = this.C; if (this._b && this._b.B === B && this._b.c === B.c[B.c.length - 1]) return this._b.a; const a = []; for (let j = this.n0; j < B.t.length; j++) a.push({ time: B.t[j], open: B.o[j], close: B.c[j] }); this._b = { B, c: B.c[B.c.length - 1], a }; return a; }
+  draw(from) {
+    const r = this.P[0].ch.timeScale().getVisibleLogicalRange(), old = this.count || 0, B = this.C;
+    this.n0 = B.t.findIndex(t => t >= from); const J = Array.from({ length: this.n }, (_, x) => this.n0 + x); this.count = J.length;
+    const first = B.t[this.n0], moved = this.first !== undefined && this.first !== first ? J.findIndex(j => B.t[j] === this.first) : 0; this.first = first;
+    this.P[0].base.setData(J.map(j => ({ time: B.t[j] / 1000, open: B.o[j], high: B.h[j], low: B.l[j], close: B.c[j] })));
+    this.last();
+    this.P.slice(1).forEach(P => {
+      P.base.setData(J.map(j => ({ time: B.t[j] / 1000, value: 0 })));
+      for (const l of P.lines) this.put(l);
+    });
+    if (this.touched && r && old) { const on = r.to >= old - 1, add = on ? this.count - old : moved > 0 ? moved : 0; this.show({ from: r.from + add, to: r.to + add }); }   // you scrolled: the same candles, or still the newest ones
+    else this.newest();
+  }
+  // TradingView colours the stretch up to a point with that point's colour, this chart library the stretch after it: each point gets the next one's
+  put(l) {
+    const { H, at } = l.val(), B = this.C, a = []; let next = null;
+    for (let j = B.t.length - 1; j >= this.n0; j--) { const time = B.t[j] / 1000; if (at[j] < 0) { a.push({ time }); continue; } const [value, color] = l.f(H, at[j]); a.push({ time, value, color: next || color }); if (!next) l.col = color; next = color; }
+    l.s.setData(a.reverse());
+  }
+  last() {   // the last price, dotted across with its label, in the newest candle's colour
+    const B = this.C, j = B.t.length - 1, o = { price: B.c[j], color: B.c[j] >= B.o[j] ? C.up : C.dn };
+    if (this.pl) this.pl.applyOptions(o); else this.pl = this.P[0].base.createPriceLine({ ...o, lineWidth: 1, lineStyle: 1, axisLabelVisible: true });
+  }
+  tick() {
+    const B = this.C, j = B.t.length - 1, time = B.t[j] / 1000;
+    this.P[0].base.update({ time, open: B.o[j], high: B.h[j], low: B.l[j], close: B.c[j] });
+    for (const P of this.P) for (const l of P.lines) { const { H, at } = l.val(); if (at[j] >= 0) { const [value, color] = l.f(H, at[j]); if (color !== l.col) this.put(l); else l.s.update({ time, value, color }); } }
+    this.last();
+  }
+  show(r) { for (const P of this.P) P.ch.timeScale().setVisibleLogicalRange(r); }
+  newest() { const w = $(this.k).clientWidth - this.w; if (w > 0 && this.count) this.show({ from: this.count + 10 - w / this.cfg.space, to: this.count + 10 }); }
+  shade(g, c, w, h) {   // outside 09:30 to 16:15 New York
+    if (!R) return; const ts = c.timeScale(), B = this.C, r = ts.getVisibleLogicalRange(); if (!r) return; const half = ts.options().barSpacing / 2;
+    const Q = this._s && this._s.B === B && this._s.n0 === this.n0 ? this._s.a : (this._s = { B, n0: this.n0, a: B.t.slice(this.n0).map(t => !rth(t)) }).a;
+    g.fillStyle = C.eth; for (let i = Math.max(0, Math.floor(r.from)), e = Math.min(Q.length - 1, Math.ceil(r.to)); i <= e; i++) { if (!Q[i]) continue; let b = i; while (b < e && Q[b + 1]) b++; const x0 = ts.logicalToCoordinate(i) - half, x1 = ts.logicalToCoordinate(b) + half; g.fillRect(Math.max(0, x0), 0, Math.min(w, x1) - Math.max(0, x0), h); i = b; }
+  }
+  cloud(g, c, s, w, i) {   // his script's two fills: red from the MACD up to the signal, green from the MACD down to it
+    if (!R) return; const { H, at } = R[this.k].panes[i], ts = c.timeScale(), r = ts.getVisibleLogicalRange(); if (!r) return; const y = v => s.priceToCoordinate(v);
+    let a = Math.max(0, Math.floor(r.from)) + this.n0, e = Math.min(this.n - 1, Math.ceil(r.to)) + this.n0, p = null;
+    while (a > this.n0 && at[a] < 0) a--; while (e < at.length - 1 && at[e] < 0) e++;
+    for (let j = a; j <= e; j++) {
+      if (at[j] < 0) continue; const m = H.m[at[j]], q = H.s[at[j]], n = { x: ts.logicalToCoordinate(j - this.n0), m: y(m), hi: y(Math.max(m, q)), lo: y(Math.min(m, q)) };
+      if (p) for (const [k, col] of [['hi', 'rgba(242, 54, 69, 0.2)'], ['lo', 'rgba(76, 175, 80, 0.2)']]) { if (p[k] === p.m && n[k] === n.m) continue; g.fillStyle = col; g.beginPath(); g.moveTo(p.x, p.m); g.lineTo(n.x, n.m); g.lineTo(n.x, n[k]); g.lineTo(p.x, p[k]); g.fill(); }
+      p = n;
+    }
+  }
+  deep(g, c, h) {   // the strategy's marks: LD a lime triangle at the foot, SD a red one at the top
+    if (!R) return; const ts = c.timeScale(); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '12px "IBM Plex Sans", "Segoe UI", sans-serif';
+    for (const { j, side } of R.marks) { if (j < this.n0) continue; const x = ts.logicalToCoordinate(j - this.n0); if (x === null || x < -10) continue; const L = side > 0, y = L ? h - 18 : 18, z = L ? -1 : 1;
+      g.fillStyle = L ? '#00e676' : '#f23645'; g.beginPath(); g.moveTo(x, y + 5 * z); g.lineTo(x - 5, y - 4 * z); g.lineTo(x + 5, y - 4 * z); g.fill(); g.fillStyle = '#ffffff'; g.fillText(L ? 'LD' : 'SD', x, y + 13 * z); }
+  }
+  legend() {   // O H L C as on his chart; each pane's lines with their values (the Labels / Pane labels buttons)
+    if (!R) return; const B = this.C; let j = B.t.length - 1; if (hover !== null) { let q = this.at(hover); if (q !== null) j = q + this.n0; }
+    const set = (id, h) => { const e = $(id); if (e._h !== h) { e._h = h; e.innerHTML = h; } }, f = v => v.toLocaleString('en-US', { minimumFractionDigits: DIG, maximumFractionDigits: DIG }), col = B.c[j] >= B.o[j] ? C.up : C.dn;
+    set(`${this.k}-ohlc`, ['o', 'h', 'l', 'c'].map(q => `${q.toUpperCase()}<span style="color:${col}">${f(B[q][j])}</span>`).join(' '));
+    for (const P of this.P.slice(1)) {
+      const one = (l, name) => { const { H, at } = l.val(); let q = j; while (q > 0 && at[q] < 0) q--; if (at[q] < 0) return name; const [v, c] = l.f(H, at[q]); return `${name}<b class="t-v" style="color:${c}">${v.toFixed(2)}</b>`; };
+      set(`${this.k}-${P.i}-t`, P.p.kind === 'sig' ? `<span class="nm">MACD signal</span>${P.lines.map((l, q) => `<span>${one(l, P.p.lines[q].tf + 'm')}</span>`).join('')}` : `<span class="nm">MACD ${P.p.tf}m</span>${P.lines.map(l => `<span>${one(l, '')}</span>`).join('')}`);
+    }
+  }
+  at(ms) { const T = this.C.t; let lo = this.n0, hi = T.length - 1; if (!(ms >= T[lo])) return null; while (lo < hi) { const q = (lo + hi + 1) >> 1; if (T[q] <= ms) lo = q; else hi = q - 1; } return ms - T[lo] < this.cfg.tf * MIN ? lo - this.n0 : null; }
+}
+
+const both = f => { for (const v of Object.values(V)) f(v); };
+function rebuild() {
+  const s = series(); if (!s) return; S = s; R = X.compute(s.rows, s.closed, NsbCme);
+  const t1 = s.rows[s.rows.length - 1].t; let k = NsbCme.key(t1); for (let n = 1; n < SHOW;) { k = NsbCme.prev(k); const w = new Date(k + 'T00:00:00Z').getUTCDay(); if (w > 0 && w < 6) n++; }
+  const from = NsbCme.open(k); both(v => { v.draw(from); v.legend(); }); level(); NsbDraw.redraw();
+  const note = D.miss ? 'A saved day has not loaded, trying again: the lines may be off' : Date.now() - t1 > 15 * MIN ? `Last minute ${label(t1)}` + (s.bad ? ' · a wrong last print left out' : '') : '';
+  both(v => { $(`${v.k}-note`).textContent = note; });
+}
+function tick() {
+  const c = NsbLive.cur(SYM); if (!c) return; if (!S || S.rows[S.rows.length - 1].t !== c.t) { full(); return; }
+  const b = S.rows[S.rows.length - 1]; b.h = Math.max(b.h, c.h); b.l = Math.min(b.l, c.l); b.c = c.c; R.tick(c.c, b.h, b.l); both(v => { v.tick(); v.legend(); });
+}
+let lvl = 0;   // one price-scale width down each chart, so its panes line up
+function level() { clearTimeout(lvl); lvl = setTimeout(() => both(v => { const w = Math.max(80, ...v.P.map(P => P.ch.priceScale('right').width())); if (w !== v.w) { v.w = w; for (const P of v.P) P.ch.applyOptions({ rightPriceScale: { minimumWidth: w } }); if (!v.touched) v.newest(); } }), 120); }
+const calm = (fn, ms) => { let due = 0, timer = 0; return () => { if (!timer) timer = setTimeout(() => { timer = 0; due = Date.now() + ms; fn(); }, Math.max(0, due - Date.now())); }; };
+const full = calm(() => rebuild(), 700);
+
+async function start() {
+  NsbDraw.setup({ key: 'nsb.rdxwave.draw', extra: true, when: label });
+  V.L = new View('L'); V.R = new View('R');
+  both(v => {
+    for (const P of v.P) {
+      for (const ev of ['pointerdown', 'wheel', 'touchstart']) P.el.addEventListener(ev, () => { v.touched = true; v.lead = P; }, { capture: true, passive: true });
+      P.ch.timeScale().subscribeVisibleLogicalRangeChange(r => { if (!r || v.lead !== P) return; for (const q of v.P) if (q !== P) q.ch.timeScale().setVisibleLogicalRange(r); level(); });
+      P.ch.subscribeCrosshairMove(p => {   // one cursor over both charts
+        if (!p.sourceEvent || !R) return; hover = p.time === undefined ? null : p.time * 1000;
+        both(z => { const i = hover === null ? null : z.at(hover); for (const q of z.P) { if (q === P) continue; if (i === null) q.ch.clearCrosshairPosition(); else q.ch.setCrosshairPosition(q.i ? 0 : z.C.c[z.n0 + i], z.C.t[z.n0 + i] / 1000, q.base); } z.legend(); });
+      });
+    }
+  });
+  const board = $('board'), split = $('split'), setW = p => { p = Math.max(15, Math.min(85, p)); board.style.setProperty('--w1', `${p}fr`); board.style.setProperty('--w2', `${100 - p}fr`); store('nsb.rdxwave.split', p); };
+  setW(+stored('nsb.rdxwave.split') || 50);
+  split.addEventListener('pointerdown', e => { e.preventDefault(); split.setPointerCapture(e.pointerId); const r = board.getBoundingClientRect(), mv = q => setW((q.clientX - r.left) / r.width * 100), up = () => split.removeEventListener('pointermove', mv);
+    split.addEventListener('pointermove', mv); split.addEventListener('pointerup', up, { once: true }); split.addEventListener('pointercancel', up, { once: true }); });
+  split.addEventListener('dblclick', () => setW(50));
+  const zone = z => { TZ = z === 'IST' ? 'IST' : 'ET'; both(v => { for (const P of v.P) P.ch.applyOptions(zoned()); v.legend(); }); };
+  window.addEventListener('nsb:tz', e => zone(e.detail)); window.addEventListener('storage', e => { if (e.key === 'nsb.rdx.tz' && e.newValue) zone(e.newValue); });
+
+  NsbLive.start('VPS live stream (CME)', () => [SYM], () => ({ want: [SYM] }));
+  await Promise.all([load(), NsbLive.ready(2500)]);
+  rebuild(); $('loading').hidden = true;
+  new ResizeObserver(calm(() => both(v => { if (!v.touched) v.newest(); }), 250)).observe(board);
+  const move = calm(tick, 330);   // about 3 a second
+  NsbLive.on((kind, s) => { if (kind === 'tick') { if (s === SYM) move(); } else if (!s || s === SYM) full(); });
+  setInterval(() => { load().then(full).catch(() => {}); }, 10 * MIN);
+  setInterval(() => { if (D.miss) load().then(full).catch(() => {}); }, 15000);
+}
+window.addEventListener('DOMContentLoaded', () => { start().catch(e => { $('loading-text').textContent = 'Could not load: ' + e.message; console.error(e); }); });
+window.RdxWave = { V, get R() { return R; }, get S() { return S; }, rebuild, tick };   // for checks
+})();
