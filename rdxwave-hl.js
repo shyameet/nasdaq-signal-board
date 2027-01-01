@@ -1,21 +1,24 @@
 /* Indra Quant Signal Board: Hyperliquid composites for the RDX layout (owner 01/01/2027: "make a replica of RDX - but instead of MNQ - add the
    chips composite (i.e. leaders from the hyperliquid) - name it RDX Chips and another one where u have the top NQ weighted stocks composite").
-   The page sets window.RDX_HL first:
+   Since later that day ("have 1 split chart ... 1st split having chips and the other split having the top5") both are on one page, rdxchips.html.
+   The page sets window.RDX_HL = { L: {...}, R: {...} } first, each side one of:
      { key, name, group: 'S' }          the Groups page's Leaders, as its nightly review lists them (data/convergence/groups.json)
      { key, name, coins, ref, since }   a fixed list; ref: each one's price where the composite is 1000
    The composite: every stock counts the same, 1000 x the geometric mean of price / reference price. It starts at the first minute for which every
    member has a price, so its make-up never changes along the chart. Perps trade around the clock: nights, weekends and holidays are on it. */
 (() => {
 'use strict';
-const PG = window.RDX_HL, MIN = 60000, DAY = 24 * 60 * MIN, API = 'https://api.hyperliquid.xyz/info', KEEP = 9 * DAY, WARM = 12 * 60 * MIN;
+const MIN = 60000, DAY = 24 * 60 * MIN, API = 'https://api.hyperliquid.xyz/info', KEEP = 9 * DAY, WARM = 12 * 60 * MIN;
 const tk = c => c.replace(/^xyz:/, ''), sleep = ms => new Promise(r => setTimeout(r, ms)), say = t => { const e = document.getElementById('loading-text'); if (e) e.textContent = t; };
-const M = new Map();   // coin -> Map(minute ms -> [o, h, l, c])
-let coins = PG.coins || [], ref = PG.ref || null, asof = '', since = PG.since || '', K = 0, ws = null, heard = 0, tickFn = null, fullFn = null, top = 0;
-
 // this browser keeps each market's minutes (the store the Groups charts use, same format), so a reload asks only for what is new
 let db0 = null;
 const db = () => db0 || (db0 = new Promise(res => { try { const r = indexedDB.open('nsb-rdx', 1); r.onupgradeneeded = () => r.result.createObjectStore('hl'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } }));
 async function saved(k) { const d = await db(); if (!d) return null; return new Promise(res => { try { const q = d.transaction('hl').objectStore('hl').get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); } catch (e) { res(null); } }); }
+
+function source(PG, side) {
+const M = new Map();   // coin -> Map(minute ms -> [o, h, l, c])
+let coins = PG.coins || [], ref = PG.ref || null, asof = '', since = PG.since || '', K = 0, ws = null, heard = 0, tickFn = null, fullFn = null, top = 0;
+
 async function save() {
   const d = await db(); if (!d) return; const t0 = Date.now() - KEEP;
   for (const c of coins) { const m = M.get(c); if (!m || !m.size) continue;
@@ -100,7 +103,7 @@ function stream() {
 let busy = false;
 async function again() { if (busy) return; busy = true; try { await sleep(3000); stream(); await fill(); before = null; fullFn(); } catch (e) { /* the watch below asks again */ } busy = false; }
 
-window.RdxWaveSource = {
+return {
   id: PG.key, dig: 2, move: 0.01,
   cal: { ...window.NsbCme, dayEnd: t => window.NsbCme.dayEnd(t) + 60 * MIN },   // the day still turns at 18:00 New York, but these markets have no 17:00 break
   load,
@@ -111,9 +114,11 @@ window.RdxWaveSource = {
   async live(tick, full) {
     tickFn = tick; fullFn = full; stream(); setInterval(save, 5 * MIN); window.addEventListener('pagehide', save); setTimeout(save, 5000);
     setInterval(() => { if (ws && ws.readyState === 1) ws.send('{"method":"ping"}'); if (Date.now() - heard > 60000) again(); }, 20000);
-    const e = document.getElementById('members'), list = coins.map(tk).join(' · '); e.textContent = list;
+    const e = document.getElementById(side + '-members'), list = coins.map(tk).join(' · '); e.textContent = list;
     e.title = `${PG.name}: ${coins.length} Hyperliquid stock perps, each counts the same: ${list}. 1000 = ${typeof since === 'number' ? new Date(since).toLocaleString('en-GB', { timeZone: 'America/New_York', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' New York' : since}.${asof ? ` Leaders from the Groups review of ${asof}, renewed every night.` : ''}`;
   },
   get state() { return { coins, ref, K, asof, since, M }; },   // for checks
 };
+}
+window.RdxWaveSources = { L: source(window.RDX_HL.L, 'L'), R: source(window.RDX_HL.R, 'R') };
 })();

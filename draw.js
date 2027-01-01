@@ -73,7 +73,8 @@
     if (x0 === null || x1 === null || x1 === x0) return null;
     const step = x1 - x0, tf = c.tf();
     // h read only when asked: clientHeight makes the browser lay the page out again, and this runs on every frame (28/10/2026)
-    return { w: ts.width(), get h() { return c.el.clientHeight - ts.height(); }, bars, tf, step,
+    // (a chart whose time axis is hidden, as the RDX pages' price pane, has an axis 0 wide: its pane's width instead, 01/01/2027)
+    return { w: ts.width() || c.chart.paneSize().width, get h() { return c.el.clientHeight - ts.height(); }, bars, tf, step,
              x: t => x0 + indexAt(bars, tf, t) * step, y: v => ok(v) ? c.series.priceToCoordinate(v) : null,
              index: x => (x - x0) / step, price: y => c.series.coordinateToPrice(y) };
   }
