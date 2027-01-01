@@ -104,6 +104,28 @@ function compute(rows, closed, cme) {
   };
   return R;
 }
-const api = { CFG, FOUR, clean, candles, macd, held, points, deep, compute };
+// The session lines (owner 01/01/2027: "draw the globex japan open london open US PM open NY open and day close lines"): the price at each open,
+// from its minute until the next CME session opens (so Friday's stand over the weekend on the perps), and the day's close (the last minute before
+// 17:00 New York) until the next close. Days without a session have none; on a New York stock holiday the two New York opens are left out.
+const SES = [['Globex open', '#ffeb3b', 0, 2], ['Japan open', '#e91e63', 1, 1.5], ['London open', '#00bcd4', 1, 1.5], ['US PM open', '#ff9800', 1, 1.5], ['NY open', '#ffffff', 0, 1.5], ['Day close', '#9fa8da', 1, 1.5]];
+const SHUT = new Set(['2026-12-25', '2027-01-01', '2027-03-26', '2027-12-24']), NYSE = new Set(['2026-11-26', '2027-01-18', '2027-02-15', '2027-05-31', '2027-06-18', '2027-07-05', '2027-09-06', '2027-11-25']);
+const LDN = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', hourCycle: 'h23' });
+function sessions(a, cme) {   // -> [{ q: SES row, k: the trading day, t0, t1 (Infinity: still running), v }]
+  if (!a.length) return []; const H = 60 * MIN, out = [], days = [], end = cme.key(a[a.length - 1].t);
+  for (let k = cme.key(a[0].t); k <= end; k = cme.next(k)) { const w = new Date(k + 'T00:00:00Z').getUTCDay(); if (w > 0 && w < 6 && !SHUT.has(k)) days.push(k); }
+  const first = t => { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m].t < t) lo = m + 1; else hi = m; } return lo; };
+  const noon = k => Date.parse(k + 'T12:00:00Z'), closes = [];
+  days.forEach((k, d) => {
+    const o = cme.open(k), t1 = d + 1 < days.length ? cme.open(days[d + 1]) : Infinity, ny = !NYSE.has(k);
+    [o, Date.parse(k + 'T00:00:00Z'), Date.parse(k + 'T08:00:00Z') - (+LDN.format(noon(k)) - 12) * H, ny ? o + 10 * H : NaN, ny ? o + 15.5 * H : NaN].forEach((t, i) => {
+      const j = first(t); if (ok(t) && j < a.length && a[j].t < t + 10 * MIN) out.push({ q: SES[i], k, t0: a[j].t, t1, v: a[j].o });   // (no price within 10 minutes of it: no line)
+    });
+    const shut = o + 23 * H, j = first(shut) - 1; if (j >= 0 && a[j].t >= o && (a[a.length - 1].t >= shut - MIN)) closes.push({ q: SES[5], k, t0: a[j].t + MIN, t1: Infinity, v: a[j].c });
+  });
+  closes.forEach((c, i) => { if (i + 1 < closes.length) c.t1 = closes[i + 1].t0; });
+  return out.concat(closes);
+}
+const ok = v => typeof v === 'number' && isFinite(v);
+const api = { CFG, SES, sessions, FOUR, clean, candles, macd, held, points, deep, compute };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RdxWaveCalc = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -95,6 +95,7 @@ class View {
         }
       }
       P.base.attachPrimitive(new Layer('bottom', (g, c, s, w, h) => this.shade(g, c, w, h)));
+      if (!i) P.base.attachPrimitive(new Layer('bottom', (g, c, s, w, h) => this.levels(g, c, s, w, h)));
     });
     this.drawing = NsbDraw.add({ id: `rdx:${this.F.src.draw()}:${this.cfg.tf}m`, chart: this.P[0].ch, series: this.P[0].base, el: this.P[0].el, bars: () => this.bars(), tf: () => this.cfg.tf, fmt: v => v.toFixed(this.dig), days: 'cme' });
     for (const P of this.P.slice(1)) this.drawing.pane(P.ch, P.base);
@@ -139,6 +140,22 @@ class View {
     const Q = this._s && this._s.B === B && this._s.n0 === this.n0 ? this._s.a : (this._s = { B, n0: this.n0, a: B.t.slice(this.n0).map(t => !rth(t)) }).a;
     g.fillStyle = C.eth; for (let i = Math.max(0, Math.floor(r.from)), e = Math.min(Q.length - 1, Math.ceil(r.to)); i <= e; i++) { if (!Q[i]) continue; let b = i; while (b < e && Q[b + 1]) b++; const x0 = ts.logicalToCoordinate(i) - half, x1 = ts.logicalToCoordinate(b) + half; g.fillRect(Math.max(0, x0), 0, Math.min(w, x1) - Math.max(0, x0), h); i = b; }
   }
+  levels(g, c, s, w, h) {   // the session lines; one above or below the chart is named at that edge, with its price
+    if (!this.F.R) return; const ts = c.timeScale(), T = this.C.t, n0 = this.n0, far = { up: [], dn: [] }, tags = [], last = this.F.S.rows[this.F.S.rows.length - 1].t, today = NsbCme.key(last);
+    const x = t => { let lo = n0, hi = T.length - 1; if (t > last) return Infinity; if (t <= T[lo]) return -1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (T[m] <= t) lo = m; else hi = m - 1; } return ts.logicalToCoordinate(lo - n0); };
+    const f = v => v.toLocaleString('en-US', { minimumFractionDigits: this.dig, maximumFractionDigits: this.dig }), day = k => k === today ? '' : ` ${+k.slice(8)} ${MON[+k.slice(5, 7) - 1]}`;
+    g.font = '600 11px "IBM Plex Sans", "Segoe UI", sans-serif'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    for (const { q: [name, col, dash, wd], k, t0, t1, v } of this.F.ses) {
+      const a = t0 > last ? w : Math.max(0, x(t0)), b = Math.min(w, t1 === Infinity ? w : x(t1)); if (!(b - a > 1)) continue; const y = s.priceToCoordinate(v); if (y === null) continue;
+      if (y < 0 || y > h) { if (b >= w - 1 || t1 > last) (y < 0 ? far.up : far.dn).push({ text: `${name}${day(k)} ${f(v)}`, col, v }); continue; }
+      g.strokeStyle = col; g.lineWidth = wd; g.setLineDash(dash ? [7, 5] : []); const yy = Math.round(y) + 0.5; g.beginPath(); g.moveTo(a, yy); g.lineTo(b, yy); g.stroke();
+      const text = name + day(k), tw = g.measureText(text).width; if (b - a > tw + 12) tags.push({ text, col, x: a + 6, y: yy < 40 ? yy + 12 : yy - 4, tw, dir: yy < 40 ? 1 : -1 });
+    }
+    g.setLineDash([]); g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = C.bg; const put = (t, tx, ty, col) => { g.strokeText(t, tx, ty); g.fillStyle = col; g.fillText(t, tx, ty); };
+    tags.sort((p, q) => p.dir - q.dir || (q.y - p.y) * -p.dir); const done = [];   // two levels close together: one name moves on, never one over the other (near the top edge the names go under their lines)
+    for (const t of tags) { for (const d of done) if (t.x < d.x + d.tw + 6 && d.x < t.x + t.tw + 6 && Math.abs(t.y - d.y) < 12) t.y = d.y + 12 * t.dir; done.push(t); put(t.text, t.x, t.y, t.col); }
+    for (const [L, y, mark] of [[far.up.sort((p, q) => p.v - q.v), 14, '↑'], [far.dn.sort((p, q) => q.v - p.v), h - 6, '↓']]) { let tx = 8, ty = y; for (const t of L) { const z = `${mark} ${t.text}`, n = g.measureText(z).width; if (tx > 8 && tx + n > w - 4) { tx = 8; ty += mark === '↑' ? 14 : -14; } put(z, tx, ty, t.col); tx += n + 14; } }
+  }
   cloud(g, c, s, w, i) {   // his script's two fills: red from the MACD up to the signal, green from the MACD down to it
     if (!this.F.R) return; const { H, at } = this.N.panes[i], ts = c.timeScale(), r = ts.getVisibleLogicalRange(); if (!r) return; const y = v => s.priceToCoordinate(v);
     let a = Math.max(0, Math.floor(r.from)) + this.n0, e = Math.min(this.n - 1, Math.ceil(r.to)) + this.n0, p = null;
@@ -169,7 +186,7 @@ class View {
 const both = f => { for (const v of Object.values(V)) f(v); };
 const on = F => Object.values(V).filter(v => v.F === F);   // the charts on a feed
 function rebuild(F) {
-  const s = F.src.series(); if (!s) return; F.S = s; F.R = X.compute(s.rows, s.closed, F.src.cal);
+  const s = F.src.series(); if (!s) return; F.S = s; F.R = X.compute(s.rows, s.closed, F.src.cal); F.ses = X.sessions(s.rows, NsbCme);
   const t1 = s.rows[s.rows.length - 1].t; let k = NsbCme.key(t1); for (let n = 1; n < SHOW;) { k = NsbCme.prev(k); const w = new Date(k + 'T00:00:00Z').getUTCDay(); if (w > 0 && w < 6) n++; }
   const from = Math.max(NsbCme.open(k), s.from || 0); for (const v of on(F)) { v.draw(from); v.legend(); } level(); NsbDraw.redraw();
   const note = F.src.note() || (Date.now() - t1 > 15 * MIN ? `Last minute ${label(t1)}` + (s.bad ? ' · a wrong last print left out' : '') : '');
