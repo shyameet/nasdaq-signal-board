@@ -133,6 +133,11 @@ function pct(a, L, cme) {
   for (let i = 1; i < n; i++) { const q = cme.dayNo(a[i].t); if (q !== d) { d = q; H.base = L.map(x => x[i - 1]); H.first[i] = 1; } if (H.base) { H.at[i] = i; L.forEach((x, p) => { H.v[p][i] = (Math.exp(x[i] - H.base[p]) - 1) * 100; }); } }
   return H;
 }
-const api = { CFG, pct, SES, sessions, FOUR, clean, candles, macd, held, points, deep, compute };
+  // Five-minute log returns, standardized by the RMS of earlier returns only.
+  function momentumValue(r, scale) { if (!scale || !r.length || !r.every(Number.isFinite)) return NaN; return 100 * r.reduce((z, x, p) => z + Math.max(-3, Math.min(3, x / Math.max(scale[p], 1e-8))), 0) / (3 * r.length); }
+  function momentum(a, L) { const n = a.length, v = new Array(n).fill(NaN), sum = L.map(() => 0); let count = 0, scale = null, base = null; for (let i = 5; i < n; i++) { if (a[i].t - a[i - 5].t !== 5 * MIN) continue; const r = L.map(x => x[i] - x[i - 5]); if (!r.every(Number.isFinite)) continue; const s = count ? sum.map(x => Math.sqrt(x / count)) : null; v[i] = momentumValue(r, s); if (i === n - 1) { scale = s; base = L.map(x => x[i - 5]); } r.forEach((x, p) => { sum[p] += x * x; }); count++; } return { v, scale, base }; }
+  function momentumNow(H, L) { return H && H.base && H.scale ? momentumValue(L.map((x, p) => x - H.base[p]), H.scale) : NaN; }
+
+  const api = { CFG, pct, momentum, momentumNow, SES, sessions, FOUR, clean, candles, macd, held, points, deep, compute };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RdxWaveCalc = api;
 })(typeof window !== 'undefined' ? window : globalThis);

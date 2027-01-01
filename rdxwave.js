@@ -75,9 +75,10 @@ const pf = { type: 'price', precision: 2, minMove: 0.01 };
 let hover = null;   // the cursor's time (ms)
 const V = {};
 
+const histPoint = (t, H, j) => { const value = H && H.v[j], prior = H && H.v[j - 1]; if (!Number.isFinite(value)) return { time: t / 1000 }; const rising = !Number.isFinite(prior) || value >= prior; return { time: t / 1000, value, color: value >= 0 ? (rising ? '#26a69a' : '#1b7169') : (rising ? '#91413f' : '#ef5350') }; };
 class View {
   constructor(k) {
-    this.k = k; this.F = PAGE[k].F; this.q = PAGE[k].cfg; this.cfg = X.CFG[this.q]; this.dig = this.F.src.dig; this.n0 = 0; this.w = 80; this.touched = false; this.lead = null; this.P = [];
+    this.k = k; this.F = PAGE[k].F; this.q = PAGE[k].cfg; this.cfg = this.q === 'M' && $('R-1')?.hasAttribute('data-momentum') ? { ...X.CFG.M, panes: [{ h: 4, kind: 'pct' }, { h: 1, kind: 'mom' }] } : X.CFG[this.q]; this.dig = this.F.src.dig; this.n0 = 0; this.w = 80; this.touched = false; this.lead = null; this.P = [];
     const last = this.cfg.panes.length - 1;
     this.cfg.panes.forEach((p, i) => {
       const el = $(`${k}-${i}`), ch = LW.createChart(el, opts(i === last, this.cfg.space)), P = { i, p, el, ch, lines: [] }; el.style.flexGrow = p.h; this.P.push(P);
@@ -86,7 +87,7 @@ class View {
         const fm = { type: 'custom', minMove: 0.01, formatter: v => `${v > 0 ? '+' : ''}${v.toFixed(2)}%` };
         P.base = ln('rgba(0,0,0,0)', 1, { priceFormat: fm }); P.base.createPriceLine({ price: 0, color: C.zero4, lineWidth: 1, lineStyle: 0, axisLabelVisible: false });
         this.F.src.parts.forEach((x, q) => P.lines.push({ s: ln(x.color, 2, { priceFormat: fm, lastValueVisible: true, title: x.name }), val: () => ({ H: this.F.pct, at: this.F.pct.at }), f: (H, h) => [H.v[q][h], H.first[h] ? 'rgba(0,0,0,0)' : x.color] }));
-      } else if (!i) {
+      } else if (p.kind === 'mom') { P.base = ch.addHistogramSeries({ color: C.up, base: 0, priceFormat: pf, priceLineVisible: false, lastValueVisible: true }); P.base.createPriceLine({ price: 0, color: C.zero, lineWidth: 1, lineStyle: 0, axisLabelVisible: false }); } else if (!i) {
         P.base = ch.addCandlestickSeries({ upColor: C.up, downColor: C.dn, borderUpColor: C.up, borderDownColor: C.dn, wickUpColor: C.up, wickDownColor: C.dn, priceLineVisible: false, lastValueVisible: false, priceFormat: { type: 'price', precision: this.dig, minMove: this.F.src.move } });
       } else {
         // an unseen line on every candle: it keeps the panes' candles in step, holds the 0 line and keeps 0 on the scale, as TradingView does
@@ -117,7 +118,7 @@ class View {
     if (!this.pct) this.P[0].base.setData(J.map(j => ({ time: B.t[j] / 1000, open: B.o[j], high: B.h[j], low: B.l[j], close: B.c[j] })));
     this.last();
     this.P.slice(this.pct ? 0 : 1).forEach(P => {
-      P.base.setData(J.map(j => ({ time: B.t[j] / 1000, value: 0 })));
+      P.base.setData(J.map(j => P.p.kind === 'mom' ? histPoint(B.t[j], this.F.mom, j) : { time: B.t[j] / 1000, value: 0 }));
       for (const l of P.lines) this.put(l);
     });
     if (this.touched && r && old) { const on = r.to >= old - 1, add = on ? this.count - old : moved > 0 ? moved : 0; this.show({ from: r.from + add, to: r.to + add }); }   // you scrolled: the same candles, or still the newest ones
@@ -135,6 +136,7 @@ class View {
   }
   tick() {
     const B = this.C, j = B.t.length - 1, time = B.t[j] / 1000;
+    for (const P of this.P) if (P.p.kind === 'mom') P.base.update(histPoint(B.t[j], this.F.mom, j));
     if (!this.pct) this.P[0].base.update({ time, open: B.o[j], high: B.h[j], low: B.l[j], close: B.c[j] });
     for (const P of this.P) for (const l of P.lines) { const { H, at } = l.val(); if (at[j] >= 0) { const [value, color] = l.f(H, at[j]); if (color !== l.col) this.put(l); else l.s.update({ time, value, color }); } }
     this.last();
@@ -193,7 +195,7 @@ class View {
 const both = f => { for (const v of Object.values(V)) f(v); };
 const on = F => Object.values(V).filter(v => v.F === F);   // the charts on a feed
 function rebuild(F) {
-  const s = F.src.series(); if (!s) return; F.S = s; F.R = X.compute(s.rows, s.closed, F.src.cal); F.ses = X.sessions(s.rows, NsbCme); if (F.src.parts) F.pct = X.pct(s.rows, F.src.lines(), NsbCme);
+  const s = F.src.series(); if (!s) return; F.S = s; F.R = X.compute(s.rows, s.closed, F.src.cal); F.ses = X.sessions(s.rows, NsbCme); if (F.src.parts) { const L = F.src.lines(); F.pct = X.pct(s.rows, L, NsbCme); F.mom = $('R-1')?.hasAttribute('data-momentum') && X.momentum ? X.momentum(s.rows, L) : null; }
   const t1 = s.rows[s.rows.length - 1].t; let k = NsbCme.key(t1); for (let n = 1; n < SHOW;) { k = NsbCme.prev(k); const w = new Date(k + 'T00:00:00Z').getUTCDay(); if (w > 0 && w < 6) n++; }
   const from = Math.max(NsbCme.open(k), s.from || 0); for (const v of on(F)) { v.draw(from); v.legend(); } level(); NsbDraw.redraw();
   const note = F.src.note() || (Date.now() - t1 > 15 * MIN ? `Last minute ${label(t1)}` + (s.bad ? ' · a wrong last print left out' : '') : '');
@@ -201,7 +203,7 @@ function rebuild(F) {
 }
 function tick(F) {
   const c = F.src.cur(), S = F.S; if (!c) return; if (!S || S.rows[S.rows.length - 1].t !== c.t) { F.full(); return; }
-  const b = S.rows[S.rows.length - 1]; b.h = Math.max(b.h, c.h); b.l = Math.min(b.l, c.l); b.c = c.c; F.R.tick(c.c, b.h, b.l); if (F.pct && F.pct.base) F.src.linesNow().forEach((x, q) => { F.pct.v[q][S.rows.length - 1] = (Math.exp(x - F.pct.base[q]) - 1) * 100; }); for (const v of on(F)) { v.tick(); v.legend(); }
+  const b = S.rows[S.rows.length - 1]; b.h = Math.max(b.h, c.h); b.l = Math.min(b.l, c.l); b.c = c.c; F.R.tick(c.c, b.h, b.l); if (F.pct && F.pct.base) F.src.linesNow().forEach((x, q) => { F.pct.v[q][S.rows.length - 1] = (Math.exp(x - F.pct.base[q]) - 1) * 100; }); if (F.mom) F.mom.v[S.rows.length - 1] = X.momentumNow(F.mom, F.src.linesNow()); for (const v of on(F)) { v.tick(); v.legend(); }
 }
 let lvl = 0;   // one price-scale width down each chart, so its panes line up
 function level() { clearTimeout(lvl); lvl = setTimeout(() => both(v => { const w = Math.max(80, ...v.P.map(P => P.ch.priceScale('right').width())); if (w !== v.w) { v.w = w; for (const P of v.P) P.ch.applyOptions({ rightPriceScale: { minimumWidth: w } }); if (!v.touched) v.newest(); } }), 120); }
