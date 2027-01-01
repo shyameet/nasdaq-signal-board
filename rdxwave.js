@@ -3,7 +3,8 @@
    indicator panes each, in his heights, colours and widths. The maths and his settings: rdxwave-calc.js. The old page's engine, rdx.js,
    stays for the Live Plan page. Each chart scrolls by itself, one cursor runs over both, as on his TradingView. Every line moves with each
    price; the LD / SD marks come only when a minute closes. RDX Chips - T5 (rdxchips.html) is this
-   page with the right-hand chart twice, each side on its own prices: rdxwave-hl.js. */
+   page with the right-hand chart twice, each side on its own prices: rdxwave-hl.js. RDX Perp (rdxperp.html): XYZ100, Top 5 and Chips
+   blended into one on the left, as three lines on the right. */
 (() => {
 'use strict';
 const X = RdxWaveCalc, LW = LightweightCharts, MIN = 60000, SYM = 'MNQ', SHOW = 5, LOAD = 12;   // sessions drawn; saved days read
@@ -53,7 +54,7 @@ const mnq = {   // where the minutes come from: this page's MNQ, or a composite 
 };
 // a feed: one price source with its minutes S and its numbers R. PAGE: each side's feed and which of his two charts (rdxwave-calc.js CFG) it shows
 const feed = src => ({ src, R: null, S: null });
-const PAGE = window.RdxWaveSources ? { L: { F: feed(window.RdxWaveSources.L), cfg: 'R' }, R: { F: feed(window.RdxWaveSources.R), cfg: 'R' } } : (F => ({ L: { F, cfg: 'L' }, R: { F, cfg: 'R' } }))(feed(mnq));
+const PAGE = window.RdxWaveSources && window.RdxWaveSources.lines ? (F => ({ L: { F, cfg: 'R' }, R: { F, cfg: 'M' } }))(feed(window.RdxWaveSources.L)) : window.RdxWaveSources ? { L: { F: feed(window.RdxWaveSources.L), cfg: 'R' }, R: { F: feed(window.RdxWaveSources.R), cfg: 'R' } } : (F => ({ L: { F, cfg: 'L' }, R: { F, cfg: 'R' } }))(feed(mnq));
 const FEEDS = [...new Set([PAGE.L.F, PAGE.R.F])];
 
 // ---- charts ------------------------------------------------------------------------------------------------------------------------
@@ -81,7 +82,11 @@ class View {
     this.cfg.panes.forEach((p, i) => {
       const el = $(`${k}-${i}`), ch = LW.createChart(el, opts(i === last, this.cfg.space)), P = { i, p, el, ch, lines: [] }; el.style.flexGrow = p.h; this.P.push(P);
       const ln = (color, w, x) => ch.addLineSeries({ color, lineWidth: w, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: pf, ...(x || {}) });
-      if (!i) {
+      if (p.kind === 'pct') {   // a composite's parts, a line each
+        const fm = { type: 'custom', minMove: 0.01, formatter: v => `${v > 0 ? '+' : ''}${v.toFixed(2)}%` };
+        P.base = ln('rgba(0,0,0,0)', 1, { priceFormat: fm }); P.base.createPriceLine({ price: 0, color: C.zero4, lineWidth: 1, lineStyle: 0, axisLabelVisible: false });
+        this.F.src.parts.forEach((x, q) => P.lines.push({ s: ln(x.color, 2, { priceFormat: fm, lastValueVisible: true, title: x.name }), val: () => ({ H: this.F.pct, at: this.F.pct.at }), f: (H, h) => [H.v[q][h], H.first[h] ? 'rgba(0,0,0,0)' : x.color] }));
+      } else if (!i) {
         P.base = ch.addCandlestickSeries({ upColor: C.up, downColor: C.dn, borderUpColor: C.up, borderDownColor: C.dn, wickUpColor: C.up, wickDownColor: C.dn, priceLineVisible: false, lastValueVisible: false, priceFormat: { type: 'price', precision: this.dig, minMove: this.F.src.move } });
       } else {
         // an unseen line on every candle: it keeps the panes' candles in step, holds the 0 line and keeps 0 on the scale, as TradingView does
@@ -95,22 +100,23 @@ class View {
         }
       }
       P.base.attachPrimitive(new Layer('bottom', (g, c, s, w, h) => this.shade(g, c, w, h)));
-      if (!i) P.base.attachPrimitive(new Layer('bottom', (g, c, s, w, h) => this.levels(g, c, s, w, h)));
+      if (!i && !p.kind) P.base.attachPrimitive(new Layer('bottom', (g, c, s, w, h) => this.levels(g, c, s, w, h)));
     });
-    this.drawing = NsbDraw.add({ id: `rdx:${this.F.src.draw()}:${this.cfg.tf}m`, chart: this.P[0].ch, series: this.P[0].base, el: this.P[0].el, bars: () => this.bars(), tf: () => this.cfg.tf, fmt: v => v.toFixed(this.dig), days: 'cme' });
+    this.pct = this.cfg.panes[0].kind === 'pct';
+    this.drawing = NsbDraw.add({ own: this.pct, id: `rdx:${this.F.src.draw()}:${this.pct ? 'parts' : this.cfg.tf + 'm'}`, chart: this.P[0].ch, series: this.P[0].base, el: this.P[0].el, bars: () => this.bars(), tf: () => this.cfg.tf, fmt: v => v.toFixed(this.dig) + (this.pct ? '%' : ''), days: 'cme' });
     for (const P of this.P.slice(1)) this.drawing.pane(P.ch, P.base);
   }
   get N() { return this.F.R[this.q]; }
   get C() { return this.N.C; }
   get n() { return this.F.R ? this.C.t.length - this.n0 : 0; }   // candles on the chart
-  bars() { if (!this.F.R) return []; const B = this.C; if (this._b && this._b.B === B && this._b.c === B.c[B.c.length - 1]) return this._b.a; const a = []; for (let j = this.n0; j < B.t.length; j++) a.push({ time: B.t[j], open: B.o[j], close: B.c[j] }); this._b = { B, c: B.c[B.c.length - 1], a }; return a; }
+  bars() { if (!this.F.R) return []; const B = this.C; if (this._b && this._b.B === B && this._b.c === B.c[B.c.length - 1]) return this._b.a; const a = []; for (let j = this.n0; j < B.t.length; j++) a.push(this.pct ? { time: B.t[j], open: this.F.pct.v[0][j] || 0, close: this.F.pct.v[0][j] || 0 } : { time: B.t[j], open: B.o[j], close: B.c[j] }); this._b = { B, c: B.c[B.c.length - 1], a }; return a; }
   draw(from) {
     const r = this.P[0].ch.timeScale().getVisibleLogicalRange(), old = this.count || 0, B = this.C;
     this.n0 = B.t.findIndex(t => t >= from); const J = Array.from({ length: this.n }, (_, x) => this.n0 + x); this.count = J.length;
     const first = B.t[this.n0], moved = this.first !== undefined && this.first !== first ? J.findIndex(j => B.t[j] === this.first) : 0; this.first = first;
-    this.P[0].base.setData(J.map(j => ({ time: B.t[j] / 1000, open: B.o[j], high: B.h[j], low: B.l[j], close: B.c[j] })));
+    if (!this.pct) this.P[0].base.setData(J.map(j => ({ time: B.t[j] / 1000, open: B.o[j], high: B.h[j], low: B.l[j], close: B.c[j] })));
     this.last();
-    this.P.slice(1).forEach(P => {
+    this.P.slice(this.pct ? 0 : 1).forEach(P => {
       P.base.setData(J.map(j => ({ time: B.t[j] / 1000, value: 0 })));
       for (const l of P.lines) this.put(l);
     });
@@ -124,12 +130,12 @@ class View {
     l.s.setData(a.reverse());
   }
   last() {   // the last price, dotted across with its label, in the newest candle's colour
-    const B = this.C, j = B.t.length - 1, o = { price: B.c[j], color: B.c[j] >= B.o[j] ? C.up : C.dn };
+    if (this.pct) return; const B = this.C, j = B.t.length - 1, o = { price: B.c[j], color: B.c[j] >= B.o[j] ? C.up : C.dn };
     if (this.pl) this.pl.applyOptions(o); else this.pl = this.P[0].base.createPriceLine({ ...o, lineWidth: 1, lineStyle: 1, axisLabelVisible: true });
   }
   tick() {
     const B = this.C, j = B.t.length - 1, time = B.t[j] / 1000;
-    this.P[0].base.update({ time, open: B.o[j], high: B.h[j], low: B.l[j], close: B.c[j] });
+    if (!this.pct) this.P[0].base.update({ time, open: B.o[j], high: B.h[j], low: B.l[j], close: B.c[j] });
     for (const P of this.P) for (const l of P.lines) { const { H, at } = l.val(); if (at[j] >= 0) { const [value, color] = l.f(H, at[j]); if (color !== l.col) this.put(l); else l.s.update({ time, value, color }); } }
     this.last();
   }
@@ -174,6 +180,7 @@ class View {
   legend() {   // O H L C as on his chart; each pane's lines with their values (the Labels / Pane labels buttons)
     if (!this.F.R) return; const B = this.C; let j = B.t.length - 1; if (hover !== null) { let q = this.at(hover); if (q !== null) j = q + this.n0; }
     const set = (id, h) => { const e = $(id); if (e._h !== h) { e._h = h; e.innerHTML = h; } }, f = v => v.toLocaleString('en-US', { minimumFractionDigits: this.dig, maximumFractionDigits: this.dig }), col = B.c[j] >= B.o[j] ? C.up : C.dn;
+    if (this.pct) { const H = this.F.pct; set(`${this.k}-ohlc`, this.F.src.parts.map((x, q) => `<span style="color:${x.color}">${x.name} ${H.at[j] < 0 ? '-' : `${H.v[q][j] > 0 ? '+' : ''}${H.v[q][j].toFixed(2)}%`}</span>`).join(' &nbsp; ')); return; }
     set(`${this.k}-ohlc`, ['o', 'h', 'l', 'c'].map(q => `${q.toUpperCase()}<span style="color:${col}">${f(B[q][j])}</span>`).join(' '));
     for (const P of this.P.slice(1)) {
       const one = (l, name) => { const { H, at } = l.val(); let q = j; while (q > 0 && at[q] < 0) q--; if (at[q] < 0) return name; const [v, c] = l.f(H, at[q]); return `${name}<b class="t-v" style="color:${c}">${v.toFixed(2)}</b>`; };
@@ -186,7 +193,7 @@ class View {
 const both = f => { for (const v of Object.values(V)) f(v); };
 const on = F => Object.values(V).filter(v => v.F === F);   // the charts on a feed
 function rebuild(F) {
-  const s = F.src.series(); if (!s) return; F.S = s; F.R = X.compute(s.rows, s.closed, F.src.cal); F.ses = X.sessions(s.rows, NsbCme);
+  const s = F.src.series(); if (!s) return; F.S = s; F.R = X.compute(s.rows, s.closed, F.src.cal); F.ses = X.sessions(s.rows, NsbCme); if (F.src.parts) F.pct = X.pct(s.rows, F.src.lines(), NsbCme);
   const t1 = s.rows[s.rows.length - 1].t; let k = NsbCme.key(t1); for (let n = 1; n < SHOW;) { k = NsbCme.prev(k); const w = new Date(k + 'T00:00:00Z').getUTCDay(); if (w > 0 && w < 6) n++; }
   const from = Math.max(NsbCme.open(k), s.from || 0); for (const v of on(F)) { v.draw(from); v.legend(); } level(); NsbDraw.redraw();
   const note = F.src.note() || (Date.now() - t1 > 15 * MIN ? `Last minute ${label(t1)}` + (s.bad ? ' · a wrong last print left out' : '') : '');
@@ -194,7 +201,7 @@ function rebuild(F) {
 }
 function tick(F) {
   const c = F.src.cur(), S = F.S; if (!c) return; if (!S || S.rows[S.rows.length - 1].t !== c.t) { F.full(); return; }
-  const b = S.rows[S.rows.length - 1]; b.h = Math.max(b.h, c.h); b.l = Math.min(b.l, c.l); b.c = c.c; F.R.tick(c.c, b.h, b.l); for (const v of on(F)) { v.tick(); v.legend(); }
+  const b = S.rows[S.rows.length - 1]; b.h = Math.max(b.h, c.h); b.l = Math.min(b.l, c.l); b.c = c.c; F.R.tick(c.c, b.h, b.l); if (F.pct && F.pct.base) F.src.linesNow().forEach((x, q) => { F.pct.v[q][S.rows.length - 1] = (Math.exp(x - F.pct.base[q]) - 1) * 100; }); for (const v of on(F)) { v.tick(); v.legend(); }
 }
 let lvl = 0;   // one price-scale width down each chart, so its panes line up
 function level() { clearTimeout(lvl); lvl = setTimeout(() => both(v => { const w = Math.max(80, ...v.P.map(P => P.ch.priceScale('right').width())); if (w !== v.w) { v.w = w; for (const P of v.P) P.ch.applyOptions({ rightPriceScale: { minimumWidth: w } }); if (!v.touched) v.newest(); } }), 120); }
@@ -211,7 +218,7 @@ async function start() {
       P.ch.timeScale().subscribeVisibleLogicalRangeChange(r => { if (!r || v.lead !== P) return; for (const q of v.P) if (q !== P) q.ch.timeScale().setVisibleLogicalRange(r); level(); });
       P.ch.subscribeCrosshairMove(p => {   // one cursor over both charts
         if (!p.sourceEvent) return; hover = p.time === undefined ? null : p.time * 1000;
-        both(z => { if (!z.F.R) return; const i = hover === null ? null : z.at(hover); for (const q of z.P) { if (q === P) continue; if (i === null) q.ch.clearCrosshairPosition(); else q.ch.setCrosshairPosition(q.i ? 0 : z.C.c[z.n0 + i], z.C.t[z.n0 + i] / 1000, q.base); } z.legend(); });
+        both(z => { if (!z.F.R) return; const i = hover === null ? null : z.at(hover); for (const q of z.P) { if (q === P) continue; if (i === null) q.ch.clearCrosshairPosition(); else q.ch.setCrosshairPosition(q.i || z.pct ? 0 : z.C.c[z.n0 + i], z.C.t[z.n0 + i] / 1000, q.base); } z.legend(); });
       });
     }
   });

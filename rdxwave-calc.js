@@ -23,6 +23,7 @@ const CFG = {
     { h: 915, kind: 'sig', lines: [{ tf: 4, c: TG, w: 1 }, { tf: 5, c: TG, w: 2 }, { tf: 7, c: TG, w: 3 }, { tf: 9, c: TG, w: 4 }] },
     { h: 815, kind: 'four', tf: 5, signal: true, cloud: true },
     { h: 584, kind: 'four', tf: 9, signal: true, cloud: true }] },
+  M: { tf: 1, space: 2.6, panes: [{ h: 1, kind: 'pct' }] },   // a composite's parts as lines, % since 18:00 New York (not from his TradingView)
 };
 const FOUR = (m, s) => m < s && m > 0 ? '#fdd835' : m < s && m < 0 ? '#f23645' : m > s && m < 0 ? '#2962ff' : m > s && m > 0 ? '#00e676' : '#787b86';
 
@@ -94,7 +95,7 @@ function deep(C, a, T, n) {
 function compute(rows, closed, cme) {
   const B = {}, get = tf => B[tf] || (B[tf] = macd(candles(rows, tf, cme)));
   const R = { rows, B, marks: [] };
-  for (const k of ['L', 'R']) {
+  for (const k of ['L', 'R', 'M']) {
     const C = get(CFG[k].tf);
     R[k] = { C, panes: CFG[k].panes.map(p => p.kind === 'sig' ? p.lines.map(l => ({ H: get(l.tf), at: held(C, get(l.tf)) })) : p.kind === 'four' ? { H: get(p.tf), at: points(C, get(p.tf)) } : null) };
   }
@@ -126,6 +127,12 @@ function sessions(a, cme) {   // -> [{ q: SES row, k: the trading day, t0, t1 (I
   return out.concat(closes);
 }
 const ok = v => typeof v === 'number' && isFinite(v);
-const api = { CFG, SES, sessions, FOUR, clean, candles, macd, held, points, deep, compute };
+// the parts as lines: % since each day's 18:00 New York open (from the last price before it). L: a part -> the log of its level, a value a row
+function pct(a, L, cme) {
+  const n = a.length, H = { v: L.map(() => new Array(n).fill(NaN)), at: new Int32Array(n).fill(-1), first: new Uint8Array(n), base: null }; let d = n ? cme.dayNo(a[0].t) : 0;
+  for (let i = 1; i < n; i++) { const q = cme.dayNo(a[i].t); if (q !== d) { d = q; H.base = L.map(x => x[i - 1]); H.first[i] = 1; } if (H.base) { H.at[i] = i; L.forEach((x, p) => { H.v[p][i] = (Math.exp(x[i] - H.base[p]) - 1) * 100; }); } }
+  return H;
+}
+const api = { CFG, pct, SES, sessions, FOUR, clean, candles, macd, held, points, deep, compute };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RdxWaveCalc = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -63,6 +63,7 @@
   function priceOn(c, q, src) {  // where point q, drawn on chart `src`, sits on chart c: the same % from c's price
     if (!q || !ok(q.p)) return null;
     if (src === c.id) return q.p;
+    if (c.own || charts.some(x => x.id === src && x.own)) return null;   // (own: a chart in %, 01/01/2027: a price there means nothing on the others; times still copy)
     const here = closeAt(c, q.t);
     return ok(here) && q.r > 0 ? here * q.p / q.r : null;
   }
@@ -268,7 +269,7 @@
             g.fillStyle = up ? UP_FILL : DN_FILL; g.fillRect(X(l), Y(t), X(r - l), Y(b - t));
             g.strokeStyle = up ? UP_INK : DN_INK; g.lineWidth = px(1.5); seg(X(l), Y(s.y1), X(r), Y(s.y1)); seg(X(l), Y(s.y2), X(r), Y(s.y2));
             arrow((l + r) / 2, s.y1, (l + r) / 2, s.y2);
-            tagBox(`${up ? '+' : '−'}${c.fmt(Math.abs(dp))}  (${up ? '+' : '−'}${Math.abs(dp / d.a.p * 100).toFixed(2)}%)`, (l + r) / 2, up ? t - 4 : b + 4, up, up ? '#0b6b4f' : '#b3303b');
+            tagBox(`${up ? '+' : '−'}${c.fmt(Math.abs(dp))}  ${c.own ? '' : `(${up ? '+' : '−'}${Math.abs(dp / d.a.p * 100).toFixed(2)}%)`}`, (l + r) / 2, up ? t - 4 : b + 4, up, up ? '#0b6b4f' : '#b3303b');
             if (sel) for (const [hx, hy] of [[s.x1, s.y1], [s.x2, s.y2]]) handle(hx, hy);
           } else if (d.type === 'rr') {   // risk / reward: the stop box red, the target box green, the R multiple
             const l = Math.min(s.x1, s.x2), r = Math.max(s.x1, s.x2), tp = rrTarget(d), risk = Math.abs(d.a.p - d.b.p), rew = Math.abs(tp - d.a.p);
@@ -303,7 +304,7 @@
             g.strokeStyle = col; g.lineWidth = px(1.5);
             arrow((s.x1 + s.x2) / 2, s.y1, (s.x1 + s.x2) / 2, s.y2); arrow(s.x1, (s.y1 + s.y2) / 2, s.x2, (s.y1 + s.y2) / 2);
             const n = Math.round(Math.abs(indexAt(m.bars, m.tf, d.b.t) - indexAt(m.bars, m.tf, d.a.t)));
-            const lines = [`${up ? '+' : '−'}${c.fmt(Math.abs(dp))}  (${up ? '+' : '−'}${Math.abs(dp / pa * 100).toFixed(2)}%)`,
+            const lines = [`${up ? '+' : '−'}${c.fmt(Math.abs(dp))}  ${c.own ? '' : `(${up ? '+' : '−'}${Math.abs(dp / pa * 100).toFixed(2)}%)`}`,
                            `${n} bar${n === 1 ? '' : 's'}, ${lasting(Math.abs(d.b.t - d.a.t))}`];
             g.font = `600 ${Math.round(11 * vr)}px "IBM Plex Mono", ui-monospace, Consolas, monospace`;
             const bw = Math.max(...lines.map(text => g.measureText(text).width)) + 18 * hr, bh = 38 * vr;

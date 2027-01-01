@@ -4,6 +4,8 @@
    The page sets window.RDX_HL = { L: {...}, R: {...} } first, each side one of:
      { key, name, group: 'S' }          the Groups page's Leaders, as its nightly review lists them (data/convergence/groups.json)
      { key, name, coins, ref, since }   a fixed list; ref: each one's price where the composite is 1000
+   or { both: {...} }: one composite for the page, its right-hand side the parts as separate lines ("both on one split page", rdxperp.html):
+     { key, name, parts: [{ name, color, group | coins }, ...] }   every part counts the same, and inside a part every market
    The composite: every stock counts the same, 1000 x the geometric mean of price / reference price. It starts at the first minute for which every
    member has a price, so its make-up never changes along the chart. Perps trade around the clock: nights, weekends and holidays are on it. */
 (() => {
@@ -17,7 +19,8 @@ async function saved(k) { const d = await db(); if (!d) return null; return new 
 
 function source(PG, side) {
 const M = new Map();   // coin -> Map(minute ms -> [o, h, l, c])
-let coins = PG.coins || [], ref = PG.ref || null, asof = '', since = PG.since || '', K = 0, ws = null, heard = 0, tickFn = null, fullFn = null, top = 0;
+const parts = PG.parts || [PG], grouped = parts.some(p => p.group), W = new Map();   // W: coin -> its share of the composite
+let coins = [], PL = null, ref = PG.ref || null, asof = '', since = PG.since || '', K = 0, ws = null, heard = 0, tickFn = null, fullFn = null, top = 0;
 
 async function save() {
   const d = await db(); if (!d) return; const t0 = Date.now() - KEEP;
@@ -43,19 +46,22 @@ async function fill() {
   await Promise.all([one(), one(), one(), one()]);
 }
 async function load() {
-  const j = PG.group ? await (await fetch('data/convergence/groups.json', { cache: 'no-cache' })).json() : null;
+  const j = grouped ? await (await fetch('data/convergence/groups.json', { cache: 'no-cache' })).json() : null;
   if (j) {
     if (asof && j.asof !== asof) { location.reload(); return; }   // tonight's review has a new list
-    asof = j.asof; coins = (j.names || []).filter(x => x.coin && x.group === PG.group).sort((a, b) => b.sync - a.sync).map(x => x.coin); if (!coins.length) throw new Error('the Groups review lists no leaders');
+    asof = j.asof; for (const p of parts) if (p.group) { p.list = (j.names || []).filter(x => x.coin && x.group === p.group).sort((a, b) => b.sync - a.sync).map(x => x.coin); if (!p.list.length) throw new Error('the Groups review lists no leaders'); }
   }
+  W.clear(); for (const p of parts) { if (!p.group) p.list = p.coins; for (const c of p.list) W.set(c, (W.get(c) || 0) + 1 / parts.length / p.list.length); } coins = [...W.keys()];
   const first = coins.filter(c => !M.has(c));
   await Promise.all(first.map(async c => { const m = new Map(), s = await saved(c); for (const b of (s && s.mins) || []) m.set(b[0], b.slice(1)); M.set(c, m); }));
-  if (first.length && !PG.group) await archive();
+  if (first.length && parts.some(p => !p.group)) await archive();
   if (first.length || !ws || ws.readyState !== 1 || coins.some(c => hole(M.get(c), Date.now() - 4990 * MIN) < Date.now() - 3 * MIN)) await fill();
   if (!K) scale();
 }
 async function archive() {   // the board's own daily files reach further back than Hyperliquid (it has the top five, not every leader)
-  const now = Date.now(), days = []; for (let d = Math.floor((now - 8 * DAY) / DAY) * DAY; d < now - 2 * DAY; d += DAY) if (coins.some(c => hole(M.get(c), d) < d + DAY - MIN)) days.push(new Date(d).toISOString().slice(0, 10));
+  // (with leaders on the page nothing before Hyperliquid's own reach is used: only those days, so fewer questions go to Hyperliquid)
+  const now = Date.now(), days = [], has = parts.flatMap(p => p.group ? [] : p.list), d0 = grouped ? now - 4990 * MIN : now - 8 * DAY, d1 = grouped ? Math.floor(now / DAY) * DAY : now - 2 * DAY;
+  for (let d = Math.floor(d0 / DAY) * DAY; d < d1; d += DAY) if (has.some(c => hole(M.get(c), d) < d + DAY - MIN)) days.push(new Date(d).toISOString().slice(0, 10));
   await Promise.all(days.map(async k => { try { const r = await fetch(`data/1m/${k}.json`, { cache: 'no-cache' }); if (!r.ok) return; const j = await r.json(); for (const c of coins) for (const b of (j.coins && j.coins[c]) || []) if (!M.get(c).has(b[0])) M.get(c).set(b[0], b.slice(1, 6)); } catch (e) { /* the chart starts later */ } }));
 }
 // where every member has prices. A hole Hyperliquid can still fill is only a quiet market (its last price stands); an older one of over an hour
@@ -70,25 +76,29 @@ function scale() {
     const C = window.NsbCme, s = start(); let t = C.open(C.next(asof)); if (t > Date.now()) t = C.open(asof); if (t <= s) t = s + MIN;
     ref = {}; for (const c of coins) { let q = t - MIN; while (q > s && !M.get(c).has(q)) q -= MIN; ref[c] = M.get(c).get(q)[3]; } since = t;
   }
-  K = 1000 / Math.exp(coins.reduce((a, c) => a + Math.log(ref[c]), 0) / coins.length);
+  K = 1000 / Math.exp(coins.reduce((a, c) => a + W.get(c) * Math.log(ref[c]), 0));
 }
 function rows() {
   const s = start(); top = 0; for (const c of coins) for (const t of M.get(c).keys()) if (t > top) top = t;
-  if (!isFinite(s) || !top) return null; const A = coins.map(c => M.get(c)), prev = A.map(m => m.get(s)[3]), out = [], n = coins.length;
+  if (!isFinite(s) || !top) return null; const A = coins.map(c => M.get(c)), w = coins.map(c => W.get(c)), prev = A.map(m => m.get(s)[3]), out = [], n = coins.length;
+  const at = PG.parts ? parts.map(p => p.list.map(c => coins.indexOf(c))) : null; PL = at && at.map(() => []);
   for (let t = s; t <= top; t += MIN) {
     let o = 0, h = 0, l = 0, c = 0;
-    for (let i = 0; i < n; i++) { const b = A[i].get(t); if (b) { o += Math.log(b[0]); h += Math.log(b[1]); l += Math.log(b[2]); c += Math.log(b[3]); prev[i] = b[3]; } else { const p = Math.log(prev[i]); o += p; h += p; l += p; c += p; } }   // no trade in this minute: its last price
-    out.push({ t, o: K * Math.exp(o / n), h: K * Math.exp(h / n), l: K * Math.exp(l / n), c: K * Math.exp(c / n) });
+    for (let i = 0; i < n; i++) { const b = A[i].get(t); if (b) { o += w[i] * Math.log(b[0]); h += w[i] * Math.log(b[1]); l += w[i] * Math.log(b[2]); c += w[i] * Math.log(b[3]); prev[i] = b[3]; } else { const p = w[i] * Math.log(prev[i]); o += p; h += p; l += p; c += p; } }   // no trade in this minute: its last price
+    out.push({ t, o: K * Math.exp(o), h: K * Math.exp(h), l: K * Math.exp(l), c: K * Math.exp(c) });
+    if (at) at.forEach((q, p) => PL[p].push(q.reduce((z, i) => z + Math.log(prev[i]), 0) / q.length));
   }
   return out;
 }
 let before = null;   // each member's close before the newest minute, for the quick path
 function cur() {
-  if (!top) return null; let h = 0, l = 0, c = 0; const n = coins.length;
+  if (!top) return null; let h = 0, l = 0, c = 0;
   if (!before || before.t !== top) before = { t: top, p: coins.map(x => { const m = M.get(x); let q = top - MIN; while (!m.has(q) && q > top - DAY) q -= MIN; return m.get(q)[3]; }) };
-  coins.forEach((x, i) => { const b = M.get(x).get(top); if (b) { h += Math.log(b[1]); l += Math.log(b[2]); c += Math.log(b[3]); } else { const p = Math.log(before.p[i]); h += p; l += p; c += p; } });
-  return { t: top, h: K * Math.exp(h / n), l: K * Math.exp(l / n), c: K * Math.exp(c / n) };
+  coins.forEach((x, i) => { const b = M.get(x).get(top), w = W.get(x); if (b) { h += w * Math.log(b[1]); l += w * Math.log(b[2]); c += w * Math.log(b[3]); } else { const p = w * Math.log(before.p[i]); h += p; l += p; c += p; } });
+  return { t: top, h: K * Math.exp(h), l: K * Math.exp(l), c: K * Math.exp(c) };
 }
+// the parts one by one: the log of each part's level, a value a minute (as rows()), and the newest one
+const linesNow = () => parts.map(p => p.list.reduce((z, c) => { const b = M.get(c).get(top); return z + Math.log(b ? b[3] : before.p[coins.indexOf(c)]); }, 0) / p.list.length);
 function stream() {
   if (ws) { ws.onclose = null; try { ws.close(); } catch (e) {} }
   const w = ws = new WebSocket('wss://api.hyperliquid.xyz/ws'); heard = Date.now();
@@ -107,18 +117,20 @@ return {
   id: PG.key, dig: 2, move: 0.01,
   cal: { ...window.NsbCme, dayEnd: t => window.NsbCme.dayEnd(t) + 60 * MIN },   // the day still turns at 18:00 New York, but these markets have no 17:00 break
   load,
-  draw: () => PG.group ? `${PG.key}:${asof}` : PG.key,   // drawings on a nightly list stay with that list
+  parts: PG.parts ? parts.map(p => ({ name: p.name, color: p.color })) : null, lines: () => PL, linesNow,
+  draw: () => grouped ? `${PG.key}:${asof}` : PG.key,   // drawings on a nightly list stay with that list
   series() { const a = rows(); if (!a) return null; const s = a[0].t, n = a.length; return { rows: a, bad: 0, closed: n - (a[n - 1].t + MIN > Date.now() ? 1 : 0), from: s + WARM }; },   // the averages need the first half day
   cur,
   note: () => ws && Date.now() - heard > 60000 ? 'Hyperliquid stream lost, reconnecting' : '',
   async live(tick, full) {
     tickFn = tick; fullFn = full; stream(); setInterval(save, 5 * MIN); window.addEventListener('pagehide', save); setTimeout(save, 5000);
     setInterval(() => { if (ws && ws.readyState === 1) ws.send('{"method":"ping"}'); if (Date.now() - heard > 60000) again(); }, 20000);
-    const e = document.getElementById(side + '-members'), list = coins.map(tk).join(' · '); e.textContent = list;
-    e.title = `${PG.name}: ${coins.length} Hyperliquid stock perps, each counts the same: ${list}. 1000 = ${typeof since === 'number' ? new Date(since).toLocaleString('en-GB', { timeZone: 'America/New_York', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' New York' : since}.${asof ? ` Leaders from the Groups review of ${asof}, renewed every night.` : ''}`;
+    const e = document.getElementById(side + '-members'), list = PG.parts ? parts.map(p => p.list.length > 1 ? `${p.name} (${p.list.map(tk).join(' ')})` : p.name).join(' + ') : coins.map(tk).join(' · '); e.textContent = list;
+    e.title = `${PG.name}: ${PG.parts ? `${parts.length} parts, each counts the same` : `${coins.length} Hyperliquid stock perps, each counts the same`}: ${list}. 1000 = ${typeof since === 'number' ? new Date(since).toLocaleString('en-GB', { timeZone: 'America/New_York', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' New York' : since}.${asof ? ` Leaders from the Groups review of ${asof}, renewed every night.` : ''}`;
   },
   get state() { return { coins, ref, K, asof, since, M }; },   // for checks
 };
 }
-window.RdxWaveSources = { L: source(window.RDX_HL.L, 'L'), R: source(window.RDX_HL.R, 'R') };
+const H = window.RDX_HL, one = H.both && source(H.both, 'L');
+window.RdxWaveSources = one ? { L: one, R: one, lines: true } : { L: source(H.L, 'L'), R: source(H.R, 'R') };
 })();
