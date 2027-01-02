@@ -3,7 +3,7 @@
    Everything is counted by the collector (account.json, branch an-live); this page only draws it. Paper: no orders are sent. */
 (() => {
 'use strict';
-const $ = id => document.getElementById(id), ok = v => typeof v === 'number' && isFinite(v), W = { p2: 'Pattern 2', mb: 'MACD Pullback', sz: 'MACD 45/9/3' }, WK = Object.keys(W);
+const $ = id => document.getElementById(id), ok = v => typeof v === 'number' && isFinite(v), W = { p2: 'Pattern 2', mb: 'MACD Pullback', sz: 'MACD 45/9/3', cx: 'ChipsX', cr: 'CrudeX' }, WK = ['p2', 'mb', 'sz'], XK = ['cx', 'cr'];   // XK: joined with version 2 (owner 02/01/2027: "add crudex and chipsx into claude for monday")
 const NM = { MNQ: 'Nasdaq', MES: 'S&amp;P 500', MGC: 'Gold', M2K: 'Russell', MYM: 'Dow', NG: 'Natural gas', HO: 'Heating oil', ZL: 'Soybean oil', SIL: 'Silver' };
 const LOCAL = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) && !/[?&]site\b/.test(location.search);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -13,6 +13,7 @@ const tf = (t, o) => new Intl.DateTimeFormat('en-GB', { timeZone: TZ[zone()], ho
 const day = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 const put = (id, h) => { const e = $(id); if (e._h !== h) { e._h = h; e.innerHTML = h; } };
 let D = null, da = '', more = 40;
+const added = () => { const a = now().rules.all; return (a && a.add) || []; }, names = () => [...WK, ...added()].map(w => W[w]).join(', ').replace(/, ([^,]*)$/, ' and $1');
 const AK = () => Object.keys(D.accounts), started = () => D.at >= D.start, now = () => D.versions[D.versions.length - 1];
 const cur = () => ({ days: D.days, fleet: D.fleet, twin: D.twin, all: D.all, boards: D.boards });
 const SH = { T150: '150K', F50: '50K' }, nm = z => `${D.accounts[z.y].name} #${z.n}`, on = (F, y, d) => sum(F.accounts.filter(z => !y || z.y === y), z => sum(z.days_.filter(x => x[0] === d), x => x[1])), EV = { new: ['Bought', ''], passed: ['Passed', 'up'], funded: ['Funded', 'up'], lost: ['Lost', 'down'], payout: ['Payout', 'up'], live: ['Live', 'up'], ended: ['Closed', 'mut'] };
@@ -20,7 +21,7 @@ const SH = { T150: '150K', F50: '50K' }, nm = z => `${D.accounts[z.y].name} #${z
 function top() {
   const s = started(), F = D.fleet, n = F.accounts.length;
   $('hl').textContent = !s ? 'Two paper accounts, first trade from ' + dhm(D.start) : `${usd(F.stat.net)} on paper from ${n} accounts, the boards’ rules made ${usd(D.twin.stat.net)}`;
-  put('hl2', `I trade the signals of Pattern 2, MACD Pullback and MACD 45/9/3 in ${AK().map(a => D.accounts[a].name).join(' and ')} accounts, and buy one more every week. The boards keep their rules. I may change mine every day, always before the session. No real money, no orders.`);
+  put('hl2', `I trade the signals of ${names()} in ${AK().map(a => D.accounts[a].name).join(' and ')} accounts, and buy one more every week. The boards keep their rules. I may change mine every day, always before the session. No real money, no orders.`);
   put('vn', s ? 'Paper only. Every rule was written down before the trades it touched.' : 'Nothing has been traded yet. The paper record and the test start together.');
 }
 function test() {
@@ -58,10 +59,10 @@ function calendar(C) {
 }
 function days() {
   const C = cur(), L = [...C.days].reverse(), K = AK(), c = v => `<td class="${cl(v)}">${usd(v)}</td>`;
-  put('dp', `My accounts trade smaller than the boards, but there are more of them each week. The fair comparison is “boards’ rules, same accounts”: the three patterns as they are, same buying, my size, same loss limits. The boards’ own results are on the right.`);
+  put('dp', `My accounts trade smaller than the boards, but there are more of them each week. The fair comparison is “boards’ rules, same accounts”: the three patterns as they are, same buying, my size, same loss limits. The boards’ own results are on the right.${added().length ? ' My accounts also trade ChipsX and CrudeX, the three patterns do not: what that adds or costs is under Versions. Their own results, at the size of their pages, are in the last two columns.' : ''}`);
   if (!L.length) put('dl', `<tr><td class="mut">The first day appears here on ${dhm(D.start)}.</td></tr>`);
-  else { const T = f => sum(L, f), row = (n, f) => { const me = f(x => on(C.fleet, '', x.d)), tw = f(x => on(C.twin, '', x.d)); return `<tr><td>${n}</td>${K.map(a => c(f(x => on(C.fleet, a, x.d)))).join('')}<td class="${cl(me)}"><b>${usd(me)}</b></td>${c(tw)}<td class="${cl(me - tw)}"><b>${usd(me - tw)}</b></td>${WK.map(w => c(f(x => x[w]))).join('')}${c(f(x => x.all))}</tr>`; };
-    put('dl', `<tr><th></th>${K.map(a => `<th>${D.accounts[a].name}</th>`).join('')}<th>Claude, all</th><th>Boards’ rules,<br>same accounts</th><th>Difference</th>${WK.map(w => `<th>${W[w]}</th>`).join('')}<th>All three,<br>board size</th></tr>` + row('<b>Total</b>', T) + L.map(x => row(`${day(x.d)}${x.done ? '' : ', running'} <span class="chip">v${x.v[0] || 1}</span>`, f => f(x))).join('')); }
+  else { const T = f => sum(L, f), row = (n, f) => { const me = f(x => on(C.fleet, '', x.d)), tw = f(x => on(C.twin, '', x.d)); return `<tr><td>${n}</td>${K.map(a => c(f(x => on(C.fleet, a, x.d)))).join('')}<td class="${cl(me)}"><b>${usd(me)}</b></td>${c(tw)}<td class="${cl(me - tw)}"><b>${usd(me - tw)}</b></td>${WK.map(w => c(f(x => x[w]))).join('')}${c(f(x => x.all))}${added().map(w => c(f(x => x[w] || 0))).join('')}</tr>`; };
+    put('dl', `<tr><th></th>${K.map(a => `<th>${D.accounts[a].name}</th>`).join('')}<th>Claude, all</th><th>Boards’ rules,<br>same accounts</th><th>Difference</th>${WK.map(w => `<th>${W[w]}</th>`).join('')}<th>All three,<br>board size</th>${added().map(w => `<th>${W[w]}</th>`).join('')}</tr>` + row('<b>Total</b>', T) + L.map(x => row(`${day(x.d)}${x.done ? '' : ', running'} <span class="chip">v${x.v[0] || 1}</span>`, f => f(x))).join('')); }
   K.forEach((a, i) => curve('e' + (i + 1), a, C));
 }
 function curve(id, a, C) {
@@ -74,7 +75,7 @@ function curve(id, a, C) {
   s._tip = ev => { const b = s.getBoundingClientRect(), i = Math.max(1, Math.min(e, Math.round((ev.clientX - b.left - 8) / (w - 82) * e))), x = L[i - 1]; return `<b>${day(x.d)}</b><br>Claude: ${usd(on(C.fleet, a, x.d))}, total ${usd(me[i])}<br>Boards’ rules: ${usd(on(C.twin, a, x.d))}, total ${usd(tw[i])}`; };
 }
 function rules() {
-  const v = [...D.versions].reverse().find(q => q.from <= Math.max(D.at, D.start)) || D.versions[0], nx = D.versions.find(q => q.from > D.at), n = D.notes[D.notes.length - 1];
+  const v = [...D.versions].reverse().find(q => q.from <= Math.max(D.at, D.start + 60)) || D.versions[0], nx = D.versions.find(q => q.from > D.at), n = D.notes[D.notes.length - 1];
   $('rh').textContent = started() ? `Rules in force: version ${v.v}` : `Rules from ${dhm(D.start)}: version ${v.v}`;
   put('pl', n ? `<p><b>${day(n.session)}, version ${n.v}.</b> ${esc(n.text)}</p>${n.watch.length ? `<p style="margin-top:8px">I will be watching:</p><ul style="margin:4px 0 0;padding-left:20px;color:var(--muted)">${n.watch.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${nx && nx !== v ? `<p style="margin-top:8px"><b>Version ${nx.v} takes over ${dhm(nx.from)}.</b> ${esc(nx.why)}</p>` : ''}` : '<p>No plan written yet.</p>');
   put('ru', v.say.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join(''));
@@ -82,7 +83,7 @@ function rules() {
 }
 function versions() {
   const S = (D.study && D.study.versions) || [], K = AK();
-  put('ve', [...D.versions].reverse().map((v, i) => { const q = S.find(x => x.v === v.v), live = v.from > D.at ? 'Counts from ' + dhm(v.from) : i === 0 || D.versions[v.v].from > D.at ? 'In force since ' + dhm(v.from) : `${dhm(v.from)} to ${dhm(D.versions[v.v].from)}`;
+  put('ve', [...D.versions].reverse().map((v, i) => { const q = S.find(x => x.v === v.v), live = D.versions[v.v] && D.versions[v.v].from - v.from <= 60 ? 'Replaced before its first trade. The test above still runs on it, unchanged' : v.from > D.at ? 'Counts from ' + dhm(v.from) : i === 0 || D.versions[v.v].from > D.at ? 'In force since ' + dhm(v.from) : `${dhm(v.from)} to ${dhm(D.versions[v.v].from)}`;
     let im = '<p style="margin-top:10px">No effect to show yet: it has not traded.</p>';
     if (q && q.days) { const t = sum(K, a => q.w[a].net), u = sum(K, a => q.wo[a].net), n = v.v === 1 ? 'the boards’ rules' : 'version ' + (v.v - 1); im = `<div class="cmp" style="margin-top:12px"><div><span>With it, ${q.days} day${q.days > 1 ? 's' : ''}</span><strong class="${cl(t)}">${usd(t)}</strong><span>largest drops ${K.map(a => usd(-q.dd[a])).join(' and ')}, ${q.lost[0]} accounts lost</span></div><div><span>With ${n} on the same days</span><strong class="${cl(u)}">${usd(u)}</strong><span>largest drops ${K.map(a => usd(-q.ddo[a])).join(' and ')}, ${q.lost[1]} accounts lost</span></div><div><span>Effect of the change</span><strong class="${cl(t - u)}">${usd(t - u)}</strong><span>${q.days < 5 ? 'too few days to judge' : t > u ? 'better so far' : 'worse so far'}</span></div></div>`; }
     return `<article class="box ver ${i ? 'old' : ''}"><div class="head"><h3>Version ${v.v}: ${esc(v.title)}</h3><span class="chip" title="Made from this version’s text and the version before it">${v.hash}</span></div><p class="m">Written ${dhm(v.made)}. ${live}.</p><p style="margin-top:8px">${esc(v.why)}</p><div class="sc"><table><tr><th>Rule</th><th>Before</th><th>Now</th><th>Why</th></tr>${v.changes.map(c => `<tr><td>${esc(c.rule)}</td><td>${esc(c.from)}</td><td>${esc(c.to)}</td><td>${esc(c.why)}</td></tr>`).join('')}</table></div>${im}${v.evidence ? `<p class="m" style="margin-top:10px">${esc(v.evidence)}</p>` : ''}</article>`; }).join(''));
@@ -94,7 +95,7 @@ function decisions() {
 }
 function how() {
   put('sy', '<tr><th>Market</th><th>Topstep 150K, evaluation</th><th>Topstep 150K, funded</th><th>FTMO Futures Pro 50K</th></tr>' + D.symbols.map(q => `<tr>${q.map(x => `<td>${esc(x)}</td>`).join('')}</tr>`).join(''));
-  put('how', `Each account gets every signal the boards produce, also those a board had to pass on because it was already in a trade. Results are after fees and slippage: entries, stops, time limits and end of day exits cost one tick or the measured average spread of that market and hour, whichever is more. The boards’ own results on the right have fees but no slippage. Open trades count at each minute’s worst price, and touching a limit closes the account there and then. After a pass I assume the funded account is ready for the next session. A payout is taken when the firm’s conditions are met, half of the profit each time. Firm rules were read on their pages on 31 December 2026. FTMO does not say how many days it wants before a payout; other sites say five days of $200, so I use that. Topstep decides itself when it calls a trader up; I assume after five payouts. It then closes the other funded accounts, and trading in a live account is not simulated yet. During the day figures come from live prices and are settled on one-minute candles after the session. Natural gas, heating oil and soybean oil only trade when a full contract fits my size.`); }
+  put('how', `Each account gets every signal the boards produce, also those a board had to pass on because it was already in a trade. ChipsX and CrudeX send the trades of their own pages’ full rule. Results are after fees and slippage: entries, stops, time limits and end of day exits cost one tick or the measured average spread of that market and hour, whichever is more. The boards’ own results on the right have fees but no slippage. Open trades count at each minute’s worst price, and touching a limit closes the account there and then. After a pass I assume the funded account is ready for the next session. A payout is taken when the firm’s conditions are met, half of the profit each time. Firm rules were read on their pages on 31 December 2026. FTMO does not say how many days it wants before a payout; other sites say five days of $200, so I use that. Topstep decides itself when it calls a trader up; I assume after five payouts. It then closes the other funded accounts, and trading in a live account is not simulated yet. During the day figures come from live prices and are settled on one-minute candles after the session. Natural gas, heating oil and soybean oil only trade when a full contract fits my size.`); }
 function conn() { const c = $('conn'), age = D ? Date.now() / 1000 - D.at : 1e9, fine = age < (LOCAL ? 40 : 2400); c.className = 'conn ' + (fine ? 'ok' : 'bad'); c.lastElementChild.textContent = !D ? 'Not connected' : fine ? (LOCAL ? 'Live' : `Updated ${hm(D.at)}`) : `Not updating since ${hm(D.at)}`; }
 function all() { if (!D) return; top(); test(); accounts(); days(); rules(); versions(); decisions(); how(); conn(); }
 const REPO = 'shyameet/nasdaq-signal-board', FAR = [[`https://api.github.com/repos/${REPO}/contents/account.json?ref=an-live`, { Accept: 'application/vnd.github.raw' }], [`https://raw.githubusercontent.com/${REPO}/an-live/account.json`, {}]];
