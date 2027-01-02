@@ -9,13 +9,17 @@
    above their 0 and mirror for short"): after the six chips together cross above every open line there is so far that day (Globex, Japan,
    London, US pre-market, New York), only the first mark up; the mirror for down. Setup: and the 1, 5 and 9 minute MACD with their signals, and
    the 4 and 7 minute signal lines, are all above 0 too (below for down), each by its last closed candle.
+   + 3 Line (owner 02/01/2027: "no entry if the continuous and the day are in opposite halfs"): the same, without the marks where XYZ100, the Top 5
+   or the chips have the day's % (from 18:00 New York) and the continuous % (from 4,990 minutes earlier, as the 3 Line chart starts) on
+   opposite sides of 0; and only the first of those a turn (owner, the same day: "we will only trade once per turn...turn is the 4 signal lines
+   indicator"): a turn starts when the 4, 5, 7 and 9 minute signal lines have all arrived on the other side of 0.
      E   within 30 minutes after the Globex, Japan, London, US pre-market or New York open, or after a scheduled US release (NEWS below)
      NE  any other time
    The minutes: the board's daily files (data/1m), then Hyperliquid itself; this browser keeps the finished days. Nothing here is a trade signal. */
 (() => {
 'use strict';
 const MIN = 60000, H = 60 * MIN, DAY = 24 * H, API = 'https://api.hyperliquid.xyz/info', CME = window.NsbCme;
-const COINS = ['NVDA', 'AMD', 'AVGO', 'MU', 'INTC', 'TSM'].map(c => 'xyz:' + c), W = 3, TIMES = 3, HARD = 6, QUIET = 30, BACK = 30, AFTER = 30, PAST = 10, LEAST = 5;
+const COINS = ['NVDA', 'AMD', 'AVGO', 'MU', 'INTC', 'TSM'].map(c => 'xyz:' + c), MORE = ['XYZ100', 'AAPL', 'MSFT', 'AMZN', 'GOOGL'].map(c => 'xyz:' + c), EVERY = [...COINS, ...MORE], LONG = 4990, W = 3, TIMES = 3, HARD = 6, QUIET = 30, BACK = 30, AFTER = 30, PAST = 10, LEAST = 5;
 const SHUT = new Set(['2026-12-25', '2027-01-01', '2027-03-26', '2027-12-24']);   // no CME session
 const NYSE = new Set(['2026-11-26', '2027-01-18', '2027-02-15', '2027-05-31', '2027-06-18', '2027-07-05', '2027-09-06', '2027-11-25']);   // no New York stock session; the CME stops at 13:00
 const HALF = new Set(['2026-11-27', '2026-12-24', '2027-11-26']);   // the CME stops at 13:15
@@ -68,18 +72,26 @@ function firsts(P, Q, all, keys, now) {
   if (!X || !isFinite(t0)) return { lines: [], setup: [] };
   for (let t = t0; t < t1; t += MIN) { let o = 0, c = 0; for (let p = 0; p < N; p++) { const v = P[p].get(t); if (v === undefined) { const l = Math.log(was[p]); o += l; c += l; } else { o += Math.log(Q[p].get(t)); c += Math.log(v); was[p] = v; } } o = Math.exp(o / N); c = Math.exp(c / N); rows.push({ t, o, h: Math.max(o, c), l: Math.min(o, c), c }); }
   const cal = { ...CME, dayEnd: t => CME.dayEnd(t) + 60 * MIN }, F = [1, 4, 5, 7, 9].map(tf => X.macd(X.candles(rows, tf, cal))), L = {}, at = new Map(all.map(m => [m.t + '|' + m.side, m])), out = { lines: [], setup: [] };
+  const four = F.slice(1), turn = new Int32Array(rows.length); let side = 0, nth = 0;   // the turn every minute belongs to
+  for (let i = 0; i < rows.length; i++) { const end = rows[i].t + MIN, s = four.map(H => { const k = H.of[i]; return H.s[H.end[k] > end ? k - 1 : k]; }), v = s.every(x => x > 0) ? 1 : s.every(x => x < 0) ? -1 : 0; if (v && v !== side) { side = v; nth++; } turn[i] = nth; }
   for (const z of X.sessions(rows, CME)) if (z.q !== X.SES[5]) (L[z.k] || (L[z.k] = [])).push(z);
   const zero = (i, g) => F.every(H => { let k = H.of[i]; if (H.end[k] > rows[i].t + MIN) k--; return k >= 0 && H.s[k] * g > 0 && (H.tf === 4 || H.tf === 7 || H.m[k] * g > 0); });
   for (const g of [1, -1]) for (const k of keys) {
     const o = CME.open(k), Z = L[k] || [], arm = { lines: false, setup: false }; let prev = false;
     for (let i = Math.max(0, (o - t0) / MIN); i < rows.length && rows[i].t < ends(k); i++) {
       const z = Z.filter(z => z.t0 <= rows[i].t), on = z.length > 0 && z.every(z => (rows[i].c - z.v) * g > 0); if (on && !prev) arm.lines = arm.setup = true; if (!on) arm.lines = arm.setup = false; prev = on;
-      const m = on && (arm.lines || arm.setup) && at.get(rows[i].t + '|' + g); if (!m) continue;
+      const m = on && (arm.lines || arm.setup) && at.get(rows[i].t + '|' + g); if (!m) continue; m.turn = turn[i];
       if (arm.lines) { out.lines.push(m); arm.lines = false; } if (arm.setup && zero(i, g)) { out.setup.push(m); arm.setup = false; }
     }
   }
   for (const a of Object.values(out)) a.sort((x, y) => x.t - y.t); return out;
 }
+// the 3 Line filter at a mark's close: are the day and the continuous line on the same side of 0, for each of XYZ100, the Top 5 and the chips? (no prices that far back: no)
+function agree(P, E, m) {
+  const at = (M, t) => { for (let b = 0; b < 1440; b++) { const v = M.get(t - b * MIN); if (v !== undefined) return Math.log(v); } return NaN; }, d = CME.day0(m.t) - MIN, c = m.t - LONG * MIN;
+  return [[E[0]], [P[0], ...E.slice(1)], P].every(L => { let x = 0, y = 0; for (const M of L) { const v = at(M, m.t); x += v - at(M, d); y += v - at(M, c); } return x * y > 0; });
+}
+const once = a => { const u = new Set(); return a.filter(m => !u.has(m.turn) && u.add(m.turn)); };   // the first of each turn
 // how a mark went on one chart's own 1-minute rows: 1 the move doubled, -1 it was all undone first, 0 still open
 function went(rows, m) {
   const at = t => { let lo = 0, hi = rows.length - 1; while (lo < hi) { const q = (lo + hi + 1) >> 1; if (rows[q].t <= t) lo = q; else hi = q - 1; } return lo; };
@@ -89,32 +101,33 @@ function went(rows, m) {
 }
 
 // ---- the prices ---------------------------------------------------------------------------------------------------------------------
-const P = COINS.map(() => new Map()), Q = COINS.map(() => new Map()), sleep = ms => new Promise(r => setTimeout(r, ms)), iso = t => new Date(t).toISOString().slice(0, 10);
-let db0 = null; try { indexedDB.deleteDatabase('nsb-starts'); } catch (e) { /* the first version's store */ }
-const db = () => db0 || (db0 = new Promise(res => { try { const r = indexedDB.open('nsb-starts-2', 1); r.onupgradeneeded = () => r.result.createObjectStore('day'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } }));
+const P = COINS.map(() => new Map()), Q = COINS.map(() => new Map()), E = MORE.map(() => new Map()), sleep = ms => new Promise(r => setTimeout(r, ms)), iso = t => new Date(t).toISOString().slice(0, 10);
+let db0 = null; for (const n of ['nsb-starts', 'nsb-starts-2']) try { indexedDB.deleteDatabase(n); } catch (e) { /* the earlier versions' stores */ }
+const db = () => db0 || (db0 = new Promise(res => { try { const r = indexedDB.open('nsb-starts-3', 1); r.onupgradeneeded = () => r.result.createObjectStore('day'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } }));
 const kept = async d => { const b = await db(); return b ? new Promise(res => { try { const q = b.transaction('day').objectStore('day').get(d); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); } catch (e) { res(null); } }) : null; };
 const keep = async (d, v) => { const b = await db(); if (b) try { b.transaction('day', 'readwrite').objectStore('day').put(v, d); } catch (e) { /* not kept: fine */ } };
 async function tidy(from) { const b = await db(); if (b) try { b.transaction('day', 'readwrite').objectStore('day').delete(IDBKeyRange.upperBound(from, true)); } catch (e) { /* fine */ } }
+const put = (i, t, c, o) => { if (i < COINS.length) { P[i].set(t, +c); Q[i].set(t, +o); } else E[i - COINS.length].set(t, +c); };
 async function days(list) {   // whole UTC days from the board's files; -> the days it does not have
   const todo = list.slice(), miss = [], one = async () => { for (let d; (d = todo.shift());) {
     let v = await kept(d);
-    if (!v) try { const r = await fetch(`data/1m/${d}.json`); if (!r.ok) throw 0; const j = await r.json(); v = COINS.map(c => ((j.coins && j.coins[c]) || []).map(b => [b[0], b[4], b[1]])); if (v.every(a => a.length)) keep(d, v); } catch (e) { miss.push(d); continue; }
-    v.forEach((a, i) => { for (const [t, c, o] of a) { P[i].set(t, +c); Q[i].set(t, +o); } });
+    if (!v) try { const r = await fetch(`data/1m/${d}.json`); if (!r.ok) throw 0; const j = await r.json(); v = EVERY.map(c => ((j.coins && j.coins[c]) || []).map(b => [b[0], b[4], b[1]])); if (v.every(a => a.length)) keep(d, v); } catch (e) { miss.push(d); continue; }
+    v.forEach((a, i) => { for (const [t, c, o] of a) put(i, t, c, o); });
   } };
   await Promise.all([one(), one(), one()]); return miss;
 }
 async function ask(i, from) {
   for (let n = 0; ; n++) try {
-    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'candleSnapshot', req: { coin: COINS[i], interval: '1m', startTime: from, endTime: Date.now() } }) });
-    if (!r.ok) throw new Error(`Hyperliquid ${r.status}`); for (const b of await r.json()) { P[i].set(b.t, +b.c); Q[i].set(b.t, +b.o); } return;
+    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'candleSnapshot', req: { coin: EVERY[i], interval: '1m', startTime: from, endTime: Date.now() } }) });
+    if (!r.ok) throw new Error(`Hyperliquid ${r.status}`); for (const b of await r.json()) put(i, b.t, b.c, b.o); return;
   } catch (e) { if (n >= 5) throw e; await sleep(Math.min(20000, 2000 * 2 ** n) + Math.random() * 1000); }
 }
-const A = { all: [], strict: [], lines: [], setup: [], went, event, calc: marks, firsts, P, Q, days, session, NEWS, on: null };
+const A = { all: [], strict: [], lines: [], setup: [], lines3: [], setup3: [], went, event, calc: marks, firsts, agree, once, P, Q, E, days, session, NEWS, on: null };
 function keysTo(now, n) { const out = []; for (let k = CME.key(now); out.length < n; k = CME.prev(k)) if (session(k)) out.unshift(k); return out; }
 let seen = 0;   // every chip's minutes are complete up to here
 async function fresh() {   // the minutes since the last look (a little over, for a late last price)
-  const now = Date.now(), from = Math.max(seen - 5 * MIN, now - 4990 * MIN); await Promise.all(COINS.map((c, i) => ask(i, from))); seen = now;
-  const keys = keysTo(now, 17); A.all = marks(P, keys, now); A.strict = marks(P, keys, now, true); Object.assign(A, firsts(P, Q, A.all, keys, now)); if (A.on) A.on();
+  const now = Date.now(), from = Math.max(seen - 5 * MIN, now - 4990 * MIN); await Promise.all(EVERY.map((c, i) => ask(i, from))); seen = now;
+  const keys = keysTo(now, 17); A.all = marks(P, keys, now); A.strict = marks(P, keys, now, true); Object.assign(A, firsts(P, Q, A.all, keys, now)); for (const l of ['lines', 'setup']) A[l + '3'] = once(A[l].filter(m => agree(P, E, m))); if (A.on) A.on();
 }
 A.start = async () => {
   const now = Date.now(), d0 = CME.open(keysTo(now, 17)[0]), list = []; for (let t = Math.floor(d0 / DAY) * DAY; t < Math.floor(now / DAY) * DAY; t += DAY) list.push(iso(t));
