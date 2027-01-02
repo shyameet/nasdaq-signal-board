@@ -64,6 +64,7 @@ function marks(P, keys, now, strict) {
       if ((s.x[i] - s.x[j]) * g > 0) out.push({ t: s.o + i * MIN, side: g, t0: s.o + j * MIN, k: s.k, ev: event(s.o + i * MIN, s.k) });
     }
   });
+  const e = S[S.length - 1]; if (e) { for (let i = e.n - 1; i >= 0; i--) if (e.r[i] === e.r[i]) { out.jump = e.r[i] / e.u; break; } }
   return out;
 }
 // the first mark after each crossing of the open lines: { lines, setup } out of `all` (P closes, Q opens, a Map a chip)
@@ -72,26 +73,31 @@ function firsts(P, Q, all, keys, now) {
   if (!X || !isFinite(t0)) return { lines: [], setup: [] };
   for (let t = t0; t < t1; t += MIN) { let o = 0, c = 0; for (let p = 0; p < N; p++) { const v = P[p].get(t); if (v === undefined) { const l = Math.log(was[p]); o += l; c += l; } else { o += Math.log(Q[p].get(t)); c += Math.log(v); was[p] = v; } } o = Math.exp(o / N); c = Math.exp(c / N); rows.push({ t, o, h: Math.max(o, c), l: Math.min(o, c), c }); }
   const cal = { ...CME, dayEnd: t => CME.dayEnd(t) + 60 * MIN }, F = [1, 4, 5, 7, 9].map(tf => X.macd(X.candles(rows, tf, cal))), L = {}, at = new Map(all.map(m => [m.t + '|' + m.side, m])), out = { lines: [], setup: [] };
-  const four = F.slice(1), turn = new Int32Array(rows.length); let side = 0, nth = 0;   // the turn every minute belongs to
-  for (let i = 0; i < rows.length; i++) { const end = rows[i].t + MIN, s = four.map(H => { const k = H.of[i]; return H.s[H.end[k] > end ? k - 1 : k]; }), v = s.every(x => x > 0) ? 1 : s.every(x => x < 0) ? -1 : 0; if (v && v !== side) { side = v; nth++; } turn[i] = nth; }
+  const four = F.slice(1), turn = new Int32Array(rows.length); let side = 0, nth = 0; const S4 = new Array(rows.length);   // the turn every minute belongs to
+  for (let i = 0; i < rows.length; i++) { const end = rows[i].t + MIN, s = four.map(H => { const k = H.of[i]; return H.s[H.end[k] > end ? k - 1 : k]; }), v = s.every(x => x > 0) ? 1 : s.every(x => x < 0) ? -1 : 0; S4[i] = s; if (v && v !== side) { side = v; nth++; } turn[i] = nth; }
   for (const z of X.sessions(rows, CME)) if (z.q !== X.SES[5]) (L[z.k] || (L[z.k] = [])).push(z);
   const zero = (i, g) => F.every(H => { let k = H.of[i]; if (H.end[k] > rows[i].t + MIN) k--; return k >= 0 && H.s[k] * g > 0 && (H.tf === 4 || H.tf === 7 || H.m[k] * g > 0); });
+  const beyond = new Int8Array(rows.length), state = { arm: { 1: {}, [-1]: {} }, zero: {}, gap: {} };
   for (const g of [1, -1]) for (const k of keys) {
     const o = CME.open(k), Z = L[k] || [], arm = { lines: false, setup: false }; let prev = false;
     for (let i = Math.max(0, (o - t0) / MIN); i < rows.length && rows[i].t < ends(k); i++) {
-      const z = Z.filter(z => z.t0 <= rows[i].t), on = z.length > 0 && z.every(z => (rows[i].c - z.v) * g > 0); if (on && !prev) arm.lines = arm.setup = true; if (!on) arm.lines = arm.setup = false; prev = on;
+      const z = Z.filter(z => z.t0 <= rows[i].t), on = z.length > 0 && z.every(z => (rows[i].c - z.v) * g > 0); if (on && !prev) arm.lines = arm.setup = true; if (!on) arm.lines = arm.setup = false; prev = on; if (on) beyond[i] = g;
       const m = on && (arm.lines || arm.setup) && at.get(rows[i].t + '|' + g); if (!m) continue; m.turn = turn[i];
       if (arm.lines) { out.lines.push(m); arm.lines = false; } if (arm.setup && zero(i, g)) { out.setup.push(m); arm.setup = false; }
     }
+    if (k === keys[keys.length - 1]) state.arm[g] = arm;
   }
-  for (const a of Object.values(out)) a.sort((x, y) => x.t - y.t); return out;
+  const z = rows.length - 1, k = keys[keys.length - 1]; out.rows = rows; out.beyond = beyond; out.four = S4; out.L = L; out.t0 = t0;
+  if (z >= 0) { const Z = (L[k] || []).filter(y => y.t0 <= rows[z].t); for (const g of [1, -1]) { state.zero[g] = zero(z, g); state.gap[g] = Z.length ? Math.max(...Z.map(y => (y.v - rows[z].c) * g)) : 0; } out.now = { ...state, t: rows[z].t, k, c: rows[z].c, past: beyond[z], four: S4[z], turn: turn[z], lines: Z.map(y => ({ name: y.q[0], col: y.q[1], v: y.v })) }; }
+  for (const a of [out.lines, out.setup]) a.sort((x, y) => x.t - y.t); return out;
 }
 // the 3 Line filter at a mark's close: are the day and the continuous line on the same side of 0, for each of XYZ100, the Top 5 and the chips? (no prices that far back: no)
-function agree(P, E, m) {
+function sides(P, E, m) {
   const at = (M, t) => { for (let b = 0; b < 1440; b++) { const v = M.get(t - b * MIN); if (v !== undefined) return Math.log(v); } return NaN; }, d = CME.day0(m.t) - MIN, c = m.t - LONG * MIN;
-  return [[E[0]], [P[0], ...E.slice(1)], P].every(L => { let x = 0, y = 0; for (const M of L) { const v = at(M, m.t); x += v - at(M, d); y += v - at(M, c); } return x * y > 0; });
+  return [[E[0]], [P[0], ...E.slice(1)], P].map(L => { let x = 0, y = 0; for (const M of L) { const v = at(M, m.t); x += v - at(M, d); y += v - at(M, c); } return { day: Math.exp(x / L.length) - 1, cont: Math.exp(y / L.length) - 1 }; });
 }
-const once = a => { const u = new Set(); return a.filter(m => !u.has(m.turn) && u.add(m.turn)); };   // the first of each turn
+const agree = (P, E, m) => sides(P, E, m).every(z => z.day * z.cont > 0);
+const once = a => { const u = new Set(); return a.filter(m => m.t + MIN < Math.min(CME.open(m.k) + 1295 * MIN, ends(m.k)) && !u.has(m.turn) && u.add(m.turn)); };   // ChipsX: the first of each turn, none from 15:35 New York
 // how a mark went on one chart's own 1-minute rows: 1 the move doubled, -1 it was all undone first, 0 still open
 function went(rows, m) {
   const at = t => { let lo = 0, hi = rows.length - 1; while (lo < hi) { const q = (lo + hi + 1) >> 1; if (rows[q].t <= t) lo = q; else hi = q - 1; } return lo; };
@@ -122,16 +128,24 @@ async function ask(i, from) {
     if (!r.ok) throw new Error(`Hyperliquid ${r.status}`); for (const b of await r.json()) put(i, b.t, b.c, b.o); return;
   } catch (e) { if (n >= 5) throw e; await sleep(Math.min(20000, 2000 * 2 ** n) + Math.random() * 1000); }
 }
-const A = { all: [], strict: [], lines: [], setup: [], lines3: [], setup3: [], went, event, calc: marks, firsts, agree, once, P, Q, E, days, session, NEWS, on: null };
+const A = { all: [], strict: [], lines: [], setup: [], lines3: [], setup3: [], went, event, calc: marks, firsts, agree, once, ends, need: 17, now: null, P, Q, E, days, session, NEWS, on: null };
+// one session for the ChipsX page's charts: 1000 = the chips at its 18:00 New York open
+function dayOpen(k) { const r = A.rows[Math.max(0, Math.round((CME.open(k) - A.t0) / MIN))]; return r ? r.o : 1; }
+A.day = k => {
+  if (!A.rows) return null; const f = 1000 / dayOpen(k), a = Math.max(0, Math.round((CME.open(k) - A.t0) / MIN)), z = Math.min(A.rows.length, Math.round((ends(k) - A.t0) / MIN)), rows = [];
+  for (let i = a; i < z; i++) { const r = A.rows[i]; rows.push({ t: r.t, o: r.o * f, h: r.h * f, l: r.l * f, c: r.c * f, past: A.beyond[i], four: A.four[i] }); }
+  return { rows, lines: (A.L[k] || []).map(y => ({ name: y.q[0], col: y.q[1], solid: !y.q[2], t: y.t0, v: y.v * f })) };
+};
 function keysTo(now, n) { const out = []; for (let k = CME.key(now); out.length < n; k = CME.prev(k)) if (session(k)) out.unshift(k); return out; }
 let seen = 0;   // every chip's minutes are complete up to here
 async function fresh() {   // the minutes since the last look (a little over, for a late last price)
   const now = Date.now(), from = Math.max(seen - 5 * MIN, now - 4990 * MIN); await Promise.all(EVERY.map((c, i) => ask(i, from))); seen = now;
-  const keys = keysTo(now, 17); A.all = marks(P, keys, now); A.strict = marks(P, keys, now, true); Object.assign(A, firsts(P, Q, A.all, keys, now)); for (const l of ['lines', 'setup']) A[l + '3'] = once(A[l].filter(m => agree(P, E, m))); if (A.on) A.on();
+  const keys = keysTo(now, A.need); A.all = marks(P, keys, now); A.strict = marks(P, keys, now, true); Object.assign(A, firsts(P, Q, A.all, keys, now)); for (const l of ['lines', 'setup']) { for (const m of A[l]) m.agree = agree(P, E, m); A[l + '3'] = once(A[l].filter(m => m.agree)); }
+  if (A.now) { A.now.three = sides(P, E, { t: A.now.t }); A.now.jump = A.all.jump || 0; const f = 1000 / dayOpen(A.now.k); A.now.c *= f; for (const l of A.now.lines) l.v *= f; for (const g of [1, -1]) A.now.gap[g] *= f; } if (A.on) A.on();
 }
 A.start = async () => {
-  const now = Date.now(), d0 = CME.open(keysTo(now, 17)[0]), list = []; for (let t = Math.floor(d0 / DAY) * DAY; t < Math.floor(now / DAY) * DAY; t += DAY) list.push(iso(t));
-  tidy(iso(d0 - 5 * DAY)); const miss = await days(list); seen = Math.floor(now / DAY) * DAY; for (const d of miss) seen = Math.min(seen, Date.parse(d + 'T00:00:00Z'));
+  const now = Date.now(), d0 = CME.open(keysTo(now, A.need)[0]), list = []; for (let t = Math.floor(d0 / DAY) * DAY; t < Math.floor(now / DAY) * DAY; t += DAY) list.push(iso(t));
+  tidy(iso(d0 - 90 * DAY)); const miss = await days(list); seen = Math.floor(now / DAY) * DAY; for (const d of miss) seen = Math.min(seen, Date.parse(d + 'T00:00:00Z'));
   for (let wait = 5000; ; wait = Math.min(60000, wait * 2)) { try { await fresh(); break; } catch (e) { await sleep(wait); } }
   const next = () => setTimeout(async () => { try { await fresh(); } catch (e) { /* the next minute asks again from the same place */ } next(); }, MIN - Date.now() % MIN + 1500);
   next();
