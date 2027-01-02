@@ -2,6 +2,7 @@
    mnq tracing the xyz100 and the actual stopped mnq at friday close"). One chart, one price scale:
      XYZ100       Hyperliquid's Nasdaq 100 perp, which trades all weekend
      MNQ          the real futures, up to their last price before the break; that price then runs on as a flat dashed line
+     at close     the perp's own price at that minute, a flat dashed line (owner: "also add the perp friday close line")
      Shadow MNQ   that last price moved by the same % as XYZ100 has moved since that minute
    A break is any stop of 12 hours or more (weekends, holidays beside them). Once the futures trade again the shadow ends, the real MNQ runs on,
    and the page says how far off it was; the next break takes its place. The saved minutes: data/futures/1m (MNQ), data/1m (XYZ100).
@@ -133,7 +134,7 @@ function make() {
     rightPriceScale: { borderVisible: false, minimumWidth: 90, scaleMargins: { top: 0.1, bottom: 0.08 } }, timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false, rightOffset: 10, minBarSpacing: 0.05, ...z.timeScale }, localization: z.localization,
     crosshair: { mode: LW.CrosshairMode.Normal, vertLine: { color: C.cross, style: 2, labelBackgroundColor: C.label }, horzLine: { color: C.cross, style: 2, labelBackgroundColor: C.label } } });
   const ln = (color, w, title, x) => chart.addLineSeries({ color, lineWidth: w, title, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, priceFormat: { type: 'price', precision: DP, minMove: 10 ** -DP }, ...(x || {}) });
-  L = { x: ln(C.xyz, 2, PERP), m: ln(C.mnq, 2, SYM), f: ln(C.mnq, 2, `${SYM} stopped`, { lineStyle: 2 }), s: ln(C.sh, 3, `Shadow ${SYM}`) };
+  L = { x: ln(C.xyz, 2, PERP), m: ln(C.mnq, 2, SYM), f: ln(C.mnq, 2, `${SYM} stopped`, { lineStyle: 2 }), p: ln(C.xyz, 1, `${PERP} at close`, { lineStyle: 2 }), s: ln(C.sh, 3, `Shadow ${SYM}`) };
   L.x.attachPrimitive(new Layer((g, c, w, h) => {   // the break is shaded
     if (!S) return; const ts = c.timeScale(), i = S.t.indexOf(S.stop.t), j = S.open ? S.t.indexOf(S.open.t) : S.t.length + 1e4, a = Math.max(0, ts.logicalToCoordinate(i)), b = Math.min(w, ts.logicalToCoordinate(j)); if (b > a) { g.fillStyle = C.shut; g.fillRect(a, 0, b - a, h); }
   }));
@@ -148,7 +149,8 @@ function draw() {
   const r = touched ? chart.timeScale().getVisibleLogicalRange() : null, n = S ? S.t.length : 0, first = S ? S.t[0] : 0, was = S; S = pick ? (S && S.old === pick ? S : old(pick)) : build(); if (!S) { S = was; return; } if (pick && S === was) { legend(); return; }
   const i0 = S.t.indexOf(S.stop.t), i1 = S.open ? S.t.indexOf(S.open.t) : S.t.length, closed = !S.open;
   L.x.setData(pts(S.x)); L.m.setData(pts(S.m).map((p, i) => i === i0 && S.open ? { ...p, color: 'rgba(0,0,0,0)' } : p)); L.s.setData(pts(S.s)); L.f.setData(S.t.map((t, i) => i >= i0 && i < i1 ? { time: t / 1000, value: S.stop.c } : { time: t / 1000 }));
-  for (const [l, on, title] of [[L.m, !closed, SYM], [L.f, closed, `${SYM} stopped`], [L.s, closed, `Shadow ${SYM}`]]) l.applyOptions({ lastValueVisible: on, title: on ? title : '' });
+  L.p.setData(S.t.map((t, i) => S.base && i >= i0 && i < i1 ? { time: t / 1000, value: S.base } : { time: t / 1000 }));
+  for (const [l, on, title] of [[L.m, !closed, SYM], [L.f, closed, `${SYM} stopped`], [L.p, closed, `${PERP} at close`], [L.s, closed, `Shadow ${SYM}`]]) l.applyOptions({ lastValueVisible: on, title: on ? title : '' });
   if (r && first === S.t[0]) { const add = r.to >= n - 1 ? S.t.length - n : 0; chart.timeScale().setVisibleLogicalRange({ from: r.from + add, to: r.to + add }); } else newest();
   legend(); NsbDraw.redraw();
 }
@@ -164,7 +166,7 @@ function legend() {
   set('k-m', `${SYM} stopped at`); set('k-x', P ? `${PERP} before the open` : `${PERP} now`);
   set('c-sh', d === null ? `<b>-</b><small>${PERP} has no price at the stop</small>` : `<b>${num(Math.round(sv / TICK) * TICK)}</b><small class="${cls(d)}">${pt(d)}, ${sign(pc, 2)}%</small>`);
   set('c-m', `<b>${num(S.stop.c)}</b><small>${label(S.stop.t)}</small>`);
-  set('c-x', ok(xv) ? `<b>${num(xv)}</b><small class="${cls(S.base ? xv - S.base : 0)}">${S.base ? `${sign((xv / S.base - 1) * 100, 2)}% since ${SYM} stopped` : ''}</small>` : '<b>-</b>');
+  set('c-x', ok(xv) ? `<b>${num(xv)}</b><small class="${cls(S.base ? xv - S.base : 0)}">${S.base ? `${sign((xv / S.base - 1) * 100, 2)}% from ${num(S.base)} at the close` : ''}</small>` : '<b>-</b>');
   if (S.open) { const miss = ok(sv) ? S.open.o - sv : null; set('k-o', `${SYM} opened`); set('c-o', `<b>${num(S.open.o)}</b><small>${label(S.open.t)}${miss === null ? '' : `, ${UNIT(Math.abs(miss))} ${miss >= 0 ? 'above' : 'below'} the shadow`}</small>`); set('k-sh', `Shadow ${SYM} at the open`); }
   else { const w = S.due - Date.now(), h = Math.floor(w / H), m = Math.floor(w % H / MIN); set('k-o', `${SYM} opens`); set('c-o', `<b>${label(S.due)}</b><small>${w > 0 ? `in ${h} h ${m} min` : 'waiting for its first price'}</small>`); set('k-sh', `Shadow ${SYM} now`); }
   const one = (name, v, col) => ok(v) ? `<span style="color:${col}">${name} ${num(v)}</span>` : '', i0 = S.t.indexOf(S.stop.t), back = a => { for (let q = j; q >= 0 && q > j - 60; q--) if (a[q] !== null) return a[q]; return null; };   // old weekends: the perp's last price, its steps are coarse
