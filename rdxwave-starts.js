@@ -3,13 +3,15 @@
    A mark = six chips together (each counts the same) moved, in the last 3 minutes, 3 times as far as they usually do in 3 minutes of that
    New York hour (the middle size of each of the 10 sessions before, and the middle of those). Known when the minute closes. A new mark the
    same way only after 30 minutes without such a move; the other way at once. Only while the CME trades.
+   Strict (owner 02/01/2027: "how about making these moves more stringent"): 6 times as far, and every one of the six the same way by at least
+   its own usual. Fewer marks, more of them part of a big move, but later in it; how often a move goes on stays about half.
      E   within 30 minutes after the Globex, Japan, London, US pre-market or New York open, or after a scheduled US release (NEWS below)
      NE  any other time
    The minutes: the board's daily files (data/1m), then Hyperliquid itself; this browser keeps the finished days. Nothing here is a trade signal. */
 (() => {
 'use strict';
 const MIN = 60000, H = 60 * MIN, DAY = 24 * H, API = 'https://api.hyperliquid.xyz/info', CME = window.NsbCme;
-const COINS = ['NVDA', 'AMD', 'AVGO', 'MU', 'INTC', 'TSM'].map(c => 'xyz:' + c), W = 3, TIMES = 3, QUIET = 30, BACK = 30, AFTER = 30, PAST = 10, LEAST = 5;
+const COINS = ['NVDA', 'AMD', 'AVGO', 'MU', 'INTC', 'TSM'].map(c => 'xyz:' + c), W = 3, TIMES = 3, HARD = 6, QUIET = 30, BACK = 30, AFTER = 30, PAST = 10, LEAST = 5;
 const SHUT = new Set(['2026-12-25', '2027-01-01', '2027-03-26', '2027-12-24']);   // no CME session
 const NYSE = new Set(['2026-11-26', '2027-01-18', '2027-02-15', '2027-05-31', '2027-06-18', '2027-07-05', '2027-09-06', '2027-11-25']);   // no New York stock session; the CME stops at 13:00
 const HALF = new Set(['2026-11-27', '2026-12-24', '2027-11-26']);   // the CME stops at 13:15
@@ -34,19 +36,22 @@ function event(t, k) {
   return e;
 }
 // P: one Map (minute ms -> close) a chip; keys: the sessions, oldest first; now: minutes not closed by then are left out. -> [{ t, side, t0 (where the move starts), k, ev }]
-function marks(P, keys, now) {
+function marks(P, keys, now, strict) {
   const S = keys.map(k => {   // one session's minutes: x = 100 x the mean log price, a chip's last price standing in for up to 3 minutes
-    const o = CME.open(k), n = Math.max(0, Math.min(ends(k), Math.floor(now / MIN) * MIN) - o) / MIN | 0, x = new Float64Array(n), r = new Float64Array(n).fill(NaN), by = {};
-    for (let i = 0; i < n; i++) { let s = 0; for (const m of P) { let v; for (let b = 0; b <= 3 && v === undefined; b++) v = m.get(o + (i - b) * MIN); s += v === undefined ? NaN : Math.log(v); } x[i] = s * 100 / P.length; }
+    const o = CME.open(k), n = Math.max(0, Math.min(ends(k), Math.floor(now / MIN) * MIN) - o) / MIN | 0, x = new Float64Array(n), r = new Float64Array(n).fill(NaN), by = {}, one = strict ? P.map(() => new Float64Array(n)) : null;
+    for (let i = 0; i < n; i++) { let s = 0; for (let p = 0; p < P.length; p++) { const m = P[p]; let v; for (let b = 0; b <= 3 && v === undefined; b++) v = m.get(o + (i - b) * MIN); s += v === undefined ? NaN : Math.log(v); if (one) one[p][i] = v === undefined ? NaN : Math.log(v) * 100; } x[i] = s * 100 / P.length; }
     for (let i = W; i < n; i++) { r[i] = x[i] - x[i - W]; if (r[i] === r[i]) (by[i / 60 | 0] || (by[i / 60 | 0] = [])).push(Math.abs(r[i])); }
-    const med = {}; for (const h in by) med[h] = mid(by[h]); return { k, o, n, x, r, med };
+    const med = {}; for (const h in by) med[h] = mid(by[h]);
+    const own = one && one.map(a => { const z = {}; for (let i = W; i < n; i++) { const d = Math.abs(a[i] - a[i - W]); if (d === d) (z[i / 60 | 0] || (z[i / 60 | 0] = [])).push(d); } for (const h in z) z[h] = mid(z[h]); return z; });   // each chip's own usual
+    return { k, o, n, x, r, med, one, own };
   });
   const out = [], last = { 1: -1e9, [-1]: -1e9 }; let side = 0, row = 0;
   S.forEach((s, q) => {
     for (let i = 0; i < s.n; i++, row++) {
-      if (!(s.r[i] === s.r[i])) continue; const h = i / 60 | 0; if (s.u === undefined || s.uh !== h) { const v = S.slice(Math.max(0, q - PAST), q).map(z => z.med[h]).filter(z => z > 0); s.u = v.length >= LEAST ? mid(v) : NaN; s.uh = h; }
-      if (!(Math.abs(s.r[i]) >= TIMES * s.u)) continue;
-      const g = s.r[i] > 0 ? 1 : -1, fresh = side !== g || row - last[g] >= QUIET; last[g] = row; if (!fresh) continue; side = g;
+      if (!(s.r[i] === s.r[i])) continue; const h = i / 60 | 0; if (s.u === undefined || s.uh !== h) { const v = S.slice(Math.max(0, q - PAST), q).map(z => z.med[h]).filter(z => z > 0); s.u = v.length >= LEAST ? mid(v) : NaN; s.uh = h; if (strict) s.w = P.map((_, p) => { const a = S.slice(Math.max(0, q - PAST), q).map(z => z.own[p][h]).filter(z => z >= 0); return a.length >= LEAST ? mid(a) : NaN; }); }
+      if (!(Math.abs(s.r[i]) >= (strict ? HARD : TIMES) * s.u)) continue;
+      const g = s.r[i] > 0 ? 1 : -1; if (strict && !s.one.every((a, p) => { const d = (a[i] - a[i - W]) * g; return d !== d || s.w[p] !== s.w[p] || (d > 0 && d >= s.w[p]); })) continue;
+      const fresh = side !== g || row - last[g] >= QUIET; last[g] = row; if (!fresh) continue; side = g;
       let j = Math.max(0, i - BACK); for (let a = j; a <= i; a++) if (s.x[a] * g < s.x[j] * g || s.x[j] !== s.x[j]) j = a;
       if ((s.x[i] - s.x[j]) * g > 0) out.push({ t: s.o + i * MIN, side: g, t0: s.o + j * MIN, k: s.k, ev: event(s.o + i * MIN, s.k) });
     }
@@ -82,12 +87,12 @@ async function ask(i, from) {
     if (!r.ok) throw new Error(`Hyperliquid ${r.status}`); for (const b of await r.json()) P[i].set(b.t, +b.c); return;
   } catch (e) { if (n >= 5) throw e; await sleep(Math.min(20000, 2000 * 2 ** n) + Math.random() * 1000); }
 }
-const A = { marks: [], went, event, calc: marks, P, days, session, NEWS, on: null };
+const A = { marks: [], strict: [], went, event, calc: marks, P, days, session, NEWS, on: null };
 function keysTo(now, n) { const out = []; for (let k = CME.key(now); out.length < n; k = CME.prev(k)) if (session(k)) out.unshift(k); return out; }
 let seen = 0;   // every chip's minutes are complete up to here
 async function fresh() {   // the minutes since the last look (a little over, for a late last price)
   const now = Date.now(), from = Math.max(seen - 5 * MIN, now - 4990 * MIN); await Promise.all(COINS.map((c, i) => ask(i, from))); seen = now;
-  A.marks = marks(P, keysTo(now, 17), now); if (A.on) A.on();
+  A.marks = marks(P, keysTo(now, 17), now); A.strict = marks(P, keysTo(now, 17), now, true); if (A.on) A.on();
 }
 A.start = async () => {
   const now = Date.now(), d0 = CME.open(keysTo(now, 17)[0]), list = []; for (let t = Math.floor(d0 / DAY) * DAY; t < Math.floor(now / DAY) * DAY; t += DAY) list.push(iso(t));

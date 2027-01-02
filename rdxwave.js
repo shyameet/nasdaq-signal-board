@@ -254,9 +254,9 @@ class View {
   at(ms) { const T = this.C.t; let lo = this.n0, hi = T.length - 1; if (!(ms >= T[lo])) return null; while (lo < hi) { const q = (lo + hi + 1) >> 1; if (T[q] <= ms) lo = q; else hi = q - 1; } return ms - T[lo] < this.cfg.tf * MIN ? lo - this.n0 : null; }
 }
 
-const STARTS = new Set([SYM, 'chips']), SHOWN = { on: stored('nsb.rdxwave.starts') !== 0 };   // the charts with the E / NE marks; the button's state
+const STARTS = new Set([SYM, 'chips']), LEVELS = ['strict', 'all', 'off'], SHOWN = { level: LEVELS.includes(stored('nsb.rdxwave.startlevel')) ? stored('nsb.rdxwave.startlevel') : 'strict', get on() { return this.level !== 'off'; } };   // the charts with the E / NE marks; the button's state
 function startsOn(F) {   // the marks with how each went on this feed's own closed minutes
-  const S = F.S; if (!window.RdxStarts || !S || !STARTS.has(F.src.id)) return; const a = S.rows.slice(0, S.closed); F.starts = a.length ? RdxStarts.marks.filter(m => m.t0 >= a[0].t && m.t <= a[a.length - 1].t).map(m => ({ ...m, went: RdxStarts.went(a, m) })) : [];
+  const S = F.S; if (!window.RdxStarts || !S || !STARTS.has(F.src.id)) return; const a = S.rows.slice(0, S.closed); F.starts = a.length ? (SHOWN.level === 'all' ? RdxStarts.marks : RdxStarts.strict).filter(m => m.t0 >= a[0].t && m.t <= a[a.length - 1].t).map(m => ({ ...m, went: RdxStarts.went(a, m) })) : [];
   for (const v of on(F)) { if (v.sl && v.sl.p) v.sl.p.requestUpdate(); v.legend(); }
 }
 const both = f => { for (const v of Object.values(V)) f(v); };
@@ -305,9 +305,9 @@ async function start() {
 
   FEEDS.forEach(rebuild); $('loading').hidden = true;
   if (window.RdxStarts) {
-    both(v => { if (!v.sl) return; const b = Object.assign(document.createElement('button'), { type: 'button', className: 'sbtn', textContent: 'E / NE' }), show = () => { b.setAttribute('aria-pressed', SHOWN.on); b.classList.toggle('on', SHOWN.on); };
-      b.title = `Where a chip move is beginning: NVDA AMD AVGO MU INTC TSM together moved 3 times as far as usual in 3 minutes, marked when the minute closes. E: within 30 minutes after an open or a scheduled US release (dates known to ${RdxStarts.NEWS.until}). NE: any other time. Hollow: undone before it doubled. In the past about half went on, so it is not a trade signal. Click to hide or show.`;
-      v.sb = show; b.addEventListener('click', () => { SHOWN.on = !SHOWN.on; store('nsb.rdxwave.starts', SHOWN.on ? 1 : 0); both(z => { if (!z.sl) return; z.sb(); if (z.sl.p) z.sl.p.requestUpdate(); z.legend(); }); }); show(); $(v.k).querySelector('.chead h2').after(b); });
+    both(v => { if (!v.sl) return; const b = Object.assign(document.createElement('button'), { type: 'button', className: 'sbtn' }), show = () => { b.textContent = `E / NE ${SHOWN.level}`; b.classList.toggle('on', SHOWN.on); };
+      b.title = `Where a chip move is beginning: NVDA AMD AVGO MU INTC TSM together moved 3 times as far as usual in 3 minutes, marked when the minute closes. E: within 30 minutes after an open or a scheduled US release (dates known to ${RdxStarts.NEWS.until}). NE: any other time. Hollow: undone before it doubled. Strict: 6 times as far, and all six the same way; about 7 a day instead of 41. In the past about half went on either way, so it is not a trade signal. Click for strict, all or off.`;
+      v.sb = show; b.addEventListener('click', () => { SHOWN.level = LEVELS[(LEVELS.indexOf(SHOWN.level) + 1) % 3]; store('nsb.rdxwave.startlevel', SHOWN.level); both(z => { if (z.sl) z.sb(); }); FEEDS.forEach(startsOn); }); show(); $(v.k).querySelector('.chead h2').after(b); });
     RdxStarts.on = () => FEEDS.forEach(startsOn); RdxStarts.start().catch(e => console.error(e));
   }
   new ResizeObserver(calm(() => both(v => { if (!v.touched) v.newest(); }), 250)).observe(board);
