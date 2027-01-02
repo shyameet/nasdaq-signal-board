@@ -73,6 +73,64 @@
    "evidence": "Chosen after seeing 21 to 30 December, so that rehearsal flatters me. Only days from 4 January count.",
    "prev": "",
    "hash": "bb16e54324542b20"
+  },
+  {
+   "v": 2,
+   "made": 1798888053,
+   "from": 1799017260.0,
+   "session": "2027-01-04",
+   "by": "Claude",
+   "title": "Two more patterns",
+   "why": "ChipsX and CrudeX join these accounts from the first day because I was asked to trade them, not because they are proven. Their rules were made on days before 4 January, so nothing before that date counts. Everything else stays as in version 1.",
+   "changes": [
+    {
+     "rule": "Patterns",
+     "from": "Pattern 2, MACD Pullback and MACD 45/9/3",
+     "to": "those three, ChipsX and CrudeX",
+     "why": "Both are traded with the full rule of their pages: same entry, target and stop. My own limits come on top: time limit, sin bin, no fighting, room and day guard."
+    },
+    {
+     "rule": "CrudeX size",
+     "from": "one heating oil contract was too big",
+     "to": "1 HO on every CrudeX trade, Topstep 150K only",
+     "why": "One contract cannot be made smaller, and a stop costs about $1,000. It is skipped when the Room rule has no space for that. FTMO Futures Pro does not offer heating oil."
+    },
+    {
+     "rule": "Record of wins and losses",
+     "from": "one record per market",
+     "to": "ChipsX and CrudeX each keep their own",
+     "why": "A ChipsX loss does not rest Nasdaq for the other patterns, and their losses do not rest ChipsX."
+    }
+   ],
+   "rules": {
+    "all": {
+     "cut": 240,
+     "bench": 1,
+     "against": 1,
+     "small": 0.5,
+     "full": 1.0,
+     "streak": 3,
+     "room": 0.5,
+     "day": 0.8,
+     "add": [
+      "cx",
+      "cr"
+     ]
+    },
+    "T150": {
+     "size": 0.75
+    },
+    "F50": {
+     "size": 0.4
+    },
+    "cr": {
+     "size": 1.0,
+     "small": 1.0
+    }
+   },
+   "evidence": "No result is claimed for either pattern. The test of version 1 against a coin goes on without them, on the three patterns alone.",
+   "prev": "bb16e54324542b20",
+   "hash": "3523a634cf705b64"
   }
  ],
  "notes": [
@@ -85,6 +143,17 @@
     "Whether the four hour limit closes trades that would have come back.",
     "How often the day guard on the 50K account makes a trade smaller or skips it.",
     "Markets that start in the sin bin after their last loss."
+   ]
+  },
+  {
+   "session": "2027-01-04",
+   "made": 1798888053,
+   "v": 2,
+   "text": "Version 2 from the first session: ChipsX and CrudeX join the three patterns. Nothing else changes, and the test of version 1 goes on without them.",
+   "watch": [
+    "How often ChipsX wants the opposite side of an open index trade and is skipped.",
+    "What heating oil really costs: between 18:00 and 20:00 New York its bid/ask is several times wider than by day, and that can eat a whole CrudeX target.",
+    "Whether CrudeX finds room for its $1,000 stop beside the other open trades."
    ]
   }
  ],
