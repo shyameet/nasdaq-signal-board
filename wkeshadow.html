@@ -22,7 +22,7 @@
 <script src="install.js?v=2"></script>
 <script src="rolls.js?v=3"></script>
 <script src="live.js?v=9"></script>
-<script src="wkeshadow.js?v=10"></script>
+<script src="wkeshadow.js?v=11"></script>
 <script src="clock.js?v=1" defer></script>
 <script src="rec.js?v=7" defer></script>
 <style>
@@ -67,7 +67,6 @@
   #call { min-width: 250px; } #call b span { margin-left: 6px; font-size: 13px; color: var(--text); } #call small { display: block; }
   #score, #how { margin: 0 12px 6px; color: var(--muted); font-size: 12px; line-height: 1.45; } #score b, #how b { color: var(--text); } #how summary { cursor: pointer; } #how p { margin: 4px 0; } #past-list em { grid-column: 1 / -1; font-style: normal; font-size: 11.5px; color: var(--text); }
   @media (max-width: 800px) { .board { overflow-y: auto; } .col { overflow: visible; min-height: max-content; } .split { flex: none; flex-direction: column; } #chart { flex: none; height: max(340px, 52vh); } #past { width: auto; height: 440px; border-left: 0; } .cards div { padding: 4px 8px; } #market { flex: 1 1 100%; } #market a { flex: 1; text-align: center; } }
-  .nocall #call, .nocall #score, .nocall #score-h, .nocall #how { display: none; }
   #tag { position: absolute; left: 8px; top: 5px; z-index: 5; pointer-events: none; display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 1px 6px; border-radius: 4px; background: rgba(15, 15, 15, .82); font: 12px/1.5 var(--font-num); color: var(--muted); }
   #note { color: var(--warn); font-size: 12px; align-self: center; }
   @media (max-width: 800px) { .cards { padding-right: 10px; padding-top: 34px; } .cards div { flex: 1 1 42%; min-width: 0; } .cards b { font-size: 14px; } .cards #call { flex: 1 1 100%; } }
@@ -95,8 +94,8 @@
     <div id="q90" hidden></div>
     <div class="split">
       <div class="pane" id="chart"><div id="tag"></div></div>
-      <aside id="past" aria-label="Past weekends"><h3 id="score-h">Predictor score</h3><p id="score"></p>
-        <details id="how"><summary>How it decides</summary><p><b>High</b>: a weekend move of 0.25% or more, and the other market's perp moved the same way.<br><b>Medium</b>: 0.25% or more, but the other did not (or had no price yet).<br><b>Too close to call</b>: less than 0.25%.<br>More than 12 hours before the open High shows as Medium, and Medium as Low. The likely price is 70% of the shadow's move; about 8 in 10 past openings fell inside the likely range. Only openings from 3 January 2027 count: the limits were chosen on the weekends before.</p></details>
+      <aside id="past" aria-label="Past weekends"><h3>Predictor score</h3><p id="score"></p>
+        <details id="how"><summary>How it decides</summary><p><b>High</b>: a weekend move of 0.25% or more, and <span id="how-mate">the other market's perp</span> moved the same way.<br><b>Medium</b>: 0.25% or more, but the other did not (or had no price yet).<br><b>Too close to call</b>: less than 0.25%.<br>More than 12 hours before the open High shows as Medium, and Medium as Low. The likely price is <span id="how-keep">70%</span> of the shadow's move; about 8 in 10 past openings fell inside the likely range. Only openings from 3 January 2027 count: the limits were chosen on the weekends before.</p></details>
         <h3>Past weekends</h3><p id="past-sum"></p><div id="past-list"></div></aside>
     </div>
   </section>

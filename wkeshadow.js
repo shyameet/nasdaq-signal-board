@@ -14,13 +14,14 @@
    the calls shown on those (owner: "add the predictor to the past weekends too") are marked and stay out of the score: only openings from 03/01/2027 count. Do not change a cut-off without starting the score again.
    Round it (owner: "Add all three"): the range 8 in 10 openings fell in, "too close to call" under 0.25%, and the first 90 minutes after the open in six
    15-minute boxes, range and contracts against the usual weekend (data/wkeshadow-open.json: medians up to 27/12/2026 and the boxes of the past ones).
-   ?m=MCL (owner 02/01/2027: "Add crude"): crude with Hyperliquid's CL perp, the shadow and the past weekends only. No predictor and no boxes: the cut-offs
-   were made on MNQ and gold, nothing was worked out for crude (MATE is null there). */
+   ?m=MCL (owner 02/01/2027: "Add crude"): crude with Hyperliquid's CL perp. Its predictor and boxes (owner, the same day: "add the predictor and 15m boxes
+   for crude too") have their own numbers, from crude's 51 weekends of 2026: 0.25% again, 80% of the move, Brent's perp as the second market, and a range
+   that grows with the move (40% of it from 1.25% on), because crude's weekends are far larger. */
 (() => {
 'use strict';
 const LW = LightweightCharts, MIN = 60000, H = 60 * MIN, DAY = 24 * H, SYM = (m => m === 'MGC' || m === 'MCL' ? m : 'MNQ')(new URLSearchParams(location.search).get('m')), API = 'https://api.hyperliquid.xyz/info', LONG = 12 * H;
 const { coin: COIN, perp: PERP, dp: DP, tick: TICK, unit: UNIT } = { MNQ: { coin: 'xyz:XYZ100', perp: 'XYZ100', dp: 2, tick: 0.25, unit: v => `${num(v, 0)} points` }, MGC: { coin: 'xyz:GOLD', perp: 'Gold perp', dp: 1, tick: 0.1, unit: v => `$${num(v, 1)}` }, MCL: { coin: 'xyz:CL', perp: 'CL perp', dp: 2, tick: 0.01, unit: v => `$${num(v, 2)}` } }[SYM];
-const MATE = SYM === 'MCL' ? null : SYM === 'MGC' ? { coin: 'xyz:XYZ100', perp: 'XYZ100' } : { coin: 'xyz:GOLD', perp: 'the gold perp' };   // the other market, for the predictor
+const MATE = SYM === 'MCL' ? { coin: 'xyz:BRENTOIL', perp: 'the Brent perp' } : SYM === 'MGC' ? { coin: 'xyz:XYZ100', perp: 'XYZ100' } : { coin: 'xyz:GOLD', perp: 'the gold perp' };   // the other market, for the predictor
 const $ = id => document.getElementById(id), ok = v => typeof v === 'number' && isFinite(v), sleep = ms => new Promise(r => setTimeout(r, ms));
 const C = { bg: '#0f0f0f', grid: 'rgba(242, 242, 242, 0.06)', text: '#b8b8b8', cross: '#ffee58', label: '#3a3f49', xyz: '#e8eef6', mnq: '#40a9ff', sh: '#ffb300', shut: 'rgb(17, 22, 34)' };
 const SHUT = new Set(['2026-12-25', '2027-01-01', '2027-03-26', '2027-12-24']);   // weekdays without any CME session (also in rdxwave-calc.js)
@@ -59,7 +60,7 @@ function mnq() {
 async function ask(interval, from, coin = COIN) {   // Hyperliquid answers with at most its last 5000 candles of a step
   for (let i = 0; ; i++) {
     try { const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'candleSnapshot', req: { coin, interval, startTime: from, endTime: Date.now() } }) }); if (!r.ok) throw new Error(`Hyperliquid ${r.status}`); return await r.json(); }
-    catch (e) { if (i >= 6) throw new Error(`no ${coin === COIN || !MATE ? PERP : MATE.perp} prices from Hyperliquid`); $('loading-text').textContent = 'Hyperliquid is busy, trying again…'; await sleep(Math.min(15000, 1500 * 2 ** i)); }
+    catch (e) { if (i >= 6) throw new Error(`no ${coin === COIN ? PERP : MATE.perp} prices from Hyperliquid`); $('loading-text').textContent = 'Hyperliquid is busy, trying again…'; await sleep(Math.min(15000, 1500 * 2 ** i)); }
   }
 }
 const perp = async from => { (await ask('1m', Math.max(from, Date.now() - 4990 * MIN))).forEach(put); };
@@ -71,15 +72,15 @@ async function older(from) {   // before that: the board's daily files; gold and
 }
 
 const X2 = new Map();   // the other perp: a candle's end (ms) -> its close
-async function mate() { if (!MATE) return; const B = last(mnq(), Date.now()); if (B) for (const b of await ask('5m', B.stop.t - H, MATE.coin)) X2.set(b.t + 5 * MIN, +b.c); }
+async function mate() { const B = last(mnq(), Date.now()); if (B) for (const b of await ask('5m', B.stop.t - H, MATE.coin)) X2.set(b.t + 5 * MIN, +b.c); }
 const before = (a, t, far) => { let k = -Infinity, v = null; for (const [q, c] of a) if (q <= t && q > k) { k = q; v = c; } return v !== null && (far === undefined || t - k <= far) ? v : null; };
 const pct2 = (a, stop, end, far) => { const p = before(a, stop, far), q = before(a, end); return p && q ? (q / p - 1) * 100 : null; };   // the other perp's move over the same hours
 
 function stream() {
   if (ws) { ws.onclose = null; try { ws.close(); } catch (e) {} }
   const w = ws = new WebSocket('wss://api.hyperliquid.xyz/ws'); heard = Date.now();
-  w.onopen = () => { for (const coin of MATE ? [COIN, MATE.coin] : [COIN]) w.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'candle', coin, interval: '1m' } })); };
-  w.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (x) { return; } if (m.channel === 'pong') { heard = Date.now(); return; } if (m.channel !== 'candle' || !m.data) return; if (MATE && m.data.s === MATE.coin) { X2.set(m.data.t + MIN, +m.data.c); return; } if (m.data.s !== COIN) return; heard = Date.now(); const was = top; put(m.data); if (m.data.t === was) move(); else full(); };
+  w.onopen = () => { for (const coin of [COIN, MATE.coin]) w.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'candle', coin, interval: '1m' } })); };
+  w.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (x) { return; } if (m.channel === 'pong') { heard = Date.now(); return; } if (m.channel !== 'candle' || !m.data) return; if (m.data.s === MATE.coin) { X2.set(m.data.t + MIN, +m.data.c); return; } if (m.data.s !== COIN) return; heard = Date.now(); const was = top; put(m.data); if (m.data.t === was) move(); else full(); };
   w.onclose = () => { if (ws === w) again(); };
 }
 let busy = false;
@@ -102,10 +103,10 @@ function build() {   // -> every line, a value a minute
 }
 
 // ---- the predictor -----------------------------------------------------------------------------------------------------------------
-const FIRST = Date.UTC(2027, 0, 3, 12), BIG = 0.25, KEEP = 0.7, NAMES = ['', 'Low', 'Medium', 'High'], BAND = { MNQ: [0.21, 0.28, 0.48], MGC: [0.25, 0.28, 0.59] }[SYM];   // BAND: 8 in 10 openings were this close to the likely price, % (moves under 0.25, under 0.5, above)
+const FIRST = Date.UTC(2027, 0, 3, 12), BIG = 0.25, KEEP = SYM === 'MCL' ? 0.8 : 0.7, NAMES = ['', 'Low', 'Medium', 'High'], BAND = { MNQ: [0.21, 0.28, 0.48], MGC: [0.25, 0.28, 0.59], MCL: [0.27, 0.5, 0.5] }[SYM], GROW = SYM === 'MCL' ? 0.4 : 0;   // BAND: 8 in 10 openings were this close to the likely price, % (moves under 0.25, under 0.5, above); GROW: or this share of the move itself, when that is more
 function call(mv, other, left) {   // mv, other: the two perps' moves since the futures stopped, %; left: ms to the open (0: read at the open)
   if (!ok(mv) || mv === 0) return null; const big = Math.abs(mv) >= BIG, same = ok(other) && Math.sign(other) === Math.sign(mv), early = left > 12 * H;
-  return { dir: Math.sign(mv), mv, other, big, same, early, level: Math.max(1, (big ? same ? 3 : 2 : 1) - (early ? 1 : 0)), at: c => Math.round(c * (1 + KEEP * mv / 100) / TICK) * TICK, band: c => [-1, 1].map(d => Math.round(c * (1 + (KEEP * mv + d * BAND[big ? Math.abs(mv) >= 0.5 ? 2 : 1 : 0]) / 100) / TICK) * TICK) };   // the open kept about 0.7 of the shadow's move
+  return { dir: Math.sign(mv), mv, other, big, same, early, level: Math.max(1, (big ? same ? 3 : 2 : 1) - (early ? 1 : 0)), at: c => Math.round(c * (1 + KEEP * mv / 100) / TICK) * TICK, band: c => [-1, 1].map(d => Math.round(c * (1 + (KEEP * mv + d * Math.max(BAND[big ? Math.abs(mv) >= 0.5 ? 2 : 1 : 0], big ? GROW * Math.abs(mv) : 0)) / 100) / TICK) * TICK) };   // the open kept about 0.7 of the shadow's move (crude 0.8)
 }
 const pastCall = o => call((o.shadow / o.stop[1] - 1) * 100, o.mate, 0), counts = o => o.open[0] * 1000 >= FIRST, sure = k => k.big ? `${NAMES[k.level]} confidence` : 'Too close to call', word = d => d > 0 ? 'higher' : d < 0 ? 'lower' : 'unchanged';
 
@@ -130,7 +131,7 @@ const pack = a => [a.length ? a[0][0] / 1000 : 0, a.map(p => (p[0] - a[0][0]) / 
 async function pastLoad() {
   getJson('data/wkeshadow-open.json').then(j => { OPEN = j && j[SYM]; legend(); }).catch(e => console.warn(e));
   const j = await getJson(`data/wkeshadow-${SYM}.json`); past = ((j && j.weekends) || []).slice().reverse();
-  if (MATE && past.some(o => o.mate === undefined)) { const q = await getJson(`data/wkeshadow-${SYM === 'MGC' ? 'MNQ' : 'MGC'}.json`); for (const o of past) { const p = ((q && q.weekends) || []).find(w => Math.abs(w.open[0] - o.open[0]) < 6 * 3600); if (p) o.mate = (p.shadow / p.stop[1] - 1) * 100; } }
+  if (past.some(o => o.mate === undefined)) { const q = await getJson(`data/wkeshadow-${SYM === 'MGC' ? 'MNQ' : 'MGC'}.json`); for (const o of past) { const p = ((q && q.weekends) || []).find(w => Math.abs(w.open[0] - o.open[0]) < 6 * 3600); if (p) o.mate = (p.shadow / p.stop[1] - 1) * 100; } }
   list(); await newer();
 }
 async function newer() {
@@ -144,7 +145,7 @@ async function since(after) {   // finished breaks newer than the file: the save
     for (const q of dates.filter(x => x < d).slice(-4).reverse()) { A = (await read(q)).filter(b => b.t < ot); if (A.length) break; }
     const z = A[A.length - 1]; if (!z || ot - z.t < LONG) continue;
     const off = z.c - z.raw, B = { t: B0.t, o: B0.o - off }, day = day0.map(b => ({ t: b.t, c: b.c - off })); A = A.map(b => ({ t: b.t, c: b.c - off })); z.c = z.raw;   // at the real prices of the contract that traded at the stop
-    const age = Date.now() - z.t + 8 * H, [iv, n] = age < 17 * DAY ? ['5m', 5] : age < 51 * DAY ? ['15m', 15] : ['1h', 60]; if (!steps[iv]) { steps[iv] = await ask(iv, Date.now() - 4990 * n * MIN); steps[iv].mate = MATE ? (await ask(iv, Date.now() - 4990 * n * MIN, MATE.coin)).map(b => [b.t + n * MIN, +b.c]) : []; }
+    const age = Date.now() - z.t + 8 * H, [iv, n] = age < 17 * DAY ? ['5m', 5] : age < 51 * DAY ? ['15m', 15] : ['1h', 60]; if (!steps[iv]) { steps[iv] = await ask(iv, Date.now() - 4990 * n * MIN); steps[iv].mate = (await ask(iv, Date.now() - 4990 * n * MIN, MATE.coin)).map(b => [b.t + n * MIN, +b.c]); }
     const X = steps[iv].map(b => [b.t + n * MIN, +b.c]), stop = z.t + MIN, r = X.filter(p => p[0] <= stop).pop(), e = X.filter(p => p[0] <= ot).pop(), at = r && A.filter(b => b.t < r[0]).pop(); if (!r || !at) continue;
     const t0 = r[0] - 6 * H, t1 = ot + 6 * H, near = [...A, ...day.filter(b => b.t >= ot)].map(b => [b.t + MIN, b.c]).filter(p => p[0] >= t0 && p[0] <= t1 && ((p[0] - r[0]) / MIN % 5 === 0 || p[0] === stop));
     out.push({ stop: [stop / 1000, z.c], open: [B.t / 1000, B.o], ref: [r[0] / 1000, at.c, r[1]], end: [e[0] / 1000, e[1]], shadow: at.c * e[1] / r[1], mate: pct2(steps[iv].mate, r[0], e[0], H), step: n, q: quarters(day0, B.t), x: pack(X.filter(p => p[0] >= t0 && p[0] <= t1)), m: pack(near) });
@@ -160,10 +161,10 @@ function old(o) {   // one of them, in the shape build() gives; the file's times
 const span = o => { const a = new Date(o.stop[0] * 1000 - 12 * H), b = new Date(o.open[0] * 1000 - 12 * H), y = b.getUTCFullYear(); return `${a.getUTCDate()}${a.getUTCMonth() === b.getUTCMonth() ? '' : ' ' + MON[a.getUTCMonth()]} to ${b.getUTCDate()} ${MON[b.getUTCMonth()]} ${y}`; };
 function list() {
   const mv = o => [o.shadow - o.stop[1], o.open[1] - o.stop[1], o.open[1] - o.shadow], g = past.map(mv), d = SYM === 'MCL' ? 2 : SYM === 'MGC' ? 1 : 0, c = v => v > 0 ? 'up' : v < 0 ? 'down' : '', mid = a => { a.sort((x, y) => x - y); const h = a.length >> 1; return a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2; };
-  $('past-sum').textContent = g.length ? `${g.length} weekends and holidays since ${MON[new Date(past[past.length - 1].stop[0] * 1000).getUTCMonth()]} ${new Date(past[past.length - 1].stop[0] * 1000).getUTCFullYear()}. The shadow had the direction right ${g.filter(a => Math.sign(a[0]) === Math.sign(a[1])).length} times; half of them it was within ${UNIT(mid(g.map(a => Math.abs(a[2]))))}.${!MATE || past.every(counts) ? '' : ' * The predictor was built on these weekends, so its calls there do not count in its score.'}` : '';
-  const done = past.map(o => [o, MATE && pastCall(o)]).filter(a => a[1] && counts(a[0])), hit = a => a[1].dir === Math.sign(a[0].open[1] - a[0].stop[1]), part = l => { const a = done.filter(x => x[1].level === l); return `${l === 1 ? 'Too close to call' : NAMES[l]} ${a.length ? `${a.filter(hit).length} of ${a.length}` : '0'}`; }, inside = a => { const [lo, hi] = a[1].band(a[0].stop[1]); return a[0].open[1] >= lo && a[0].open[1] <= hi; };
+  $('past-sum').textContent = g.length ? `${g.length} weekends and holidays since ${MON[new Date(past[past.length - 1].stop[0] * 1000).getUTCMonth()]} ${new Date(past[past.length - 1].stop[0] * 1000).getUTCFullYear()}. The shadow had the direction right ${g.filter(a => Math.sign(a[0]) === Math.sign(a[1])).length} times; half of them it was within ${UNIT(mid(g.map(a => Math.abs(a[2]))))}.${past.every(counts) ? '' : ' * The predictor was built on these weekends, so its calls there do not count in its score.'}` : '';
+  const done = past.map(o => [o, pastCall(o)]).filter(a => a[1] && counts(a[0])), hit = a => a[1].dir === Math.sign(a[0].open[1] - a[0].stop[1]), part = l => { const a = done.filter(x => x[1].level === l); return `${l === 1 ? 'Too close to call' : NAMES[l]} ${a.length ? `${a.filter(hit).length} of ${a.length}` : '0'}`; }, inside = a => { const [lo, hi] = a[1].band(a[0].stop[1]); return a[0].open[1] >= lo && a[0].open[1] <= hi; };
   $('score').innerHTML = done.length ? `Openings called right: <b>${done.filter(hit).length} of ${done.length}</b><br>${[3, 2, 1].map(part).join(', ')}<br>Opened inside the likely range: ${done.filter(inside).length} of ${done.length}` : 'No opening scored yet. The first is Sunday 3 January 2027.';
-  const said = o => { const k = MATE && pastCall(o); if (!k) return ''; const y = hit([o, k]); return `<em>${k.big ? 'predicted' : 'leaning'} ${word(k.dir)}, near ${num(k.at(o.stop[1]), d)}</em><span>${sure(k).toLowerCase()}</span><span><i class="${y ? 'up' : 'down'}">${y ? 'right' : 'wrong'}</i>${counts(o) ? '' : ' *'}</span>`; };
+  const said = o => { const k = pastCall(o); if (!k) return ''; const y = hit([o, k]); return `<em>${k.big ? 'predicted' : 'leaning'} ${word(k.dir)}, near ${num(k.at(o.stop[1]), d)}</em><span>${sure(k).toLowerCase()}</span><span><i class="${y ? 'up' : 'down'}">${y ? 'right' : 'wrong'}</i>${counts(o) ? '' : ' *'}</span>`; };
   $('past-list').innerHTML = `<button type="button" data-i="-1"${pick ? '' : ' aria-current="true"'}><b>Live</b></button>` + past.map((o, i) => `<button type="button" data-i="${i}"${pick === o ? ' aria-current="true"' : ''}><b>${span(o)}</b><span>shadow <i class="${c(g[i][0])}">${sign(g[i][0], d)}</i></span><span>opened <i class="${c(g[i][1])}">${sign(g[i][1], d)}</i></span>${said(o)}</button>`).join('');
 }
 function choose(o) { pick = o; touched = false; hover = null; for (const b of $('past-list').children) { const on = (o ? past.indexOf(o) : -1) === +b.dataset.i; if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); } draw(); }
@@ -213,10 +214,10 @@ function legend() {
   set('c-x', ok(xv) ? `<b>${num(xv)}</b><small class="${cls(S.base ? xv - S.base : 0)}">${S.base ? `${sign((xv / S.base - 1) * 100, 2)}% from ${num(S.base)} at the close` : ''}</small>` : '<b>-</b>');
   if (S.open) { const miss = ok(sv) ? S.open.o - sv : null; set('k-o', `${SYM} opened`); set('c-o', `<b>${num(S.open.o)}</b><small>${label(S.open.t)}${miss === null ? '' : `, ${UNIT(Math.abs(miss))} ${miss >= 0 ? 'above' : 'below'} the shadow`}</small>`); set('k-sh', `Shadow ${SYM} at the open`); }
   else { const w = S.due - Date.now(), h = Math.floor(w / H), m = Math.floor(w % H / MIN); set('k-o', `${SYM} opens`); set('c-o', `<b>${label(S.due)}</b><small>${w > 0 ? `in ${h} h ${m} min` : 'waiting for its first price'}</small>`); set('k-sh', `Shadow ${SYM} now`); }
-  const K = !MATE ? null : P ? pastCall(P) : call(pc, pct2(X2, S.stop.t + MIN, S.open ? S.open.t : Infinity, H), S.open ? 0 : S.due - Date.now()), up = K && K.dir > 0, real = S.open ? Math.sign(S.open.o - S.stop.c) : null;
+  const K = P ? pastCall(P) : call(pc, pct2(X2, S.stop.t + MIN, S.open ? S.open.t : Infinity, H), S.open ? 0 : S.due - Date.now()), up = K && K.dir > 0, real = S.open ? Math.sign(S.open.o - S.stop.c) : null;
   set('k-p', S.open ? `Predicted ${SYM} open` : `${SYM} likely to open`); $('k-p').parentElement.style.setProperty('--c', K && K.big ? up ? 'var(--up)' : 'var(--down)' : '');
   if (!K) set('c-p', '<b>-</b><small>No weekend move yet</small>');
-  else set('c-p', `<b class="${K.big ? cls(K.dir) : ''}">${K.big ? `${word(K.dir).toUpperCase()} <span>${sure(K)}</span>` : 'TOO CLOSE TO CALL'}</b><small>${K.big ? '' : `leaning ${word(K.dir)}, `}near ${num(K.at(S.stop.c))} (${pt(K.at(S.stop.c) - S.stop.c)})${real === null ? '' : `, opened ${word(real)}: ${real === K.dir ? 'right' : 'wrong'}`}</small><small>likely range ${K.band(S.stop.c).map(v => num(v)).join(' to ')}${K.early ? ', if the move holds' : ''}</small><small>${SYM === 'MGC' ? 'Gold perp' : PERP} ${sign(K.mv, 2)}%, ${ok(K.other) ? `${MATE.perp} ${sign(K.other, 2)}%` : `${MATE.perp}: no price`}${K.early && K.big ? '; early, so one level lower' : ''}</small>${P && !counts(P) ? '<small>Built on this weekend, so it does not count in the score</small>' : ''}`);
+  else set('c-p', `<b class="${K.big ? cls(K.dir) : ''}">${K.big ? `${word(K.dir).toUpperCase()} <span>${sure(K)}</span>` : 'TOO CLOSE TO CALL'}</b><small>${K.big ? '' : `leaning ${word(K.dir)}, `}near ${num(K.at(S.stop.c))} (${pt(K.at(S.stop.c) - S.stop.c)})${real === null ? '' : `, opened ${word(real)}: ${real === K.dir ? 'right' : 'wrong'}`}</small><small>likely range ${K.band(S.stop.c).map(v => num(v)).join(' to ')}${K.early ? ', if the move holds' : ''}</small><small>${SYM === 'MGC' ? 'Gold perp' : PERP} ${sign(K.mv, 2)}%, ${ok(K.other) ? `${MATE.perp} ${sign(K.other, 2)}%` : `${MATE.perp}: no price`}${K.early && K.big ? '; early, so one level lower' : ''}</small>${!P && past.length && Math.abs(K.mv) > Math.max(...past.map(o => Math.abs(o.shadow / o.stop[1] - 1) * 100)) ? '<small>Bigger than any past weekend here: trust the range less</small>' : ''}${P && !counts(P) ? '<small>Built on this weekend, so it does not count in the score</small>' : ''}`);
   boxes(); const one = (name, v, col) => ok(v) ? `<span style="color:${col}">${name} ${num(v)}</span>` : '', i0 = S.t.indexOf(S.stop.t), back = a => { for (let q = j; q >= 0 && q > j - 60; q--) if (a[q] !== null) return a[q]; return null; };   // old weekends: the perp's last price, its steps are coarse
   set('tag', `<span>${label(S.t[j])}</span>${one(PERP, back(S.x), C.xyz)}${one(`Shadow ${SYM}`, j >= i0 && j <= i1 ? back(S.s) : null, C.sh)}${one(SYM, S.m[j] !== null ? S.m[j] : j > i0 && j <= i1 ? S.stop.c : null, C.mnq)}`);
   $('note').textContent = ws && Date.now() - heard > 60000 ? 'Hyperliquid stream lost, reconnecting' : P && P.step > 15 ? `${PERP} every ${P.step === 30 ? '30 minutes' : P.step === 60 ? 'hour' : P.step / 60 + ' hours'} for this one, the finest there is` : '';
@@ -236,6 +237,6 @@ async function start() {
   const zone = z => { TZ = z === 'IST' ? 'IST' : 'ET'; chart.applyOptions(zoned()); legend(); };
   window.addEventListener('nsb:tz', e => zone(e.detail)); window.addEventListener('storage', e => { if (e.key === 'nsb.rdx.tz' && e.newValue) zone(e.newValue); });
 }
-window.addEventListener('DOMContentLoaded', () => { document.body.classList.toggle('nocall', !MATE); for (const a of document.querySelectorAll('#market a')) if (a.textContent === SYM) a.setAttribute('aria-current', 'true'); start().catch(e => { $('loading-text').textContent = 'Could not load: ' + e.message; console.error(e); }); });
+window.addEventListener('DOMContentLoaded', () => { if (SYM === 'MCL') { $('how-mate').textContent = 'the Brent perp'; $('how-keep').textContent = '80%'; } for (const a of document.querySelectorAll('#market a')) if (a.textContent === SYM) a.setAttribute('aria-current', 'true'); start().catch(e => { $('loading-text').textContent = 'Could not load: ' + e.message; console.error(e); }); });
 window.WkeShadow = { call, pastCall, X2, pct2, list, get S() { return S; }, get past() { return past; }, since, choose, M, last, mnq, opens, build, tick };   // for checks
 })();
