@@ -86,7 +86,7 @@ document.head.appendChild(Object.assign(document.createElement('style'), { textC
   .pc button, .pback { display: grid; place-items: center; width: 22px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: rgba(40, 46, 58, .9); color: #d5dbe5; cursor: pointer; }
   .pc button:hover, .pback:hover { background: #3a4456; color: #fff; } .pc button:disabled { opacity: .3; cursor: default; } .pc svg, .pback svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
   .pback { flex: none; } .pback[hidden] { display: none; }
-  .sbtn { flex: none; height: 20px; padding: 0 7px; border: 1px solid #3a4456; border-radius: 4px; background: transparent; color: #8d99ab; font-size: 11px; font-weight: 600; cursor: pointer; } .sbtn.on { background: #243044; color: #e8eef6; } .sbtn:hover { border-color: #5b8cff; }
+  .sbtn { flex: none; height: 20px; padding: 0 7px; border: 1px solid #3a4456; border-radius: 4px; background: transparent; color: #8d99ab; font-size: 11px; font-weight: 600; cursor: pointer; } .sbtn.on { background: #243044; color: #e8eef6; } .sbtn:hover { border-color: #5b8cff; } select.sbtn { color-scheme: dark; padding: 0 2px 0 5px; } select.sbtn option { background: #141a24; color: #e8eef6; }
   .ph { position: absolute; left: 0; right: 0; top: 0; height: 6px; z-index: 6; cursor: row-resize; touch-action: none; } .ph:hover, .ph.on { background: rgba(126, 87, 194, .55); } .pane:first-child > .ph, .ph[hidden] { display: none; }
   @media (pointer: coarse) { .pc { opacity: .85; gap: 4px; } .pc button, .pback { width: 30px; height: 22px; } .pane.shut { flex-basis: 29px !important; } .ph { height: 10px; } }` }));
 const ICON = { up: 'M2.5 7.5 6 4l3.5 3.5', down: 'M2.5 4.5 6 8l3.5-3.5', shut: 'M2.5 6h7', open: 'M2.5 6h7M6 2.5v7', back: 'M3 5a3.6 3.6 0 1 1-.4 2.6M3 2v3h3' }, icon = k => `<svg viewBox="0 0 12 12"><path d="${ICON[k]}"/></svg>`;
@@ -254,9 +254,9 @@ class View {
   at(ms) { const T = this.C.t; let lo = this.n0, hi = T.length - 1; if (!(ms >= T[lo])) return null; while (lo < hi) { const q = (lo + hi + 1) >> 1; if (T[q] <= ms) lo = q; else hi = q - 1; } return ms - T[lo] < this.cfg.tf * MIN ? lo - this.n0 : null; }
 }
 
-const STARTS = new Set([SYM, 'chips']), LEVELS = ['strict', 'all', 'off'], SHOWN = { level: LEVELS.includes(stored('nsb.rdxwave.startlevel')) ? stored('nsb.rdxwave.startlevel') : 'strict', get on() { return this.level !== 'off'; } };   // the charts with the E / NE marks; the button's state
+const STARTS = new Set([SYM, 'chips']), LEVELS = ['setup', 'lines', 'strict', 'all', 'off'], SHOWN = { level: LEVELS.includes(stored('nsb.rdxwave.startlevel2')) ? stored('nsb.rdxwave.startlevel2') : 'setup', get on() { return this.level !== 'off'; } };   // the charts with the E / NE marks; the button's state
 function startsOn(F) {   // the marks with how each went on this feed's own closed minutes
-  const S = F.S; if (!window.RdxStarts || !S || !STARTS.has(F.src.id)) return; const a = S.rows.slice(0, S.closed); F.starts = a.length ? (SHOWN.level === 'all' ? RdxStarts.marks : RdxStarts.strict).filter(m => m.t0 >= a[0].t && m.t <= a[a.length - 1].t).map(m => ({ ...m, went: RdxStarts.went(a, m) })) : [];
+  const S = F.S; if (!window.RdxStarts || !S || !STARTS.has(F.src.id)) return; const a = S.rows.slice(0, S.closed); F.starts = a.length ? (RdxStarts[SHOWN.level] || []).filter(m => m.t0 >= a[0].t && m.t <= a[a.length - 1].t).map(m => ({ ...m, went: RdxStarts.went(a, m) })) : [];
   for (const v of on(F)) { if (v.sl && v.sl.p) v.sl.p.requestUpdate(); v.legend(); }
 }
 const both = f => { for (const v of Object.values(V)) f(v); };
@@ -305,9 +305,9 @@ async function start() {
 
   FEEDS.forEach(rebuild); $('loading').hidden = true;
   if (window.RdxStarts) {
-    both(v => { if (!v.sl) return; const b = Object.assign(document.createElement('button'), { type: 'button', className: 'sbtn' }), show = () => { b.textContent = `E / NE ${SHOWN.level}`; b.classList.toggle('on', SHOWN.on); };
-      b.title = `Where a chip move is beginning: NVDA AMD AVGO MU INTC TSM together moved 3 times as far as usual in 3 minutes, marked when the minute closes. E: within 30 minutes after an open or a scheduled US release (dates known to ${RdxStarts.NEWS.until}). NE: any other time. Hollow: undone before it doubled. Strict: 6 times as far, and all six the same way; about 7 a day instead of 41. In the past about half went on either way, so it is not a trade signal. Click for strict, all or off.`;
-      v.sb = show; b.addEventListener('click', () => { SHOWN.level = LEVELS[(LEVELS.indexOf(SHOWN.level) + 1) % 3]; store('nsb.rdxwave.startlevel', SHOWN.level); both(z => { if (z.sl) z.sb(); }); FEEDS.forEach(startsOn); }); show(); $(v.k).querySelector('.chead h2').after(b); });
+    both(v => { if (!v.sl) return; const b = document.createElement('select'), show = () => { b.value = SHOWN.level; b.classList.toggle('on', SHOWN.on); }; b.className = 'sbtn'; b.setAttribute('aria-label', 'E / NE marks'); for (const l of LEVELS) b.add(new Option(`E / NE ${l}`, l));
+      b.title = `Where a chip move is beginning: NVDA AMD AVGO MU INTC TSM together moved 3 times as far as usual in 3 minutes, marked when the minute closes. E: within 30 minutes after an open or a scheduled US release (dates known to ${RdxStarts.NEWS.until}). NE: any other time. Hollow: undone before it doubled.\n\nSetup: the first mark after the six cross every open line of the day, with every indicator on that side of 0; about 3 a day.\nLines: the same without the indicators; about 6 a day.\nStrict: 6 times as far, all six the same way; about 7 a day.\nAll: about 41 a day.\n\nNot a trade signal.`;
+      v.sb = show; b.addEventListener('change', () => { SHOWN.level = b.value; store('nsb.rdxwave.startlevel2', SHOWN.level); both(z => { if (z.sl) z.sb(); }); FEEDS.forEach(startsOn); b.blur(); }); show(); $(v.k).querySelector('.chead h2').after(b); });
     RdxStarts.on = () => FEEDS.forEach(startsOn); RdxStarts.start().catch(e => console.error(e));
   }
   new ResizeObserver(calm(() => both(v => { if (!v.touched) v.newest(); }), 250)).observe(board);
