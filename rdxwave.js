@@ -86,6 +86,7 @@ document.head.appendChild(Object.assign(document.createElement('style'), { textC
   .pc button, .pback { display: grid; place-items: center; width: 22px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: rgba(40, 46, 58, .9); color: #d5dbe5; cursor: pointer; }
   .pc button:hover, .pback:hover { background: #3a4456; color: #fff; } .pc button:disabled { opacity: .3; cursor: default; } .pc svg, .pback svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
   .pback { flex: none; } .pback[hidden] { display: none; }
+  .sbtn { flex: none; height: 20px; padding: 0 7px; border: 1px solid #3a4456; border-radius: 4px; background: transparent; color: #8d99ab; font-size: 11px; font-weight: 600; cursor: pointer; } .sbtn.on { background: #243044; color: #e8eef6; } .sbtn:hover { border-color: #5b8cff; }
   .ph { position: absolute; left: 0; right: 0; top: 0; height: 6px; z-index: 6; cursor: row-resize; touch-action: none; } .ph:hover, .ph.on { background: rgba(126, 87, 194, .55); } .pane:first-child > .ph, .ph[hidden] { display: none; }
   @media (pointer: coarse) { .pc { opacity: .85; gap: 4px; } .pc button, .pback { width: 30px; height: 22px; } .pane.shut { flex-basis: 29px !important; } .ph { height: 10px; } }` }));
 const ICON = { up: 'M2.5 7.5 6 4l3.5 3.5', down: 'M2.5 4.5 6 8l3.5-3.5', shut: 'M2.5 6h7', open: 'M2.5 6h7M6 2.5v7', back: 'M3 5a3.6 3.6 0 1 1-.4 2.6M3 2v3h3' }, icon = k => `<svg viewBox="0 0 12 12"><path d="${ICON[k]}"/></svg>`;
@@ -117,6 +118,7 @@ class View {
       }
       P.base.attachPrimitive(new Layer('bottom', (g, c, s, w, h) => this.shade(g, c, w, h)));
       if (!i && !p.kind) P.base.attachPrimitive(new Layer('bottom', (g, c, s, w, h) => this.levels(g, c, s, w, h)));
+      if (!i && !p.kind && window.RdxStarts && STARTS.has(this.F.src.id)) P.base.attachPrimitive(this.sl = new Layer('top', (g, c, s, w, h) => this.starts(g, c, s, w, h)));
     });
     this.pct = this.cfg.panes[0].kind === 'pct'; this.arrange();
     this.drawing = NsbDraw.add({ own: this.pct, id: `rdx:${this.F.src.draw()}:${this.pct ? 'parts' : this.cfg.tf + 'm'}`, chart: this.P[0].ch, series: this.P[0].base, el: this.P[0].el, bars: () => this.bars(), tf: () => this.cfg.tf, fmt: v => v.toFixed(this.dig) + (this.pct ? '%' : ''), days: 'cme' });
@@ -228,11 +230,22 @@ class View {
     for (const { j, side } of this.F.R.marks) { if (j < this.n0) continue; const x = ts.logicalToCoordinate(j - this.n0); if (x === null || x < -10) continue; const L = side > 0, y = L ? h - 18 : 18, z = L ? -1 : 1;
       g.fillStyle = L ? '#00e676' : '#f23645'; g.beginPath(); g.moveTo(x, y + 5 * z); g.lineTo(x - 5, y - 4 * z); g.lineTo(x + 5, y - 4 * z); g.fill(); g.fillStyle = '#ffffff'; g.fillText(L ? 'LD' : 'SD', x, y + 13 * z); }
   }
+  // where a chip move is beginning (rdxwave-starts.js): a triangle the way of the move, E or NE; hollow once this chart's own move was undone before it doubled
+  starts(g, c, s, w, h) {
+    if (!this.F.R || !SHOWN.on) return; const ts = c.timeScale(), B = this.C; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 11px "IBM Plex Sans", "Segoe UI", sans-serif'; g.lineJoin = 'round';
+    for (const m of this.F.starts || []) {
+      const q = this.at(m.t); if (q === null) continue; const x = ts.logicalToCoordinate(q); if (x === null || x < -12 || x > w + 12) continue;
+      const up = m.side > 0, y0 = s.priceToCoordinate(up ? B.l[q + this.n0] : B.h[q + this.n0]); if (y0 === null) continue; const z = up ? 1 : -1, y = Math.max(up ? 6 : 28, Math.min(up ? h - 28 : h - 6, y0 + 7 * z)), col = m.ev ? '#f06aa5' : '#00c9a2';
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x - 5.5, y + 9 * z); g.lineTo(x + 5.5, y + 9 * z); g.closePath(); g.lineWidth = 4; g.strokeStyle = C.bg; g.stroke(); g.fillStyle = m.went < 0 ? C.bg : col; g.fill(); g.lineWidth = 1.6; g.strokeStyle = col; g.stroke();
+      const t = m.ev ? 'E' : 'NE'; g.lineWidth = 3; g.strokeStyle = C.bg; g.strokeText(t, x, y + 18 * z); g.fillStyle = col; g.fillText(t, x, y + 18 * z);
+    }
+  }
   legend() {   // O H L C as on his chart; each pane's lines with their values (the Labels / Pane labels buttons)
     if (!this.F.R) return; const B = this.C; let j = B.t.length - 1; if (hover !== null) { let q = this.at(hover); if (q !== null) j = q + this.n0; }
     const set = (id, h) => { const e = $(id); if (e._h !== h) { e._h = h; e.innerHTML = h; } }, f = v => v.toLocaleString('en-US', { minimumFractionDigits: this.dig, maximumFractionDigits: this.dig }), col = B.c[j] >= B.o[j] ? C.up : C.dn;
     if (this.pct) { const H = this.F.pct; set(`${this.k}-ohlc`, this.F.src.parts.map((x, q) => `<span style="color:${x.color}">${x.name} ${H.at[j] < 0 ? '-' : `${H.v[q][j] > 0 ? '+' : ''}${H.v[q][j].toFixed(2)}%`}</span>`).join(' &nbsp; ')); } else
-    set(`${this.k}-ohlc`, ['o', 'h', 'l', 'c'].map(q => `${q.toUpperCase()}<span style="color:${col}">${f(B[q][j])}</span>`).join(' '));
+    { const m = hover !== null && this.sl && SHOWN.on ? (this.F.starts || []).filter(m => m.t >= B.t[j] && m.t < B.t[j] + this.cfg.tf * MIN).pop() : null;   // the cursor on a mark: which event it belongs to
+    set(`${this.k}-ohlc`, ['o', 'h', 'l', 'c'].map(q => `${q.toUpperCase()}<span style="color:${col}">${f(B[q][j])}</span>`).join(' ') + (m ? ` &nbsp; <span style="color:${m.ev ? '#f06aa5' : '#00c9a2'}">${m.ev ? `E: ${m.ev}` : 'NE'}, ${m.side > 0 ? 'up' : 'down'}${m.went > 0 ? ', doubled' : m.went < 0 ? ', undone' : ''}</span>` : '')); }
     for (const P of this.P.slice(1)) {
       const one = (l, name) => { const { H, at } = l.val(); let q = j; while (q > 0 && at[q] < 0) q--; if (at[q] < 0) return name; const [v, c] = l.f(H, at[q]); return `${name}<b class="t-v" style="color:${c}">${v.toFixed(2)}</b>`; };
       set(`${this.k}-${P.i}-t`, P.p.kind === 'cont' ? '<span class="nm">Continuous % from ' + (this.F.cont ? label(this.F.cont.t) : 'loading') + ' | current-members proxy</span>' + this.F.src.parts.map((x, q) => '<span>' + one(P.lines[q], x.name + ' ') + '</span>').join('') : P.p.kind === 'msig' ? '<span class="nm">Momentum MACD signals</span>' + P.lines.map((l, q) => '<span>' + one(l, [5, 9, 15][q] + 'm') + '</span>').join('') : P.p.kind === 'mmacd' ? '<span class="nm">9m MACD of 5m momentum</span><span>' + one(P.lines[0], 'MACD ') + '</span><span>' + one(P.lines[1], 'Signal ') + '</span>' : P.p.kind === 'sig' ? `<span class="nm">MACD signal</span>${P.lines.map((l, q) => `<span>${one(l, P.p.lines[q].tf + 'm')}</span>`).join('')}` : `<span class="nm">MACD ${P.p.tf}m</span>${P.lines.map(l => `<span>${one(l, '')}</span>`).join('')}`);
@@ -241,6 +254,11 @@ class View {
   at(ms) { const T = this.C.t; let lo = this.n0, hi = T.length - 1; if (!(ms >= T[lo])) return null; while (lo < hi) { const q = (lo + hi + 1) >> 1; if (T[q] <= ms) lo = q; else hi = q - 1; } return ms - T[lo] < this.cfg.tf * MIN ? lo - this.n0 : null; }
 }
 
+const STARTS = new Set([SYM, 'chips']), SHOWN = { on: stored('nsb.rdxwave.starts') !== 0 };   // the charts with the E / NE marks; the button's state
+function startsOn(F) {   // the marks with how each went on this feed's own closed minutes
+  const S = F.S; if (!window.RdxStarts || !S || !STARTS.has(F.src.id)) return; const a = S.rows.slice(0, S.closed); F.starts = a.length ? RdxStarts.marks.filter(m => m.t0 >= a[0].t && m.t <= a[a.length - 1].t).map(m => ({ ...m, went: RdxStarts.went(a, m) })) : [];
+  for (const v of on(F)) { if (v.sl && v.sl.p) v.sl.p.requestUpdate(); v.legend(); }
+}
 const both = f => { for (const v of Object.values(V)) f(v); };
 const on = F => Object.values(V).filter(v => v.F === F);   // the charts on a feed
 const mmacd = (F, tf) => { const a = F.S.rows.map((r, j) => ({ t: r.t, o: F.mom.v[j], h: F.mom.v[j], l: F.mom.v[j], c: F.mom.v[j] })), H = X.candles(a, tf, NsbCme), last = [], B = { t: [], end: [], c: [] }; H.of.forEach((k, j) => { last[k] = j; }); for (let k = 0; k < H.t.length; k++) { const j = last[k]; if (Number.isFinite(H.c[k]) && (a[j].t + MIN >= H.end[k] || j === a.length - 1)) { B.t.push(H.t[k]); B.end.push(H.end[k]); B.c.push(H.c[k]); } } X.macd(B); const at = X.points(F.R.M.C, B); if (!Number.isFinite(F.mom.v[a.length - 1])) at[at.length - 1] = -1; return { H: B, at }; };
@@ -250,6 +268,7 @@ function rebuild(F) {
       F.mm = F.mom ? {5: mmacd(F, 5), 9: mmacd(F, 9), 15: mmacd(F, 15)} : null;
   const t1 = s.rows[s.rows.length - 1].t; let k = NsbCme.key(t1); for (let n = 1; n < SHOW;) { k = NsbCme.prev(k); const w = new Date(k + 'T00:00:00Z').getUTCDay(); if (w > 0 && w < 6) n++; }
   const from = Math.max(NsbCme.open(k), s.from || 0); for (const v of on(F)) { v.draw(from); v.legend(); } level(); NsbDraw.redraw();
+  startsOn(F);
   const note = F.src.note() || (Date.now() - t1 > 15 * MIN ? `Last minute ${label(t1)}` + (s.bad ? ' · a wrong last print left out' : '') : '');
   for (const v of on(F)) $(`${v.k}-note`).textContent = note;
 }
@@ -285,6 +304,12 @@ async function start() {
   window.addEventListener('nsb:tz', e => zone(e.detail)); window.addEventListener('storage', e => { if (e.key === 'nsb.rdx.tz' && e.newValue) zone(e.newValue); });
 
   FEEDS.forEach(rebuild); $('loading').hidden = true;
+  if (window.RdxStarts) {
+    both(v => { if (!v.sl) return; const b = Object.assign(document.createElement('button'), { type: 'button', className: 'sbtn', textContent: 'E / NE' }), show = () => { b.setAttribute('aria-pressed', SHOWN.on); b.classList.toggle('on', SHOWN.on); };
+      b.title = `Where a chip move is beginning: NVDA AMD AVGO MU INTC TSM together moved 3 times as far as usual in 3 minutes, marked when the minute closes. E: within 30 minutes after an open or a scheduled US release (dates known to ${RdxStarts.NEWS.until}). NE: any other time. Hollow: undone before it doubled. In the past about half went on, so it is not a trade signal. Click to hide or show.`;
+      v.sb = show; b.addEventListener('click', () => { SHOWN.on = !SHOWN.on; store('nsb.rdxwave.starts', SHOWN.on ? 1 : 0); both(z => { if (!z.sl) return; z.sb(); if (z.sl.p) z.sl.p.requestUpdate(); z.legend(); }); }); show(); $(v.k).querySelector('.chead h2').after(b); });
+    RdxStarts.on = () => FEEDS.forEach(startsOn); RdxStarts.start().catch(e => console.error(e));
+  }
   new ResizeObserver(calm(() => both(v => { if (!v.touched) v.newest(); }), 250)).observe(board);
   for (const F of FEEDS) { await F.src.live(F.move, F.full); setInterval(() => { F.src.load().then(F.full).catch(() => {}); }, 10 * MIN); }
 }

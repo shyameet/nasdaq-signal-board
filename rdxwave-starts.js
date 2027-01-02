@@ -1,0 +1,100 @@
+/* Indra Quant Signal Board: where a chip move is beginning (owner 02/01/2027: "point me to a place on the chips chart when the move is
+   beginning", "mark that point of time on the mnq chart", "mark on chart as E and NE").
+   A mark = six chips together (each counts the same) moved, in the last 3 minutes, 3 times as far as they usually do in 3 minutes of that
+   New York hour (the middle size of each of the 10 sessions before, and the middle of those). Known when the minute closes. A new mark the
+   same way only after 30 minutes without such a move; the other way at once. Only while the CME trades.
+     E   within 30 minutes after the Globex, Japan, London, US pre-market or New York open, or after a scheduled US release (NEWS below)
+     NE  any other time
+   The minutes: the board's daily files (data/1m), then Hyperliquid itself; this browser keeps the finished days. Nothing here is a trade signal. */
+(() => {
+'use strict';
+const MIN = 60000, H = 60 * MIN, DAY = 24 * H, API = 'https://api.hyperliquid.xyz/info', CME = window.NsbCme;
+const COINS = ['NVDA', 'AMD', 'AVGO', 'MU', 'INTC', 'TSM'].map(c => 'xyz:' + c), W = 3, TIMES = 3, QUIET = 30, BACK = 30, AFTER = 30, PAST = 10, LEAST = 5;
+const SHUT = new Set(['2026-12-25', '2027-01-01', '2027-03-26', '2027-12-24']);   // no CME session
+const NYSE = new Set(['2026-11-26', '2027-01-18', '2027-02-15', '2027-05-31', '2027-06-18', '2027-07-05', '2027-09-06', '2027-11-25']);   // no New York stock session; the CME stops at 13:00
+const HALF = new Set(['2026-11-27', '2026-12-24', '2027-11-26']);   // the CME stops at 13:15
+// scheduled US releases, New York time (BLS, BEA, Census, ISM and Federal Reserve calendars, read 2 Jan 2027; they run to the end of March 2027).
+// Weekly jobless claims are added every Thursday at 08:30.
+const NEWS = { until: '2027-03-31', '08:30': {
+  CPI: '2026-11-10 2026-12-10 2027-01-13 2027-02-11 2027-03-10', Jobs: '2026-11-06 2026-12-04 2027-01-08 2027-02-05 2027-03-05', PPI: '2026-11-13 2026-12-15 2027-01-14 2027-02-12 2027-03-12',
+  'Retail sales': '2026-11-17 2026-12-16 2027-01-15 2027-02-17 2027-03-16', GDP: '2026-10-29 2026-11-25 2026-12-23 2027-01-28 2027-02-25 2027-03-31' },
+  '10:00': { ISM: '2026-11-02 2026-11-04 2026-12-01 2026-12-03 2027-01-05 2027-01-07 2027-02-01 2027-02-03 2027-03-01 2027-03-03' },
+  '14:00': { Fed: '2026-10-28 2026-12-09 2027-01-27 2027-03-17', 'Fed minutes': '2026-11-18 2026-12-30 2027-02-17' } };
+const LDN = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', hourCycle: 'h23' });
+const mid = a => { a = a.slice().sort((x, y) => x - y); const n = a.length; return n ? (a[(n - 1) >> 1] + a[n >> 1]) / 2 : NaN; };
+const session = k => { const w = new Date(k + 'T00:00:00Z').getUTCDay(); return w > 0 && w < 6 && !SHUT.has(k); };
+const ends = k => CME.open(k) + (NYSE.has(k) ? 19 * H : HALF.has(k) ? 19.25 * H : 23 * H);   // counted from 18:00 New York
+
+// the event minute t belongs to ('' if none); k: its trading day
+function event(t, k) {
+  const o = CME.open(k), m = (t - o) / MIN, ny = !NYSE.has(k), lon = Date.parse(k + 'T08:00:00Z') - (+LDN.format(Date.parse(k + 'T12:00:00Z')) - 12) * H, inn = (a, b) => a >= b && a < b + AFTER;
+  let e = ''; if (inn(m, 0)) e = 'Globex open'; if (inn((t - Date.parse(k + 'T00:00:00Z')) / MIN, 0)) e = 'Japan open'; if (inn((t - lon) / MIN, 0)) e = 'London open';
+  if (ny && inn(m, 600)) e = 'US pre-market open'; if (ny && inn(m, 930)) e = 'New York open'; if (ny && inn(m, 870) && new Date(k + 'T00:00:00Z').getUTCDay() === 4) e = 'Jobless claims';
+  for (const h of ['08:30', '10:00', '14:00']) if (inn(m, 360 + 60 * +h.slice(0, 2) + +h.slice(3))) for (const [n, d] of Object.entries(NEWS[h])) if (d.includes(k)) e = n;
+  return e;
+}
+// P: one Map (minute ms -> close) a chip; keys: the sessions, oldest first; now: minutes not closed by then are left out. -> [{ t, side, t0 (where the move starts), k, ev }]
+function marks(P, keys, now) {
+  const S = keys.map(k => {   // one session's minutes: x = 100 x the mean log price, a chip's last price standing in for up to 3 minutes
+    const o = CME.open(k), n = Math.max(0, Math.min(ends(k), Math.floor(now / MIN) * MIN) - o) / MIN | 0, x = new Float64Array(n), r = new Float64Array(n).fill(NaN), by = {};
+    for (let i = 0; i < n; i++) { let s = 0; for (const m of P) { let v; for (let b = 0; b <= 3 && v === undefined; b++) v = m.get(o + (i - b) * MIN); s += v === undefined ? NaN : Math.log(v); } x[i] = s * 100 / P.length; }
+    for (let i = W; i < n; i++) { r[i] = x[i] - x[i - W]; if (r[i] === r[i]) (by[i / 60 | 0] || (by[i / 60 | 0] = [])).push(Math.abs(r[i])); }
+    const med = {}; for (const h in by) med[h] = mid(by[h]); return { k, o, n, x, r, med };
+  });
+  const out = [], last = { 1: -1e9, [-1]: -1e9 }; let side = 0, row = 0;
+  S.forEach((s, q) => {
+    for (let i = 0; i < s.n; i++, row++) {
+      if (!(s.r[i] === s.r[i])) continue; const h = i / 60 | 0; if (s.u === undefined || s.uh !== h) { const v = S.slice(Math.max(0, q - PAST), q).map(z => z.med[h]).filter(z => z > 0); s.u = v.length >= LEAST ? mid(v) : NaN; s.uh = h; }
+      if (!(Math.abs(s.r[i]) >= TIMES * s.u)) continue;
+      const g = s.r[i] > 0 ? 1 : -1, fresh = side !== g || row - last[g] >= QUIET; last[g] = row; if (!fresh) continue; side = g;
+      let j = Math.max(0, i - BACK); for (let a = j; a <= i; a++) if (s.x[a] * g < s.x[j] * g || s.x[j] !== s.x[j]) j = a;
+      if ((s.x[i] - s.x[j]) * g > 0) out.push({ t: s.o + i * MIN, side: g, t0: s.o + j * MIN, k: s.k, ev: event(s.o + i * MIN, s.k) });
+    }
+  });
+  return out;
+}
+// how a mark went on one chart's own 1-minute rows: 1 the move doubled, -1 it was all undone first, 0 still open
+function went(rows, m) {
+  const at = t => { let lo = 0, hi = rows.length - 1; while (lo < hi) { const q = (lo + hi + 1) >> 1; if (rows[q].t <= t) lo = q; else hi = q - 1; } return lo; };
+  const i = at(m.t), j = at(m.t0), a = Math.log(rows[i].c), D = (a - Math.log(rows[j].c)) * m.side, end = ends(m.k); if (!(D > 0)) return -1;
+  for (let q = i + 1; q < rows.length && rows[q].t < end; q++) { const v = (Math.log(rows[q].c) - a) * m.side; if (v >= D) return 1; if (v <= -D) return -1; }
+  return 0;
+}
+
+// ---- the prices ---------------------------------------------------------------------------------------------------------------------
+const P = COINS.map(() => new Map()), sleep = ms => new Promise(r => setTimeout(r, ms)), iso = t => new Date(t).toISOString().slice(0, 10);
+let db0 = null;
+const db = () => db0 || (db0 = new Promise(res => { try { const r = indexedDB.open('nsb-starts', 1); r.onupgradeneeded = () => r.result.createObjectStore('day'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } }));
+const kept = async d => { const b = await db(); return b ? new Promise(res => { try { const q = b.transaction('day').objectStore('day').get(d); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); } catch (e) { res(null); } }) : null; };
+const keep = async (d, v) => { const b = await db(); if (b) try { b.transaction('day', 'readwrite').objectStore('day').put(v, d); } catch (e) { /* not kept: fine */ } };
+async function tidy(from) { const b = await db(); if (b) try { b.transaction('day', 'readwrite').objectStore('day').delete(IDBKeyRange.upperBound(from, true)); } catch (e) { /* fine */ } }
+async function days(list) {   // whole UTC days from the board's files; -> the days it does not have
+  const todo = list.slice(), miss = [], one = async () => { for (let d; (d = todo.shift());) {
+    let v = await kept(d);
+    if (!v) try { const r = await fetch(`data/1m/${d}.json`); if (!r.ok) throw 0; const j = await r.json(); v = COINS.map(c => ((j.coins && j.coins[c]) || []).map(b => [b[0], b[4]])); if (v.every(a => a.length)) keep(d, v); } catch (e) { miss.push(d); continue; }
+    v.forEach((a, i) => { for (const [t, c] of a) P[i].set(t, +c); });
+  } };
+  await Promise.all([one(), one(), one()]); return miss;
+}
+async function ask(i, from) {
+  for (let n = 0; ; n++) try {
+    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'candleSnapshot', req: { coin: COINS[i], interval: '1m', startTime: from, endTime: Date.now() } }) });
+    if (!r.ok) throw new Error(`Hyperliquid ${r.status}`); for (const b of await r.json()) P[i].set(b.t, +b.c); return;
+  } catch (e) { if (n >= 5) throw e; await sleep(Math.min(20000, 2000 * 2 ** n) + Math.random() * 1000); }
+}
+const A = { marks: [], went, event, calc: marks, P, days, session, NEWS, on: null };
+function keysTo(now, n) { const out = []; for (let k = CME.key(now); out.length < n; k = CME.prev(k)) if (session(k)) out.unshift(k); return out; }
+let seen = 0;   // every chip's minutes are complete up to here
+async function fresh() {   // the minutes since the last look (a little over, for a late last price)
+  const now = Date.now(), from = Math.max(seen - 5 * MIN, now - 4990 * MIN); await Promise.all(COINS.map((c, i) => ask(i, from))); seen = now;
+  A.marks = marks(P, keysTo(now, 17), now); if (A.on) A.on();
+}
+A.start = async () => {
+  const now = Date.now(), d0 = CME.open(keysTo(now, 17)[0]), list = []; for (let t = Math.floor(d0 / DAY) * DAY; t < Math.floor(now / DAY) * DAY; t += DAY) list.push(iso(t));
+  tidy(iso(d0 - 5 * DAY)); const miss = await days(list); seen = Math.floor(now / DAY) * DAY; for (const d of miss) seen = Math.min(seen, Date.parse(d + 'T00:00:00Z'));
+  for (let wait = 5000; ; wait = Math.min(60000, wait * 2)) { try { await fresh(); break; } catch (e) { await sleep(wait); } }
+  const next = () => setTimeout(async () => { try { await fresh(); } catch (e) { /* the next minute asks again from the same place */ } next(); }, MIN - Date.now() % MIN + 1500);
+  next();
+};
+window.RdxStarts = A;
+})();
