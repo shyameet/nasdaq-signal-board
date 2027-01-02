@@ -572,6 +572,9 @@
     .dr-rail.closed > :not(.dr-fold) { display: none; }
     .dr-rail.closed .dr-fold { width: 16px; height: auto; flex: 1; border-radius: 0; place-items: end center; padding-bottom: 8px; }  /* the whole strip opens it */
     .dr-rail.closed .dr-fold svg { transform: rotate(180deg); }
+    /* one chart expanded (chartkit.js): the tools stand beside it (owner 02/01/2027: "and drawing tools when a single grid is expanded") */
+    body.kit-solo .dr-rail { position: fixed; left: 0; top: 0; bottom: 0; z-index: 9001; overflow-y: auto; }
+    body.kit-solo .kit-max { left: 42px !important; } body.kit-solo:has(.dr-rail.closed) .kit-max { left: 16px !important; }
     .dr-on { touch-action: none; }  /* with a tool picked, a finger draws instead of scrolling the page */`;
   let rail = null;
   function show() {
@@ -627,17 +630,24 @@
     show();
   }
 
+  function letGo() {
+    const g = S.gesture;
+    if (g && g.kind === 'drag') S.items = JSON.parse(g.before);  // put a half-dragged line back
+    S.gesture = null; S.press = false; S.sel = null;
+    setTool(null);
+  }
+  // on an expanded chart the first Esc puts the tool down, the next one leaves the full screen
+  window.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !document.body.classList.contains('kit-solo') || !(S.tool || S.gesture || S.sel) || (e.target.closest && e.target.closest('input, textarea, select'))) return;
+    e.stopPropagation(); letGo();
+  }, true);
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', up);
   window.addEventListener('pointercancel', up);
   window.addEventListener('keydown', e => {
     if (e.target.closest && e.target.closest('input, textarea, select')) return;
-    if (e.key === 'Escape') {
-      const g = S.gesture;
-      if (g && g.kind === 'drag') S.items = JSON.parse(g.before);  // put a half-dragged line back
-      S.gesture = null; S.press = false; S.sel = null;
-      setTool(null);
-    } else if ((e.key === 'Delete' || e.key === 'Backspace') && S.sel && !S.gesture) {
+    if (e.key === 'Escape') letGo();
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && S.sel && !S.gesture) {
       e.preventDefault(); del();
     } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !S.gesture && S.undo.length) {
       e.preventDefault(); undo();
