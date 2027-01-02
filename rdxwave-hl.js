@@ -126,11 +126,11 @@ return {
     tickFn = tick; fullFn = full; stream(); setInterval(save, 5 * MIN); window.addEventListener('pagehide', save); setTimeout(save, 5000);
     setInterval(() => { if (ws && ws.readyState === 1) ws.send('{"method":"ping"}'); if (Date.now() - heard > 60000) again(); }, 20000);
     const e = document.getElementById(side + '-members'), list = PG.parts ? parts.map(p => p.list.length > 1 ? `${p.name} (${p.list.map(tk).join(' ')})` : p.name).join(' + ') : coins.map(tk).join(' · '); e.textContent = list;
-    e.title = `${PG.name}: ${PG.parts ? `${parts.length} parts, each counts the same` : `${coins.length} Hyperliquid stock perps, each counts the same`}: ${list}. 1000 = ${typeof since === 'number' ? new Date(since).toLocaleString('en-GB', { timeZone: 'America/New_York', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' New York' : since}.${asof ? ` Leaders from the Groups review of ${asof}, renewed every night.` : ''}`;
+    if (coins.length === 1) e.title = `${PG.name}: one perpetual on Hyperliquid, its own price.`; else e.title = `${PG.name}: ${PG.parts ? `${parts.length} parts, each counts the same` : `${coins.length} Hyperliquid stock perps, each counts the same`}: ${list}. 1000 = ${typeof since === 'number' ? new Date(since).toLocaleString('en-GB', { timeZone: 'America/New_York', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' New York' : since}.${asof ? ` Leaders from the Groups review of ${asof}, renewed every night.` : ''}`;
   },
   get state() { return { coins, ref, K, asof, since, M }; },   // for checks
 };
 }
 const H = window.RDX_HL, one = H.both && source(H.both, 'L');
-window.RdxWaveSources = one ? { L: one, R: one, lines: true } : { L: source(H.L, 'L'), R: source(H.R, 'R') };
+window.RdxWaveSources = one ? { L: one, R: one, lines: true } : { L: source(H.L, 'L'), R: H.R.mnq ? 'mnq' : source(H.R, 'R') };   // 'mnq': the RDX page's own MNQ, from rdxwave.js
 })();

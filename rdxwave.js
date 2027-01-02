@@ -54,7 +54,7 @@ const mnq = {   // where the minutes come from: this page's MNQ, or a composite 
 };
 // a feed: one price source with its minutes S and its numbers R. PAGE: each side's feed and which of his two charts (rdxwave-calc.js CFG) it shows
 const feed = src => ({ src, R: null, S: null });
-const PAGE = window.RdxWaveSources && window.RdxWaveSources.lines ? (F => ({ L: { F, cfg: 'R' }, R: { F, cfg: 'M' } }))(feed(window.RdxWaveSources.L)) : window.RdxWaveSources ? { L: { F: feed(window.RdxWaveSources.L), cfg: 'R' }, R: { F: feed(window.RdxWaveSources.R), cfg: 'R' } } : (F => ({ L: { F, cfg: 'L' }, R: { F, cfg: 'R' } }))(feed(mnq));
+const PAGE = window.RdxWaveSources && window.RdxWaveSources.lines ? (F => ({ L: { F, cfg: 'R' }, R: { F, cfg: 'M' } }))(feed(window.RdxWaveSources.L)) : window.RdxWaveSources ? { L: { F: feed(window.RdxWaveSources.L), cfg: 'R' }, R: { F: feed(window.RdxWaveSources.R === 'mnq' ? mnq : window.RdxWaveSources.R), cfg: 'R' } } : (F => ({ L: { F, cfg: 'L' }, R: { F, cfg: 'R' } }))(feed(mnq));
 const FEEDS = [...new Set([PAGE.L.F, PAGE.R.F])];
 
 // ---- charts ------------------------------------------------------------------------------------------------------------------------
