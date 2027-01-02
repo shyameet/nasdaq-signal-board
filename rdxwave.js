@@ -28,6 +28,9 @@ async function getJson(u) {
     catch (e) { if (i >= 2) throw e; await new Promise(z => setTimeout(z, 500 * (i + 1))); }
   }
 }
+// a futures market of the board by its name (MNQ; MCL and HO since 02/01/2027: "u can make a crude and ho chart")
+const FUT = { MNQ: [2, 0.25], MCL: [2, 0.01], HO: [4, 0.0001] }, WANT = new Set();
+function fut(SYM) {
 const D = { days: [], files: new Map(), miss: 0 };   // a day that does not come is asked for again until it does (a hole would shift every average)
 async function load() {
   const [j] = await Promise.all([getJson('data/futures/1m/index.json'), NsbRolls.load()]);
@@ -36,25 +39,27 @@ async function load() {
   await Promise.all(want.map(async d => { if (D.files.has(d) && d !== last) return; try { const f = await getJson(`data/futures/1m/${d}.json`); if (f) D.files.set(d, f[SYM] || []); else miss++; } catch (e) { miss++; } }));
   D.days = want; D.miss = miss; if (!want.some(d => D.files.has(d))) throw new Error('no saved prices');
 }
-function series() {   // (MNQ)
+function series() {
   const by = new Map(); for (const d of D.days) for (const [t, o, h, l, c] of D.files.get(d) || []) by.set(t * 1000, { t: t * 1000, o, h, l, c });
   for (const b of NsbLive.bars(SYM)) if (ok(b.c)) by.set(b.t, { t: b.t, o: b.o, h: b.h, l: b.l, c: b.c });
   const a = [...by.values()].sort((x, y) => x.t - y.t); if (!a.length) return null;
   const k = X.clean(NsbRolls.adjust(SYM, a), Date.now()), cur = NsbLive.cur(SYM), n = k.rows.length;
   return { rows: k.rows, bad: k.bad, closed: n - (cur && cur.t === k.rows[n - 1].t ? 1 : 0) };
 }
-const mnq = {   // where the minutes come from: this page's MNQ, or a composite (rdxwave-hl.js)
-  id: SYM, dig: 2, move: 0.25, cal: NsbCme, load, series, draw: () => SYM, cur: () => NsbLive.cur(SYM),
+WANT.add(SYM); return {   // where the minutes come from: this market's futures, or a composite (rdxwave-hl.js)
+  id: SYM, dig: FUT[SYM][0], move: FUT[SYM][1], cal: NsbCme, load, series, draw: () => SYM, cur: () => NsbLive.cur(SYM),
   note: () => D.miss ? 'A saved day has not loaded, trying again: the lines may be off' : '',
   async live(tick, full) {
     NsbLive.on((kind, s) => { if (kind === 'tick') { if (s === SYM) tick(); } else if (!s || s === SYM) full(); });
     setInterval(() => { if (D.miss) load().then(full).catch(() => {}); }, 15000);
   },
-  first() { NsbLive.start('VPS live stream (CME)', () => [SYM], () => ({ want: [SYM] })); return NsbLive.ready(2500); },
+  first() { NsbLive.start('VPS live stream (CME)', () => [...WANT], () => ({ want: [...WANT] })); return NsbLive.ready(2500); },
 };
+}
 // a feed: one price source with its minutes S and its numbers R. PAGE: each side's feed and which of his two charts (rdxwave-calc.js CFG) it shows
 const feed = src => ({ src, R: null, S: null });
-const PAGE = window.RdxWaveSources && window.RdxWaveSources.lines ? (F => ({ L: { F, cfg: 'R' }, R: { F, cfg: 'M' } }))(feed(window.RdxWaveSources.L)) : window.RdxWaveSources ? { L: { F: feed(window.RdxWaveSources.L), cfg: 'R' }, R: { F: feed(window.RdxWaveSources.R === 'mnq' ? mnq : window.RdxWaveSources.R), cfg: 'R' } } : (F => ({ L: { F, cfg: 'L' }, R: { F, cfg: 'R' } }))(feed(mnq));
+const side = s => feed(typeof s === 'string' ? fut(s) : s);
+const PAGE = window.RdxWaveSources && window.RdxWaveSources.lines ? (F => ({ L: { F, cfg: 'R' }, R: { F, cfg: 'M' } }))(feed(window.RdxWaveSources.L)) : window.RdxWaveSources ? { L: { F: side(window.RdxWaveSources.L), cfg: 'R' }, R: { F: side(window.RdxWaveSources.R), cfg: 'R' } } : (F => ({ L: { F, cfg: 'L' }, R: { F, cfg: 'R' } }))(side(SYM));
 const FEEDS = [...new Set([PAGE.L.F, PAGE.R.F])];
 
 // ---- charts ------------------------------------------------------------------------------------------------------------------------
@@ -71,7 +76,7 @@ class Layer {   // a canvas layer on a pane
   constructor(z, draw) { this.views = [{ zOrder: () => z, renderer: () => ({ draw: t => t.useMediaCoordinateSpace(s => { if (this.p) draw(s.context, this.p.chart, this.p.series, s.mediaSize.width, s.mediaSize.height); }) }) }]; }
   attached(p) { this.p = p; } detached() { this.p = null; } paneViews() { return this.views; } updateAllViews() {}
 }
-const pf = { type: 'price', precision: 2, minMove: 0.01 };
+const pfs = { 2: { type: 'price', precision: 2, minMove: 0.01 }, 4: { type: 'price', precision: 5, minMove: 0.00001 } };   // the lower panes; heating oil's MACD is in hundredths of a cent
 let hover = null;   // the cursor's time (ms)
 const V = {};
 
@@ -98,7 +103,7 @@ class View {
     if (this.q === 'M' && ($('R-3') || ($('R-2') && $('R-1')?.hasAttribute('data-momentum')))) this.cfg.panes.push({ h: 2, kind: 'cont' }); const last = this.cfg.panes.length - 1;
     this.cfg.panes.forEach((p, i) => {
       const el = $(`${k}-${i}`), ch = LW.createChart(el, opts(i === last, this.cfg.space)), P = { i, p, el, ch, lines: [] }; el.style.flexGrow = p.h; this.P.push(P);
-      const ln = (color, w, x) => ch.addLineSeries({ color, lineWidth: w, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: pf, ...(x || {}) });
+      const pf = pfs[this.dig > 2 ? 4 : 2], ln = (color, w, x) => ch.addLineSeries({ color, lineWidth: w, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: pf, ...(x || {}) });
       if (p.kind === 'pct') {   // a composite's parts, a line each
         const fm = { type: 'custom', minMove: 0.01, formatter: v => `${v > 0 ? '+' : ''}${v.toFixed(2)}%` };
         P.base = ln('rgba(0,0,0,0)', 1, { priceFormat: fm }); P.base.createPriceLine({ price: 0, color: C.zero4, lineWidth: 1, lineStyle: 0, axisLabelVisible: false });
@@ -247,14 +252,14 @@ class View {
     { const m = hover !== null && this.sl && SHOWN.on ? (this.F.starts || []).filter(m => m.t >= B.t[j] && m.t < B.t[j] + this.cfg.tf * MIN).pop() : null;   // the cursor on a mark: which event it belongs to
     set(`${this.k}-ohlc`, ['o', 'h', 'l', 'c'].map(q => `${q.toUpperCase()}<span style="color:${col}">${f(B[q][j])}</span>`).join(' ') + (m ? ` &nbsp; <span style="color:${m.ev ? '#f06aa5' : '#00c9a2'}">${m.ev ? `E: ${m.ev}` : 'NE'}, ${m.side > 0 ? 'up' : 'down'}${m.went > 0 ? ', doubled' : m.went < 0 ? ', undone' : ''}</span>` : '')); }
     for (const P of this.P.slice(1)) {
-      const one = (l, name) => { const { H, at } = l.val(); let q = j; while (q > 0 && at[q] < 0) q--; if (at[q] < 0) return name; const [v, c] = l.f(H, at[q]); return `${name}<b class="t-v" style="color:${c}">${v.toFixed(2)}</b>`; };
+      const one = (l, name) => { const { H, at } = l.val(); let q = j; while (q > 0 && at[q] < 0) q--; if (at[q] < 0) return name; const [v, c] = l.f(H, at[q]); return `${name}<b class="t-v" style="color:${c}">${v.toFixed(this.dig > 2 ? 5 : 2)}</b>`; };
       set(`${this.k}-${P.i}-t`, P.p.kind === 'cont' ? '<span class="nm">Continuous % from ' + (this.F.cont ? label(this.F.cont.t) : 'loading') + ' | current-members proxy</span>' + this.F.src.parts.map((x, q) => '<span>' + one(P.lines[q], x.name + ' ') + '</span>').join('') : P.p.kind === 'msig' ? '<span class="nm">Momentum MACD signals</span>' + P.lines.map((l, q) => '<span>' + one(l, [5, 9, 15][q] + 'm') + '</span>').join('') : P.p.kind === 'mmacd' ? '<span class="nm">9m MACD of 5m momentum</span><span>' + one(P.lines[0], 'MACD ') + '</span><span>' + one(P.lines[1], 'Signal ') + '</span>' : P.p.kind === 'sig' ? `<span class="nm">MACD signal</span>${P.lines.map((l, q) => `<span>${one(l, P.p.lines[q].tf + 'm')}</span>`).join('')}` : `<span class="nm">MACD ${P.p.tf}m</span>${P.lines.map(l => `<span>${one(l, '')}</span>`).join('')}`);
     }
   }
   at(ms) { const T = this.C.t; let lo = this.n0, hi = T.length - 1; if (!(ms >= T[lo])) return null; while (lo < hi) { const q = (lo + hi + 1) >> 1; if (T[q] <= ms) lo = q; else hi = q - 1; } return ms - T[lo] < this.cfg.tf * MIN ? lo - this.n0 : null; }
 }
 
-const STARTS = new Set([SYM, 'chips']), LEVELS = { setup3: 'ChipsX', lines3: 'ChipsX without the indicators', setup: 'E/NE setup', lines: 'E/NE lines', strict: 'E/NE strict', all: 'E/NE all', off: 'E/NE off' }, SHOWN = { level: LEVELS[stored('nsb.rdxwave.startlevel3')] ? stored('nsb.rdxwave.startlevel3') : 'setup3', get on() { return this.level !== 'off'; } };   // the charts with the E / NE marks; the button's state
+const XN = (window.RdxStarts && RdxStarts.name) || 'ChipsX', STARTS = new Set([SYM, 'chips', 'MCL', 'HO', 'CL']), LEVELS = { setup3: XN, lines3: `${XN} without the indicators`, setup: 'E/NE setup', lines: 'E/NE lines', ...(window.RdxStarts && RdxStarts.strict ? { strict: 'E/NE strict' } : {}), all: 'E/NE all', off: 'E/NE off' }, SHOWN = { level: LEVELS[stored('nsb.rdxwave.startlevel3')] ? stored('nsb.rdxwave.startlevel3') : 'setup3', get on() { return this.level !== 'off'; } };   // the charts with the E / NE marks; the button's state
 function startsOn(F) {   // the marks with how each went on this feed's own closed minutes
   const S = F.S; if (!window.RdxStarts || !S || !STARTS.has(F.src.id)) return; const a = S.rows.slice(0, S.closed); F.starts = a.length ? (RdxStarts[SHOWN.level] || []).filter(m => m.t0 >= a[0].t && m.t <= a[a.length - 1].t).map(m => ({ ...m, went: RdxStarts.went(a, m) })) : [];
   for (const v of on(F)) { if (v.sl && v.sl.p) v.sl.p.requestUpdate(); v.legend(); }
@@ -305,8 +310,8 @@ async function start() {
 
   FEEDS.forEach(rebuild); $('loading').hidden = true;
   if (window.RdxStarts) {
-    both(v => { if (!v.sl) return; const b = document.createElement('select'), show = () => { b.value = SHOWN.level; b.classList.toggle('on', SHOWN.on); }; b.className = 'sbtn'; b.setAttribute('aria-label', 'ChipsX and E / NE marks'); for (const l in LEVELS) b.add(new Option(LEVELS[l], l));
-      b.title = `Where a chip move is beginning: NVDA AMD AVGO MU INTC TSM together moved 3 times as far as usual in 3 minutes, marked when the minute closes. E: within 30 minutes after an open or a scheduled US release (dates known to ${RdxStarts.NEWS.until}). NE: any other time. Hollow: undone before it doubled.\n\nChipsX: a setup mark (below) with the day and the continuous line of XYZ100, of the Top 5 and of the chips on the same side of 0 (continuous: from 3.5 days before), only the first a turn of the 4, 5, 7 and 9 minute signal lines, none from 15:35 New York; about one a day. Its trades are on the ChipsX page.\n\nSetup: the first mark after the six cross every open line of the day, with every indicator on that side of 0; about 3 a day.\nLines: the same without the indicators; about 6 a day.\nStrict: 6 times as far, all six the same way; about 7 a day.\nAll: about 41 a day.\n\nNot a trade signal.`;
+    both(v => { if (!v.sl) return; const b = document.createElement('select'), show = () => { b.value = SHOWN.level; b.classList.toggle('on', SHOWN.on); }; b.className = 'sbtn'; b.setAttribute('aria-label', `${XN} and E / NE marks`); for (const l in LEVELS) b.add(new Option(LEVELS[l], l));
+      b.title = RdxStarts.about || `Where a chip move is beginning: NVDA AMD AVGO MU INTC TSM together moved 3 times as far as usual in 3 minutes, marked when the minute closes. E: within 30 minutes after an open or a scheduled US release (dates known to ${RdxStarts.NEWS.until}). NE: any other time. Hollow: undone before it doubled.\n\nChipsX: a setup mark (below) with the day and the continuous line of XYZ100, of the Top 5 and of the chips on the same side of 0 (continuous: from 3.5 days before), only the first a turn of the 4, 5, 7 and 9 minute signal lines, none from 15:35 New York; about one a day. Its trades are on the ChipsX page.\n\nSetup: the first mark after the six cross every open line of the day, with every indicator on that side of 0; about 3 a day.\nLines: the same without the indicators; about 6 a day.\nStrict: 6 times as far, all six the same way; about 7 a day.\nAll: about 41 a day.\n\nNot a trade signal.`;
       v.sb = show; b.addEventListener('change', () => { SHOWN.level = b.value; store('nsb.rdxwave.startlevel3', SHOWN.level); both(z => { if (z.sl) z.sb(); }); FEEDS.forEach(startsOn); b.blur(); }); show(); $(v.k).querySelector('.chead h2').after(b); });
     RdxStarts.on = () => FEEDS.forEach(startsOn); RdxStarts.start().catch(e => console.error(e));
   }
